@@ -1,0 +1,15 @@
+// Cloudflare Workers 部署配置（推送 main 后 Cloudflare 先运行 npm run build，再按这里发布 dist/）
+{
+  "name": "blog",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // 找不到的地址显示 dist/404.html，而不是一片空白
+    "not_found_handling": "404-page",
+    // /notes/xxx 自动补成 /notes/xxx/
+    "html_handling": "auto-trailing-slash"
+  },
+  "routes": [
+    { "pattern": "blog.yang181969.com", "custom_domain": true }
+  ]
+}
