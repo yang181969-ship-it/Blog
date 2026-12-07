@@ -1,0 +1,23 @@
+<div class="post-layout">
+  <article class="post paper paper--reading">
+    <header class="post-head">
+      <div class="post-meta">
+        <a class="chip" href="{{ categoryUrl }}">{{ note.subjectName }} · {{ note.categoryName }}</a>
+        <time datetime="{{ note.date }}">{{ date }}</time>
+        {{{ updated }}}
+        <span>约 {{ minutes }} 分钟</span>
+      </div>
+      <h1 class="post-title">{{ note.title }}</h1>
+    </header>
+
+    <div class="prose">
+{{{ note.html }}}
+    </div>
+
+    <nav class="pager" aria-label="相邻笔记">{{{ pager }}}</nav>
+  </article>
+
+  <aside class="post-aside">
+    {{{ toc }}}
+  </aside>
+</div>

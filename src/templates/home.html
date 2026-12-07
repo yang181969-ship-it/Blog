@@ -1,0 +1,27 @@
+<section class="hero paper">
+  <div class="hero__text">
+    <p class="hero__eyebrow">NOTES · BLOG</p>
+    <h1 class="hero__title">{{ site.title }}</h1>
+    <p class="hero__desc">{{ site.description }}把学过的东西写下来，慢慢整理成自己的东西。</p>
+    <div class="hero__actions">
+      <a class="btn btn--primary" href="/notes/">读笔记</a>
+      <a class="btn" href="/archive/">看归档</a>
+    </div>
+  </div>
+  <img class="hero__art" src="/assets/portrait/q/q-01.webp" alt="" width="300" height="300" data-portrait="q">
+</section>
+
+<div class="home-grid">
+  <section class="paper home-latest">
+    <header class="section-head">
+      <h2>最近的笔记</h2>
+      <a href="/notes/">全部 {{ count }} 篇 →</a>
+    </header>
+{{{ latest }}}
+  </section>
+
+  <section class="paper aside-paper home-cats">
+    <h2 class="aside-title">分类</h2>
+{{{ tree }}}
+  </section>
+</div>

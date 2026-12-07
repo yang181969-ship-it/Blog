@@ -1,0 +1,40 @@
+<header class="site-toolbar">
+      <a href="/" class="logo">
+        <img src="/assets/avatar.webp" alt="" width="36" height="36">
+        <span>{{ site.name }}</span>
+      </a>
+      <div class="mobile-tools" data-mobile-tools></div>
+    </header>
+
+    <aside class="rail" aria-label="侧栏">
+      <div class="rail-brand">
+        <a href="/" class="logo">
+          <img src="/assets/avatar.webp" alt="" width="40" height="40">
+          <span class="rail-brand__text"><span class="rail-brand__name">{{ site.name }}</span><span class="rail-brand__tagline">{{ site.tagline }}</span></span>
+        </a>
+      </div>
+
+      <button type="button" class="shell-button rail-pin" aria-label="展开侧栏" title="展开侧栏" aria-expanded="false">
+        <svg class="rail-pin__open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
+        <svg class="rail-pin__close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
+        <span class="shell-label">展开侧栏</span>
+      </button>
+
+      <div class="rail-scroll">
+        <nav class="site-nav" aria-label="页面导航">
+{{{ nav }}}
+        </nav>
+        <div class="rail-tools" aria-label="小组件"></div>
+      </div>
+
+      <div class="rail-actions" aria-label="全局操作">
+        <a class="shell-button rail-hub" href="{{ site.hub }}" title="回到主站 yang181969.com">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          <span class="shell-label">主站</span>
+        </a>
+        <button type="button" class="shell-button" data-tool="theme" id="theme-toggle" aria-label="外观" title="外观" aria-haspopup="dialog" aria-controls="tool-theme" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 1 10-10c0 2.5-2 4-4 4h-2a2 2 0 0 0-1 3.7A2 2 0 0 1 12 22z"/><circle cx="6.5" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="14.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="11.5" r="1.2" fill="currentColor" stroke="none"/></svg>
+          <span class="shell-label">外观</span>
+        </button>
+      </div>
+    </aside>

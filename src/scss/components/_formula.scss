@@ -1,0 +1,45 @@
+// ============================================================
+// 公式块（KaTeX 在构建时已经渲染好，这里只管外框）
+// 沿用旧站的样子：浅色底的圆角框，过宽时在框内横向滚动；
+// 编号 \tag 跟在公式右边，不会和公式重叠
+// ============================================================
+
+@use '../abstracts/mixins' as *;
+
+.formula {
+  margin: 20px 0;
+  padding: 22px 18px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--bg-panel);
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.35) transparent;
+
+  &::-webkit-scrollbar { height: 6px; background: transparent; }
+  &::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.35); border-radius: 999px; }
+
+  .katex-display {
+    min-width: max-content;
+    margin: 0;
+
+    > .katex {
+      padding-right: 0.5em;
+    }
+
+    // KaTeX 0.19 起编号的类名是 .katex-tag（旧版是 .tag）
+    .katex-tag {
+      position: static !important;
+      display: inline-block !important;
+      margin-left: 1.5em !important;
+      float: none !important;
+    }
+  }
+
+  @include small {
+    padding: 16px 12px;
+    border-radius: 12px;
+  }
+}

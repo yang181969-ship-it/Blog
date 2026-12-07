@@ -1,0 +1,11 @@
+{
+  "_说明": "笔记分类的中文名。键是 content/notes/ 下的文件夹路径，新建文件夹时在这里补一行；排列顺序就是网页上的显示顺序。",
+  "math": "数学",
+  "math/calculus": "微积分",
+  "math/linear-algebra": "线性代数",
+  "math/combinatorics": "组合数学",
+  "physics": "物理",
+  "physics/electromagnetism": "电磁学",
+  "tools": "工具",
+  "tools/formula-syntax": "公式渲染"
+}
