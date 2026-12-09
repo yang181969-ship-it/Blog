@@ -238,6 +238,58 @@ export async function saveImage({ bytes, type, name = "" }) {
   return { path: rel, url: "/" + rel.slice("src/".length), bytes: bytes.length };
 }
 
+// ------------------------------------------------------------
+// 无用图片：src/assets/img/ 下没有被任何地方引用的图片
+//   引用 = 文章（含草稿、_ 开头的模板）、网站模板 / 样式 / 脚本里出现的 assets/img/… 地址，
+//   再加上后台传来的「还没保存的编辑内容」（刚粘贴、还没保存的图片不能算无用）
+// ------------------------------------------------------------
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
+const walkFiles = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+  e.isDirectory() ? walkFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+
+function referencedImages(texts) {
+  const sources = [
+    ...walkFiles(CONTENT).filter(f => f.endsWith(".md")),
+    ...["templates", "scss", "js"].flatMap(d => walkFiles(path.join(ROOT, "src", d))),
+  ].map(f => fs.readFileSync(f, "utf8"));
+  const refs = new Set();
+  for (const text of [...sources, ...texts]) {
+    for (const [ref] of String(text).matchAll(/assets\/img\/[^\s)"'<>\]]+/g)) {
+      const clean = ref.replace(/[?#].*$/, "");
+      refs.add(clean.normalize("NFC"));
+      try { refs.add(decodeURIComponent(clean).normalize("NFC")); } catch { /* 不是合法的百分号编码 */ }
+    }
+  }
+  return refs;
+}
+
+export async function unusedImages({ texts = [] } = {}) {
+  const refs = referencedImages(texts);
+  const tracked = new Set((await git(["ls-files", "-z", "--", IMAGES]).catch(() => "")).split("\0").filter(Boolean).map(f => f.normalize("NFC")));
+  return walkFiles(path.join(ROOT, IMAGES))
+    .filter(f => IMAGE_EXT.test(f))
+    .map(f => ({ rel: toPosix(path.relative(ROOT, f)).normalize("NFC"), stat: fs.statSync(f) }))
+    .filter(({ rel }) => !refs.has(rel.slice("src/".length)))
+    .map(({ rel, stat }) => ({ path: rel, url: "/" + rel.slice("src/".length), bytes: stat.size, mtime: stat.mtimeMs, tracked: tracked.has(rel) }))
+    .sort((a, b) => b.mtime - a.mtime);
+}
+
+// 删除前再查一遍：仍被引用的（比如刚刚又被用上了）一张都不删
+export async function deleteImages({ paths = [], texts = [] }) {
+  const unused = new Set((await unusedImages({ texts })).map(i => i.path));
+  const blocked = paths.filter(p => !unused.has(String(p).normalize("NFC")));
+  if (blocked.length) throw new Error(`这些图片现在有文章在用，或者已经不存在，没有删除：${blocked.join("、")}`);
+  const base = path.join(ROOT, IMAGES);
+  for (const rel of paths) {
+    const file = path.join(ROOT, rel);
+    if (!file.startsWith(base + path.sep)) throw new Error(`不允许的路径：${rel}`);
+    fs.rmSync(file);
+    // 年份文件夹空了就删掉（src/assets/img 本身保留）
+    for (let dir = path.dirname(file); dir.startsWith(base + path.sep) && !fs.readdirSync(dir).length; dir = path.dirname(dir)) fs.rmdirSync(dir);
+  }
+  return { deleted: paths.length };
+}
+
 // 发布前的状态：哪些改动会被提交、哪些不会、本地有没有还没推送的提交
 export async function status() {
   const branch = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).trim();

@@ -76,6 +76,7 @@
       <button type="button" class="btn small" data-new="blog">新建博客</button>
       <button type="button" class="btn small" data-new="diary">新建日记</button>
     </div>
+    <div class="drawer-tools"><button type="button" class="btn ghost small" id="btn-cleanup" title="找出没有被任何文章用到的图片">清理图片</button></div>
     <input class="filter" id="filter" type="search" placeholder="筛选标题" aria-label="筛选标题">
     <div class="posts" id="posts"></div>
   </dialog>
@@ -88,6 +89,13 @@
       <button type="button" class="btn" data-close>取消</button>
       <button type="button" class="btn primary danger-fill" data-confirm>删除</button>
     </div>
+  </dialog>
+
+  <!-- 清理无用图片 -->
+  <dialog class="modal modal--wide" id="cleanup" aria-labelledby="cleanup-title">
+    <h2 id="cleanup-title">清理无用图片</h2>
+    <div id="cleanup-body"></div>
+    <div class="modal-foot" id="cleanup-foot"></div>
   </dialog>
 
   <!-- 发布 -->

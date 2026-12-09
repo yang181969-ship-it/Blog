@@ -833,6 +833,82 @@ dlg.addEventListener("click", e => {
 });
 
 // ============================================================
+// 清理无用图片：没有被任何文章引用的图片（正在编辑、还没保存的内容也算引用）
+// ============================================================
+const cleanDlg = $("#cleanup");
+const cleanBody = $("#cleanup-body");
+const cleanFoot = $("#cleanup-foot");
+const kb = n => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const ymd = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+let unused = [];
+
+async function openCleanup() {
+  if (drawer.open) drawer.close();
+  cleanBody.innerHTML = `<p class="muted">正在查找没有被用到的图片…</p>`;
+  cleanFoot.innerHTML = "";
+  cleanDlg.showModal();
+  try {
+    unused = (await api("images/unused", { texts: [body()] })).images;
+  } catch (err) {
+    cleanBody.innerHTML = `<p class="bad">查找失败</p><pre>${esc(err.message)}</pre>`;
+    cleanFoot.innerHTML = `<button type="button" class="btn" data-close>关闭</button>`;
+    return;
+  }
+  if (!unused.length) {
+    cleanBody.innerHTML = `<p>没有无用的图片：src/assets/img/ 里的每张图都有文章在用。</p>`;
+    cleanFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
+    return;
+  }
+  const total = unused.reduce((s, i) => s + i.bytes, 0);
+  cleanBody.innerHTML = `<p>找到 ${unused.length} 张没有被任何文章用到的图片，共 ${kb(total)}。</p>
+    <label class="select-all"><input type="checkbox" id="clean-all" checked>全选</label>
+    <ul class="imgs">${unused.map((img, i) => `<li><label>
+      <input type="checkbox" data-i="${i}" checked>
+      <img src="${esc(encodeURI(img.url))}" alt="" loading="lazy">
+      <span class="name" title="${esc(img.path)}">${esc(img.path.split("/").pop())}
+        <span class="info">${kb(img.bytes)} · ${ymd(img.mtime)} · ${img.tracked ? "发布前可以用 git 恢复" : '<span class="bad">没提交过，删除后无法恢复</span>'}</span></span>
+    </label></li>`).join("")}</ul>
+    <p class="muted">正在编辑、还没保存的内容里用到的图片不会出现在这里。删除会在下次「发布」时一起提交。</p>`;
+  cleanFoot.innerHTML = `<button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary danger-fill" data-clean></button>`;
+  syncCleanup();
+  cleanFoot.querySelector("[data-close]").focus();
+}
+
+function syncCleanup() {
+  const boxes = [...cleanBody.querySelectorAll("[data-i]")];
+  const n = boxes.filter(b => b.checked).length;
+  const all = $("#clean-all");
+  if (all) { all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; }
+  const btn = cleanFoot.querySelector("[data-clean]");
+  if (btn) { btn.textContent = n ? `删除选中的 ${n} 张` : "删除"; btn.disabled = !n; }
+}
+
+async function runCleanup() {
+  const paths = [...cleanBody.querySelectorAll("[data-i]:checked")].map(b => unused[Number(b.dataset.i)].path);
+  if (!paths.length) return;
+  cleanFoot.querySelectorAll("button").forEach(b => { b.disabled = true; });
+  try {
+    const out = await api("images/delete", { paths, texts: [body()] });
+    cleanBody.innerHTML = `<p class="good">已删除 ${out.deleted} 张图片。</p><p class="muted">下次「发布」时会一起提交。</p>`;
+    cleanFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
+  } catch (err) {
+    cleanBody.insertAdjacentHTML("beforeend", `<p class="bad">删除失败：${esc(err.message)}</p>`);
+    cleanFoot.querySelectorAll("button").forEach(b => { b.disabled = false; });
+    syncCleanup();
+  }
+}
+
+$("#btn-cleanup").addEventListener("click", openCleanup);
+cleanDlg.addEventListener("change", e => {
+  if (e.target.id === "clean-all") cleanBody.querySelectorAll("[data-i]").forEach(b => { b.checked = e.target.checked; });
+  syncCleanup();
+});
+cleanDlg.addEventListener("click", e => {
+  if (e.target.closest("[data-close]")) cleanDlg.close();
+  else if (e.target.closest("[data-clean]")) runCleanup();
+});
+
+// ============================================================
 // 快捷键、离开提醒、启动
 // ============================================================
 window.addEventListener("keydown", e => {

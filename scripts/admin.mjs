@@ -152,6 +152,9 @@ const API = {
     bySlug = slugIndex();
     return out;
   },
+  // 无用图片：texts 是后台里还没保存的编辑内容，里面引用的图片不算无用
+  "POST images/unused": async body => ({ images: await store.unusedImages({ texts: body.texts || [] }) }),
+  "POST images/delete": body => store.deleteImages({ paths: body.paths || [], texts: body.texts || [] }),
   // 图片：请求体就是图片本身（不是 JSON），文件名和类型放在地址里
   "POST upload": async (_body, url, req) => store.saveImage({
     bytes: await readRaw(req, 21 * 1024 * 1024),

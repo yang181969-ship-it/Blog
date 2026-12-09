@@ -247,6 +247,7 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
 .drawer[open] { display: flex; flex-direction: column; }
 .drawer-head { display: flex; align-items: center; gap: 8px; padding: 18px 18px 10px; }
 .drawer-head h2 { flex: 1; margin: 0; font: 600 18px/1 var(--f-title); }
+.drawer-tools { display: flex; justify-content: flex-end; margin: -6px 12px 4px; }
 .filter {
   margin: 0 18px 8px; height: 34px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); outline: none;
@@ -288,6 +289,19 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
 .modal .bad { color: var(--danger); }
 .modal .good { color: var(--ok); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.modal--wide { width: min(680px, 94vw); }
+
+/* ----- 无用图片列表 ----- */
+.imgs { max-height: min(52vh, 460px); overflow: auto; margin: 8px 0 4px; padding: 0; list-style: none; border-radius: var(--radius); background: var(--field); }
+.imgs li + li { border-top: 1px solid var(--line); }
+.imgs label { display: grid; grid-template-columns: auto 72px 1fr; align-items: center; gap: 12px; padding: 8px 12px; cursor: pointer; }
+.imgs label:hover { background: var(--hover); }
+.imgs input { accent-color: var(--ink); }
+.imgs img { width: 72px; height: 54px; object-fit: contain; border-radius: 3px; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 12px 12px; }
+.imgs .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12.5px/1.5 var(--f-mono); }
+.imgs .info { display: block; color: var(--muted); font: 12px/1.5 var(--f-ui); }
+.imgs .info .bad { color: var(--danger); }
+.select-all { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 
 /* 窄屏：两张纸上下排（后台主要在电脑上用，这里只保证能用） */
 @media (max-width: 960px) {
