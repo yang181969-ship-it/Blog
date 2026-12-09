@@ -921,6 +921,20 @@ window.addEventListener("beforeunload", e => {
   if (dirty()) { e.preventDefault(); e.returnValue = ""; }
 });
 
+// 每 45 秒告诉服务器「页面还开着」（用快捷方式启动时，页面都关掉后服务器会自动退出）
+// 连不上时提示一下：写的内容还在编辑器里，重新双击「写作后台」后点保存就行
+let serverDown = false;
+setInterval(async () => {
+  try {
+    const res = await fetch(BASE + "api/ping", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    if (serverDown) { serverDown = false; updateState(); }
+  } catch {
+    serverDown = true;
+    updateState("后台服务已停止：重新双击桌面上的「写作后台」，再保存", "error");
+  }
+}, 45 * 1000);
+
 applyPrefs();
 await Promise.all([loadList(), loadSnippets()]);
 const start = decodeURIComponent(location.hash.slice(1));

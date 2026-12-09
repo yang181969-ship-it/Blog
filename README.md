@@ -9,6 +9,7 @@ blog.yang181969.com 的源码。手写 HTML / SCSS / JS，外加一个自己写�
 ```bash
 npm install      # 第一次使用前安装依赖（markdown-it、katex、sass、@fontsource 字体）
 npm run admin    # 写作后台 http://localhost:4322：左边实时预览、右边写，一键发布
+npm run admin:shortcut   # 在桌面和开始菜单生成「写作后台」快捷方式（双击直接打开，不用开终端）
 npm run dev      # 本地预览 http://localhost:4321，改文件自动刷新
 npm run build    # 生成 dist/（Cloudflare 部署时也运行这一条）
 ```
@@ -16,6 +17,11 @@ npm run build    # 生成 dist/（Cloudflare 部署时也运行这一条）
 ## 写作后台（npm run admin）
 
 只在自己电脑上运行（只监听本机，不需要登录）。
+
+**快速打开**：双击桌面上的「写作后台」（或者按 Win 键搜「写作后台」；右键快捷方式还可以「固定到任务栏」）。
+不弹命令行窗口，在后台启动服务器，用 Chrome 的应用窗口打开；已经在运行时只打开窗口。
+后台窗口全部关掉 5 分钟后服务器自动退出。运行记录在 `%TEMP%log-admin.log`。
+快捷方式由 `npm run admin:shortcut` 生成，仓库换了位置时重新运行一次。
 
 - **右边的纸**：标题、分类、网址（slug）、日期、草稿开关等文件头字段做成了表单；下面是编辑器，
   Markdown 和公式分别高亮，输入 `\` 会出现 LaTeX 命令补全（`\frac` 这类带参数的命令按 Tab 在空位之间跳）。
@@ -94,6 +100,8 @@ src/
 scripts/
   build.mjs             构建脚本（写作后台的预览也调用这里的 parsePost / postPage）
   dev.mjs               本地预览服务器
+  admin-launch.vbs      快捷方式双击时运行的启动器（不弹命令行窗口）
+  admin-shortcut.mjs    生成桌面 / 开始菜单的「写作后台」快捷方式
   admin.mjs             写作后台的服务器
   admin-store.mjs       写作后台的存储层：读写文章、git 提交和推送（以后搬到线上只需换这一个文件）
 admin/                  写作后台的页面（不会进 dist/，不会上线）；snippets.json 是自定义的 LaTeX 缩写

@@ -1,0 +1,2 @@
+# VBScript 只认 ANSI 或带 BOM 的 UTF-16：仓库里存 UTF-8（能正常看差异），检出到工作区时自动转成 UTF-16
+*.vbs working-tree-encoding=UTF-16LE-BOM eol=crlf

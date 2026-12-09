@@ -7,7 +7,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
-    "admin": "node scripts/admin.mjs"
+    "admin": "node scripts/admin.mjs",
+    "admin:shortcut": "node scripts/admin-shortcut.mjs"
   },
   "engines": {
     "node": ">=20"

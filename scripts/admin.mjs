@@ -5,13 +5,19 @@
 //   保存写进 content/，发布 = 构建检查 + git commit + push（之后 Cloudflare 自动上线）
 //
 // 只监听本机（127.0.0.1），不需要登录。读写文件和 git 都在 admin-store.mjs 里。
+//
+// 启动参数（桌面快捷方式 scripts/admin-launch.vbs 用的就是这两个）：
+//   --open        启动后用 Chrome / Edge 的「应用窗口」打开后台；已经在运行时只打开窗口，不重复启动
+//   --idle-exit   后台页面全部关掉 5 分钟后自动退出（页面每 45 秒报一次「还开着」）
 // 所有后台地址都从 BASE 出发：本地是「/」；以后挂到 admin.yang181969.com/blog/ 时改成「/blog/」。
 // 预览页里网站自己的资源（/css/、/js/、/assets/ …）仍然在根目录，直接用 dist/ 里的文件。
 // ============================================================
 
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import {
@@ -26,6 +32,66 @@ const ADMIN = path.join(ROOT, "admin");
 const PORT = Number(process.env.PORT) || 4322;
 const BASE = process.env.ADMIN_BASE || "/";
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const OPEN = process.argv.includes("--open");
+const IDLE_EXIT = process.argv.includes("--idle-exit");
+const IDLE_MS = Number(process.env.ADMIN_IDLE_MS) || 5 * 60 * 1000;   // 环境变量只是给测试用的
+const APP_URL = `http://localhost:${PORT}${BASE}`;
+
+// 用快捷方式启动时没有命令行窗口：输出同时记进 %TEMP%\blog-admin.log，出问题时有据可查
+if (OPEN || IDLE_EXIT) {
+  const LOG = path.join(os.tmpdir(), "blog-admin.log");
+  for (const level of ["log", "warn", "error"]) {
+    const original = console[level].bind(console);
+    console[level] = (...args) => {
+      original(...args);
+      try { fs.appendFileSync(LOG, `[${new Date().toLocaleString("zh-CN")}] ${args.join(" ")}\n`); } catch { /* 记不了日志也不影响使用 */ }
+    };
+  }
+}
+
+// ------------------------------------------------------------
+// 打开后台窗口：优先 Chrome / Edge 的应用窗口（没有地址栏和标签页，像一个独立软件），都没有就用默认浏览器
+// ------------------------------------------------------------
+function openWindow() {
+  const local = process.env.LOCALAPPDATA || "";
+  const browsers = process.platform === "win32" ? [
+    `${process.env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`,
+    `${process.env["ProgramFiles(x86)"]}\\Google\\Chrome\\Application\\chrome.exe`,
+    `${local}\\Google\\Chrome\\Application\\chrome.exe`,
+    `${process.env["ProgramFiles(x86)"]}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    `${process.env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
+  ] : [];
+  const exe = browsers.find(b => fs.existsSync(b));
+  const [cmd, args] = exe ? [exe, [`--app=${APP_URL}`]]
+    : process.platform === "win32" ? ["cmd", ["/c", "start", "", APP_URL]]
+    : [process.platform === "darwin" ? "open" : "xdg-open", [APP_URL]];
+  spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
+}
+
+// 用快捷方式启动时没有命令行窗口，出错要弹一个对话框，不然只会「双击没反应」
+function alertUser(message) {
+  console.error(message);
+  if (!OPEN || process.platform !== "win32") return;
+  const text = message.replace(/'/g, "''");
+  spawn("powershell", ["-NoProfile", "-Command",
+    `Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('${text}', '写作后台') | Out-Null`],
+  { detached: true, stdio: "ignore", windowsHide: true }).unref();
+}
+
+// 已经有一个后台在运行：只打开窗口，不再构建、不再启动
+async function alreadyRunning() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${PORT}${BASE}api/ping`, { signal: AbortSignal.timeout(1500) });
+    return (await res.json()).app === "blog-admin";
+  } catch {
+    return false;
+  }
+}
+if (await alreadyRunning()) {
+  console.log(`写作后台已经在运行：${APP_URL}`);
+  if (OPEN) openWindow();
+  process.exit(0);
+}
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -161,6 +227,8 @@ const API = {
     type: url.searchParams.get("type") || "",
     name: url.searchParams.get("name") || "",
   }),
+  // 页面定时报「还开着」；--open 时用它判断端口上跑的是不是这个后台
+  "GET ping": () => ({ app: "blog-admin" }),
   "GET status": () => store.status(),
   "POST publish": body => publish(body),
 };
@@ -215,9 +283,11 @@ const PLACEHOLDER = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-
 html{height:100%;background:#E4E4E0;color:#686964;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
 body{height:100%;margin:0;display:grid;place-items:center}</style></head><body><p>预览会出现在这里</p></body></html>`;
 
+let lastSeen = Date.now();
 const server = http.createServer(async (req, res) => {
   // 只接受本机地址：防止别的网页借浏览器访问这个服务（DNS 重绑定）
   if (!HOSTS.has(req.headers.host)) return send(res, 403, "text/plain; charset=utf-8", "forbidden");
+  lastSeen = Date.now();
   const url = new URL(req.url, `http://${req.headers.host}`);
   const pathname = decodeURIComponent(url.pathname);
 
@@ -281,6 +351,23 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on("error", err => {
+  alertUser(err.code === "EADDRINUSE"
+    ? `端口 ${PORT} 被别的程序占用了，写作后台没能启动。`
+    : `写作后台没能启动：${err.message}`);
+  process.exit(1);
+});
+
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`\n  写作后台：http://localhost:${PORT}${BASE}\n  只在本机可以打开；Ctrl+C 退出\n`);
+  console.log(`\n  写作后台：${APP_URL}\n  只在本机可以打开；Ctrl+C 退出${IDLE_EXIT ? "（窗口全部关掉 5 分钟后也会自动退出）" : ""}\n`);
+  if (OPEN) openWindow();
+  // 空闲退出：5 分钟没有任何请求（页面每 45 秒报一次到）就退出。发布进行中会有请求在路上，不会被打断
+  if (IDLE_EXIT) {
+    setInterval(() => {
+      if (Date.now() - lastSeen > IDLE_MS) {
+        console.log("后台页面都已关闭，自动退出");
+        process.exit(0);
+      }
+    }, 30 * 1000).unref();
+  }
 });
