@@ -42,7 +42,6 @@ export const SITE = {
   description: "关于数学、科学与思想的记录。",
   url: "https://blog.yang181969.com",
   hub: "https://yang181969.com",
-  lang: "zh-CN",
 };
 
 // ============================================================
@@ -368,13 +367,16 @@ function utilsHtml(back) {
 
 const backSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 
-function page({ title, description, path: pagePath, canonical, content, bodyClass, head = "", mbar = "", utils = "", pagePanels = "", progress = "", ctx }) {
+// noindex：404 这类页面不给 canonical，告诉搜索引擎不要收录
+function page({ title, description, path: pagePath, canonical, noindex = false, content, bodyClass, head = "", mbar = "", utils = "", pagePanels = "", progress = "", ctx }) {
+  const url = SITE.url + (canonical || pagePath);
   return render("base", {
     site: SITE,
     title: title ? `${title} · ${SITE.title}` : SITE.title,
     ogTitle: title || SITE.title,
     description: description || SITE.description,
-    canonical: SITE.url + (canonical || pagePath),
+    url,
+    canonicalTag: noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${escapeHtml(url)}">`,
     head,
     prefsScript: ctx.prefsScript,
     assets: ctx.assets,
@@ -456,6 +458,7 @@ function indexPage({ categories, posts, cat, pagePath, canonical, ctx }) {
     years: groups.map(g => `<li><a class="nav-link" href="#y${g.y}"><span>${g.y}</span><span class="n">${g.items.length}</span></a></li>`).join(""),
     icons: headIcons("cats"),
     filterHidden: cat ? "" : " hidden",
+    yearsHidden: groups.length ? "" : " hidden",
     filterName: name,
     count: list.length,
     list: listHtml,
@@ -468,7 +471,7 @@ function indexPage({ categories, posts, cat, pagePath, canonical, ctx }) {
     description: cat === "diary" ? "Ethan Xu 的日记。" : name ? `${name}：${SITE.description}` : SITE.description,
     path: pagePath,
     canonical,
-    content: content.replace('<nav class="nav-group" aria-label="年份" data-years-group>', groups.length ? '$&' : '<nav class="nav-group" aria-label="年份" data-years-group hidden>'),
+    content,
     bodyClass: "page-index has-aside",
     head: '<meta property="og:type" content="website">',
     mbar: `<a class="mt" href="/">${escapeHtml(SITE.title)}</a>${headIcons("cats").replace(" data-aside-dup", "")}`,
@@ -674,7 +677,7 @@ function buildAssets() {
 
   // 静态文件原样复制到根目录（favicon、robots.txt 等）
   fs.cpSync(path.join(SRC, "static"), DIST, { recursive: true });
-  fs.cpSync(path.join(SRC, "assets"), path.join(DIST, "assets"), { recursive: true });
+  if (fs.existsSync(path.join(SRC, "assets"))) fs.cpSync(path.join(SRC, "assets"), path.join(DIST, "assets"), { recursive: true });
   paperTexture();
 
   // KaTeX：本地托管样式和字体，不依赖任何 CDN
@@ -741,7 +744,7 @@ export async function build({ quiet = false } = {}) {
 
   // ----- 404 -----
   out("404.html", page({
-    ctx, title: "页面不存在", path: "/404.html", content: render("404", {}), bodyClass: "page-lost",
+    ctx, title: "页面不存在", path: "/404.html", noindex: true, content: render("404", {}), bodyClass: "page-lost",
     utils: utilsHtml({ href: "/", icon: "back", label: "回到文章索引" }),
   }));
 

@@ -33,7 +33,6 @@
   &.is-on { opacity: 1; }
   &.is-dim { background: rgb(0 0 0 / .12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 }
-.panel:focus { outline: none; }
 .panel {
   position: fixed; z-index: 50;
   width: 280px; max-height: calc(100vh - 32px); overflow-y: auto;

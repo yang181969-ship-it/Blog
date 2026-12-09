@@ -6,8 +6,8 @@ blog.yang181969.com 的源码：Ethan Xu 的博客站「Notes & Essays」（博�
 加一个自己写的构建脚本 `scripts/build.mjs`（Markdown → 静态网页，公式由 KaTeX 在构建时渲染）。
 不使用任何静态站点生成器框架，也不要引入。
 
-部署：Cloudflare Pages 连接 GitHub 仓库 `yang181969-ship-it/Blog`，推送 `main` 自动构建。
-构建命令 `npm run build`，输出 `dist/`，环境变量 `NODE_VERSION=22`。
+部署：Cloudflare Workers 静态资源（配置在 `wrangler.jsonc`），连接 GitHub 仓库 `yang181969-ship-it/Blog`，
+推送 `main` 后自动运行 `npm run build` 并发布 `dist/`。已上线：blog.yang181969.com。缓存规则在 `src/static/_headers`。
 
 ## 2. 它在整个网站家族里的位置
 
@@ -63,5 +63,4 @@ scripts/build.mjs  scripts/dev.mjs
 1. 关于页
 2. 第二阶段：反馈、搜索 LaTeX、修订历史、定理 / 证明的 Markdown 写法、音乐播放器（音源须有合法授权）
 3. 分页浏览（暂时只做连续滚动）
-4. Cloudflare 上线并绑定域名
-5. 之后做主站
+4. 之后做主站

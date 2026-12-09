@@ -13,6 +13,8 @@
   var isPost = body.classList.contains("page-post");
   var isIndex = body.classList.contains("page-index");
   var phone = function () { return window.innerWidth < 700; };
+  var motion = function () { return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"; };
+  var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
   // ============================================================
@@ -130,10 +132,22 @@
     else if (t.matches("[data-reset]")) { window.blogPrefs.reset(); }
     else if (t.matches("[data-cat]") && isIndex && plain) { e.preventDefault(); setIndex({ cat: t.dataset.cat }, true); closePanel(); }
     else if (t.matches("[data-sort]") && isIndex) { e.preventDefault(); setIndex({ sort: t.dataset.sort }, true); closePanel(); }
-    else if (t.matches("[data-toc]")) { if (current) closePanel(true); }
+    else if (t.matches("[data-toc]") && plain) { gotoHeading(e, t.dataset.toc); }
     else if (t.matches("[data-back]") && plain) { back(e); }
     else if (t.matches("[data-scope]")) { setScope(t.dataset.scope); }
   });
+
+  // 目录跳转：只滚动并改写地址里的 #，不新增历史记录（否则「返回」会先退回上一个章节）
+  function gotoHeading(e, id) {
+    var target = document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    if (current) closePanel(true);
+    target.scrollIntoView({ behavior: motion() });
+    history.replaceState(history.state, "", "#" + encodeURIComponent(id));
+    target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  }
 
   // 返回：从本站的索引页点进来的，就退回去（保留筛选和滚动位置）；否则走链接本身
   function back(e) {
@@ -161,9 +175,9 @@
     var m = p.match(/^\/category\/(.+?)\/?$/);
     if (m) cat = decodeURIComponent(m[1]);
     else if (/^\/diary\/?$/.test(p)) cat = "diary";
-    if (cat && cat !== "diary" && !data.cats[cat]) cat = "";
+    if (cat && cat !== "diary" && !has(data.cats, cat)) cat = "";
     var sort = new URLSearchParams(location.search).get("sort");
-    return { cat: cat, sort: data.sorts[sort] ? sort : "new" };
+    return { cat: cat, sort: sort && has(data.sorts, sort) ? sort : "new" };
   }
 
   function indexUrl(s) {
@@ -339,13 +353,14 @@
 
   var terms = function (q) { return q.toLowerCase().split(/\s+/).filter(Boolean); };
 
+  // 高亮：先在原文上标出命中位置，再整体转义，避免把 &amp; 这类转义符拆开
   function mark(text, ts) {
-    var out = esc(text);
+    var out = text;
     ts.forEach(function (t) {
-      var re = new RegExp(esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      var re = new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
       out = out.replace(re, function (m) { return "\u0001" + m + "\u0002"; });
     });
-    return out.replace(/\u0001/g, "<mark>").replace(/\u0002/g, "</mark>");
+    return esc(out).replace(/\u0001/g, "<mark>").replace(/\u0002/g, "</mark>");
   }
 
   function snippet(text, ts) {
@@ -387,7 +402,7 @@
     if (scope === "post") {
       postBlocks().forEach(function (b, i) {
         if (has(b.text) && html.length < 40) {
-          html.push('<li><a href="#" role="option" data-block="' + i + '"><span class="r-snip">' + mark(snippet(b.text, ts), ts) + "</span>" +
+          html.push('<li role="none"><a href="#" role="option" data-block="' + i + '"><span class="r-snip">' + mark(snippet(b.text, ts), ts) + "</span>" +
             (b.section ? '<span class="r-meta">' + esc(b.section) + "</span>" : "") + "</a></li>");
         }
       });
@@ -406,7 +421,7 @@
         var p = r.p;
         var inTitle = ts.some(function (t) { return p.title.toLowerCase().indexOf(t) !== -1; });
         var snip = r.head && !inTitle ? "§ " + r.head.text : snippet(p.text || p.summary, ts);
-        html.push('<li><a href="' + p.url + (r.head && !inTitle ? "#" + encodeURIComponent(r.head.id) : "") + '" role="option">' +
+        html.push('<li role="none"><a href="' + p.url + (r.head && !inTitle ? "#" + encodeURIComponent(r.head.id) : "") + '" role="option">' +
           '<span class="r-title">' + mark(p.title, ts) + '<span class="r-meta">' + esc(p.category) + " · " + p.date.replace(/-/g, ".") + "</span></span>" +
           '<span class="r-snip">' + mark(snip, ts) + "</span></a></li>");
       });
@@ -420,7 +435,7 @@
     if (a.dataset.block != null) {
       var el = blocks[Number(a.dataset.block)].el;
       closePanel(true);
-      el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      el.scrollIntoView({ block: "center", behavior: motion() });
       el.classList.remove("flash");
       void el.offsetWidth;
       el.classList.add("flash");

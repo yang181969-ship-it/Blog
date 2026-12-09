@@ -21,7 +21,6 @@ $two: 1360px;    // ≥ 这个宽度：双栏纸张（左栏是这一页的导�
 
   // 由墨色派生：分割线、悬停底色、强调线
   --line: color-mix(in srgb, var(--ink) 12%, transparent);
-  --line-soft: color-mix(in srgb, var(--ink) 8%, transparent);
   --line-strong: color-mix(in srgb, var(--ink) 22%, transparent);
   --hover: color-mix(in srgb, var(--ink) 7%, transparent);
   --press: color-mix(in srgb, var(--ink) 10%, transparent);

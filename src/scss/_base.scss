@@ -42,10 +42,8 @@ img, svg { display: block; max-width: 100%; }
   &:focus { transform: none; box-shadow: var(--shadow-float); }
 }
 
-.visually-hidden {
-  position: absolute !important; width: 1px; height: 1px; overflow: hidden;
-  clip: rect(0 0 0 0); white-space: nowrap;
-}
+// 由脚本移交焦点的元素（浮层、目录跳转到的标题）不画焦点框
+[tabindex="-1"]:focus { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }

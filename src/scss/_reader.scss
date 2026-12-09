@@ -57,10 +57,6 @@
   table { border-collapse: collapse; margin: 0 auto; font-size: .9em; font-variant-numeric: tabular-nums; }
   th, td { padding: .4em 1em; border-bottom: 1px solid var(--line); text-align: left; }
   thead th { border-bottom-color: var(--line-strong); font-weight: 600; }
-
-  // 定理类组件（Phase 2 会给 Markdown 加上对应写法；先把样式定下来）
-  .thm { margin: 1.7em 0; padding-left: 1.1em; border-left: 1.5px solid var(--line-strong); > :last-child { margin-bottom: 0; } }
-  .proof > :last-child::after { content: "□"; float: right; color: var(--muted); }
 }
 
 // 公式：不再套彩色框；过宽时在公式自己的区域里横向滚动，不撑破纸张

@@ -55,7 +55,7 @@ http.createServer((req, res) => {
     return;
   }
 
-  // 和 Cloudflare Pages 一样：/notes/xxx/ → /notes/xxx/index.html，找不到时给 404.html
+  // 和线上一样：/notes/xxx/ → /notes/xxx/index.html，找不到时给 404.html
   let file = path.join(DIST, decodeURIComponent(url.pathname));
   if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");

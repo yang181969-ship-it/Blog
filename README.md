@@ -9,7 +9,7 @@ blog.yang181969.com 的源码。手写 HTML / SCSS / JS，外加一个自己写�
 ```bash
 npm install      # 第一次使用前安装依赖（markdown-it、katex、sass、@fontsource 字体）
 npm run dev      # 本地预览 http://localhost:4321，改文件自动刷新
-npm run build    # 生成 dist/（Cloudflare Pages 也运行这一条）
+npm run build    # 生成 dist/（Cloudflare 部署时也运行这一条）
 ```
 
 ## 写一篇新笔记
@@ -86,11 +86,11 @@ dist/                   构建结果（不提交，Cloudflare 构建时生成）
 | `/feed.xml` | RSS 订阅 |
 | `/sitemap.xml` | 给搜索引擎 |
 
-## 部署（Cloudflare Pages）
+## 部署（Cloudflare Workers）
 
-在 Cloudflare 控制台新建一个 Pages 项目，连接这个 GitHub 仓库：
+站点以 Cloudflare Workers 静态资源的方式部署，配置在 `wrangler.jsonc`：
 
-- 构建命令：`npm run build`
-- 输出目录：`dist`
-- 环境变量：`NODE_VERSION` = `22`
+- Cloudflare 连接这个 GitHub 仓库，推送 `main` 后自动运行 `npm run build`，再发布 `dist/`
+- 找不到的地址显示 `404.html`；`/notes/xxx` 自动补成 `/notes/xxx/`
 - 自定义域名：`blog.yang181969.com`
+- 缓存规则在 `src/static/_headers`：带版本号的 CSS / JS 永久缓存，字体、KaTeX、纸纹缓存 30 天，HTML 每次确认
