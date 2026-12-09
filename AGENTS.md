@@ -48,7 +48,14 @@ src/scss/                         样式，入口 main.scss
 src/js/                           prefs.js（阅读设置，构建时内联进 <head>）、app.js（浮层、筛选、目录、搜索）
 src/assets/  src/static/          图片 / 原样复制到根目录的文件
 scripts/build.mjs  scripts/dev.mjs
+scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admin，只在本机运行）
 ```
+
+- 写作后台的预览必须复用 build.mjs 导出的 `parsePost` / `postPage` / `createMarkdown`，不要另写一套渲染，
+  否则预览和线上会不一致。`createMarkdown({ lines: true })` 只给预览加 data-line，正式构建的 HTML 不能变。
+- 后台所有地址从 `ADMIN_BASE`（默认 `/`）出发，以后可能挂到 `admin.yang181969.com/blog/`；
+  读写文件和 git 只放在 `admin-store.mjs` 里。发布只提交 `content/` 和 `src/assets/`。
+- 文件头 `draft: true` = 草稿：正式构建跳过。
 
 - 网址：`/`、`/notes/`、`/notes/<slug>/`、`/category/<文件夹>/`、`/archive/`、`/diary/`、`/diary/<slug>/`。
   `/`、`/notes/`、`/archive/` 是同一个文章索引（canonical 指向 `/`）；分类和排序写在地址里（`/category/math/?sort=old`）。

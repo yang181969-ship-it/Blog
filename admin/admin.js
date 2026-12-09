@@ -1,0 +1,717 @@
+/* ============================================================
+   写作后台的页面逻辑（scripts/admin.mjs 用 esbuild 打包后提供给浏览器）
+     编辑器：CodeMirror 6，Markdown 高亮 + 公式（$…$、$$…$$、\(…\)、\[…\]）高亮 + LaTeX 命令补全
+     文件头：表单（标题、分类、slug、日期、草稿、更多字段）；已发布的文章锁住 slug 和分类
+     预览：每次修改约 150ms 后请服务器渲染，交给预览页原地更新；双向同步滚动
+     保存（Ctrl S）、文章列表（Ctrl O）、删除、发布（构建检查 → 提交 → 推送）
+   所有接口地址都从 window.ADMIN_BASE 出发
+   ============================================================ */
+import { EditorView, basicSetup } from "codemirror";
+import { EditorState, StateField, StateEffect } from "@codemirror/state";
+import { keymap, Decoration, MatchDecorator, ViewPlugin } from "@codemirror/view";
+import { indentWithTab } from "@codemirror/commands";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { snippetCompletion } from "@codemirror/autocomplete";
+import { tags as t, Tag } from "@lezer/highlight";
+
+const BASE = window.ADMIN_BASE || "/";
+const ORIGIN = location.origin;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+async function api(name, body) {
+  const res = await fetch(BASE + "api/" + name, body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin": "1" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  return data;
+}
+
+// ============================================================
+// 编辑器：公式语法（让 Markdown 解析器把公式当成一个整体，里面的 * _ 不再被当成强调）
+// 规则和 scripts/build.mjs 的 math_inline / math_block 一致：花括号配平 + 反斜杠转义
+// ============================================================
+const mathTag = Tag.define();
+const mathMarkTag = Tag.define();
+const INLINE = [["$$", "$$"], ["$", "$"], ["\\(", "\\)"], ["\\[", "\\]"]];
+
+function texEnd(cx, close, start) {
+  let depth = 0;
+  for (let i = start; i < cx.end; i++) {
+    if (depth <= 0 && cx.slice(i, i + close.length) === close) return i;
+    const ch = cx.char(i);
+    if (ch === 92) i++;
+    else if (ch === 123) depth++;
+    else if (ch === 125) depth--;
+  }
+  return -1;
+}
+
+const texMarkdown = {
+  defineNodes: [
+    { name: "BlockMath", block: true, style: mathTag },
+    { name: "InlineMath", style: mathTag },
+    { name: "MathMark", style: mathMarkTag },
+  ],
+  parseInline: [{
+    name: "InlineMath",
+    before: "Escape",
+    parse(cx, next, pos) {
+      if (next !== 36 /* $ */ && next !== 92 /* \ */) return -1;
+      const d = INLINE.find(([l]) => cx.slice(pos, pos + l.length) === l);
+      if (!d) return -1;
+      const [l, r] = d;
+      const end = texEnd(cx, r, pos + l.length);
+      if (end < 0) return -1;
+      return cx.addElement(cx.elt("InlineMath", pos, end + r.length, [
+        cx.elt("MathMark", pos, pos + l.length),
+        cx.elt("MathMark", end, end + r.length),
+      ]));
+    },
+  }],
+  parseBlock: [{
+    name: "BlockMath",
+    before: "FencedCode",
+    parse(cx, line) {
+      const rest = line.text.slice(line.pos);
+      const close = rest.startsWith("$$") ? "$$" : rest.startsWith("\\[") ? "\\]" : null;
+      if (!close) return false;
+      const from = cx.lineStart + line.pos;
+      const same = rest.indexOf(close, 2);
+      if (same >= 0) {
+        const to = from + same + 2;
+        cx.nextLine();
+        cx.addElement(cx.elt("BlockMath", from, to));
+        return true;
+      }
+      while (cx.nextLine()) {
+        const i = line.text.indexOf(close);
+        if (i >= 0) {
+          const to = cx.lineStart + i + 2;
+          cx.nextLine();
+          cx.addElement(cx.elt("BlockMath", from, to));
+          return true;
+        }
+      }
+      cx.addElement(cx.elt("BlockMath", from, cx.lineStart));   // 没有闭合：一直到文末，提醒还没写完
+      return true;
+    },
+    endLeaf: (_cx, line) => /^(\$\$|\\\[)/.test(line.text.slice(line.pos)),
+  }],
+};
+
+const highlight = HighlightStyle.define([
+  { tag: t.heading1, fontWeight: "700", fontSize: "1.18em" },
+  { tag: [t.heading2, t.heading3], fontWeight: "700", fontSize: "1.06em" },
+  { tag: [t.heading4, t.heading5, t.heading6], fontWeight: "700" },
+  { tag: t.strong, fontWeight: "700" },
+  { tag: t.emphasis, fontStyle: "italic" },
+  { tag: t.strikethrough, textDecoration: "line-through" },
+  { tag: [t.link, t.url], color: "var(--accent)" },
+  { tag: t.monospace, color: "var(--code)" },
+  { tag: t.quote, color: "var(--muted)" },
+  { tag: [t.processingInstruction, t.contentSeparator, t.labelName], color: "var(--muted)" },
+  { tag: mathTag, color: "var(--math)" },
+  { tag: mathMarkTag, color: "var(--muted)" },
+]);
+
+// \命令 另外上色（在公式里最有用；正文里很少出现反斜杠）
+const texCommands = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = TEX_CMD.createDeco(view); }
+  update(u) { this.decorations = TEX_CMD.updateDeco(u, this.decorations); }
+}, { decorations: v => v.decorations });
+const TEX_CMD = new MatchDecorator({ regexp: /\\[A-Za-z]+/g, decoration: Decoration.mark({ class: "cm-texcmd" }) });
+
+// ============================================================
+// LaTeX 补全：输入 \ 后出现；带参数的命令是片段，Tab 在空位之间跳
+// ============================================================
+const SYMBOLS = {
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ϵ", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ",
+  iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "ϕ",
+  varphi: "φ", chi: "χ", psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π",
+  Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+  cdot: "·", times: "×", div: "÷", pm: "±", mp: "∓", leq: "≤", geq: "≥", neq: "≠", approx: "≈", equiv: "≡", sim: "∼",
+  simeq: "≃", cong: "≅", propto: "∝", in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆", supset: "⊃", supseteq: "⊇",
+  cup: "∪", cap: "∩", setminus: "∖", emptyset: "∅", varnothing: "∅", infty: "∞", partial: "∂", nabla: "∇",
+  forall: "∀", exists: "∃", neg: "¬", land: "∧", lor: "∨", implies: "⟹", iff: "⟺", to: "→", mapsto: "↦",
+  rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐", Leftrightarrow: "⇔", ldots: "…", cdots: "⋯",
+  vdots: "⋮", ddots: "⋱", mid: "∣", parallel: "∥", perp: "⊥", angle: "∠", triangle: "△", circ: "∘",
+  langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉",
+  sum: "∑", prod: "∏", int: "∫", iint: "∬", oint: "∮", quad: "空格", qquad: "两个空格",
+  lim: "极限", sup: "上确界", inf: "下确界", max: "", min: "", log: "", ln: "", exp: "", sin: "", cos: "", tan: "",
+  det: "", gcd: "", bmod: "mod", bigl: "", bigr: "", Bigl: "", Bigr: "",
+};
+const SNIPPETS = [
+  ["frac", "\\frac{#{}}{#{}}", "分数"], ["dfrac", "\\dfrac{#{}}{#{}}", "大分数"], ["tfrac", "\\tfrac{#{}}{#{}}", "小分数"],
+  ["sqrt", "\\sqrt{#{}}", "根号"], ["sqrt[]", "\\sqrt[#{n}]{#{}}", "n 次根号"],
+  ["binom", "\\binom{#{n}}{#{k}}", "组合数"], ["dbinom", "\\dbinom{#{n}}{#{k}}", "大组合数"],
+  ["overline", "\\overline{#{}}", "上划线"], ["underline", "\\underline{#{}}", "下划线"],
+  ["hat", "\\hat{#{}}", "x̂"], ["bar", "\\bar{#{}}", "x̄"], ["vec", "\\vec{#{}}", "向量"], ["tilde", "\\tilde{#{}}", "x̃"],
+  ["dot", "\\dot{#{}}", "ẋ"], ["ddot", "\\ddot{#{}}", "ẍ"],
+  ["mathbb", "\\mathbb{#{R}}", "ℝ"], ["mathbf", "\\mathbf{#{}}", "粗体"], ["mathrm", "\\mathrm{#{}}", "正体"],
+  ["mathcal", "\\mathcal{#{}}", "花体"], ["text", "\\text{#{}}", "公式里的文字"], ["operatorname", "\\operatorname{#{}}", "自定义算子"],
+  ["left(", "\\left( #{} \\right)", "自动大小的括号"], ["left[", "\\left[ #{} \\right]", "自动大小的方括号"],
+  ["left\\{", "\\left\\{ #{} \\right\\}", "自动大小的花括号"], ["left|", "\\left| #{} \\right|", "自动大小的绝对值"],
+  ["overbrace", "\\overbrace{#{}}^{#{}}", "上花括号"], ["underbrace", "\\underbrace{#{}}_{#{}}", "下花括号"],
+  ["tag", "\\tag{#{}}", "公式编号"], ["boxed", "\\boxed{#{}}", "方框"], ["xrightarrow", "\\xrightarrow{#{}}", "带字箭头"],
+  ["pmod", "\\pmod{#{}}", "(mod n)"],
+  ["sum_", "\\sum_{#{i=1}}^{#{n}}", "求和（带上下限）"], ["prod_", "\\prod_{#{i=1}}^{#{n}}", "连乘（带上下限）"],
+  ["int_", "\\int_{#{a}}^{#{b}}", "定积分"], ["lim_", "\\lim_{#{n \\to \\infty}}", "极限"],
+  ...["aligned", "cases", "pmatrix", "bmatrix", "vmatrix", "gathered"].map(env =>
+    [`begin{${env}}`, `\\begin{${env}}\n\t#{}\n\\end{${env}}`, "环境"]),
+  ["begin{array}", "\\begin{array}{#{cc}}\n\t#{}\n\\end{array}", "环境"],
+];
+const TEX_OPTIONS = [
+  ...SNIPPETS.map(([label, tpl, detail]) => snippetCompletion(tpl, { label: "\\" + label, detail, type: "function" })),
+  ...Object.entries(SYMBOLS).map(([name, detail]) => ({ label: "\\" + name, detail, type: "keyword" })),
+];
+function texComplete(cx) {
+  const m = cx.matchBefore(/\\[A-Za-z]*/);
+  if (!m || (m.from === m.to && !cx.explicit)) return null;
+  return { from: m.from, options: TEX_OPTIONS, validFor: /^\\[A-Za-z]*$/ };
+}
+
+// ============================================================
+// 编辑器：公式出错的行标红（行号来自服务器的渲染结果）
+// ============================================================
+const setErrors = StateEffect.define();
+const errorLines = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setErrors)) continue;
+      const doc = tr.state.doc;
+      deco = Decoration.set([...new Set(e.value)].filter(l => l >= 0 && l < doc.lines).sort((a, b) => a - b)
+        .map(l => Decoration.line({ class: "cm-errline" }).range(doc.line(l + 1).from)));
+    }
+    return deco;
+  },
+  provide: f => EditorView.decorations.from(f),
+});
+
+const extensions = [
+  basicSetup,
+  EditorView.lineWrapping,
+  markdown({ base: markdownLanguage, extensions: [texMarkdown] }),
+  syntaxHighlighting(highlight),
+  texCommands,
+  errorLines,
+  EditorState.languageData.of(() => [{ autocomplete: texComplete }]),
+  keymap.of([indentWithTab]),
+  EditorView.updateListener.of(u => { if (u.docChanged) changed(); }),
+  EditorView.contentAttributes.of({ spellcheck: "false", "aria-label": "正文" }),
+];
+
+const view = new EditorView({ parent: $("#editor"), state: EditorState.create({ doc: "", extensions }) });
+const body = () => view.state.doc.toString();
+
+// ============================================================
+// 文章状态 + 文件头表单
+// ============================================================
+const form = $("#meta");
+const F = name => form.elements[name];
+const FIELDS = ["title", "slug", "date", "updated", "summary", "written", "place", "related"];
+let categories = {};
+let posts = [];
+let doc = { path: null, kind: "blog", folder: "", data: {}, published: false, tracked: false };
+let saved = "";      // 上次保存时的快照，用来判断有没有未保存的修改
+let saving = false;
+
+function fillCategories() {
+  const keys = Object.keys(categories);
+  F("category").innerHTML = keys.map(k => {
+    const parent = k.includes("/") ? `${categories[k.split("/")[0]] || k.split("/")[0]} · ` : "";
+    return `<option value="${esc(k)}">${esc(parent + categories[k])}</option>`;
+  }).join("") + `<option value="diary">日记</option>`;
+}
+
+function readForm() {
+  const data = { ...doc.data };
+  for (const f of FIELDS) data[f] = F(f).value.trim();
+  data.draft = F("draft").checked ? "true" : "";
+  const cat = F("category").value;
+  return { kind: cat === "diary" ? "diary" : "blog", folder: cat, data };
+}
+
+function fillForm() {
+  for (const f of FIELDS) F(f).value = doc.data[f] || "";
+  F("draft").checked = /^(true|yes)$/i.test(doc.data.draft || "");
+  const cat = doc.kind === "diary" ? "diary" : doc.folder;
+  if (cat && ![...F("category").options].some(o => o.value === cat)) {
+    F("category").insertAdjacentHTML("afterbegin", `<option value="${esc(cat)}">${esc(cat)}（没有中文名）</option>`);
+  }
+  F("category").value = cat;
+  // 已发布：slug 和分类锁住（改了会让已有链接失效）
+  F("slug").readOnly = doc.published;
+  F("category").disabled = doc.published;
+  F("slug").title = F("category").title = doc.published ? "已发布的文章不能修改（会让已有链接失效）" : "";
+  const extra = ["updated", "summary", "written", "place", "related"].some(f => doc.data[f]);
+  $("#more").hidden = !extra;
+  $("#btn-more").setAttribute("aria-expanded", String(extra));
+  syncSlugPrefix();
+}
+
+function syncSlugPrefix() {
+  $("#slug-prefix").textContent = F("category").value === "diary" ? "/diary/" : "/notes/";
+}
+
+const snapshot = () => JSON.stringify({ ...readForm(), body: body() });
+// 新文章（还没有文件）写了标题或正文才算有未保存的内容
+const dirty = () => doc.path ? snapshot() !== saved : !!(body().trim() || F("title").value.trim());
+
+function setDoc(next, text) {
+  doc = next;
+  fillForm();
+  view.setState(EditorState.create({ doc: text, extensions }));
+  saved = doc.path ? snapshot() : "";
+  frameReady = false;                   // 换了文章：预览整页重新加载，从顶部开始
+  history.replaceState(null, "", doc.path ? "#" + encodeURIComponent(doc.path) : location.pathname);
+  updateCrumb();
+  updateState();
+  renderList();
+  render(0);
+}
+
+function updateCrumb() {
+  const { kind, folder } = readForm();
+  const cat = kind === "diary" ? "日记" : [folder.split("/")[0], folder].filter((f, i, a) => a.indexOf(f) === i).map(f => categories[f] || f).join(" · ");
+  const name = doc.path ? doc.path.split("/").pop() : "新文章";
+  $("#crumb").innerHTML = `${kind === "diary" ? "" : "博客 / "}${esc(cat)} / <b>${esc(name)}</b>`;
+}
+
+function updateState(text, cls) {
+  const el = $("#save-state");
+  if (text) { el.textContent = text; el.className = "state " + (cls || ""); return; }
+  if (saving) { el.textContent = "保存中…"; el.className = "state"; return; }
+  const d = dirty();
+  el.textContent = !doc.path ? (d ? "未保存的新文章" : "新文章") : d ? "有未保存的修改" : "已保存";
+  el.className = "state" + (d ? " dirty" : "");
+}
+
+function changed() {
+  updateState();
+  render();
+}
+
+form.addEventListener("input", e => {
+  if (e.target.name === "category") { syncSlugPrefix(); updateCrumb(); }
+  changed();
+});
+form.addEventListener("submit", e => e.preventDefault());
+$("#btn-more").addEventListener("click", e => {
+  const more = $("#more");
+  more.hidden = !more.hidden;
+  e.currentTarget.setAttribute("aria-expanded", String(!more.hidden));
+});
+
+// ============================================================
+// 预览
+// ============================================================
+const frame = $("#preview");
+const viewBox = $("#view");
+let frameReady = false;      // 预览页里的 preview.js 已经就绪
+let frameRequested = false;  // 已经让 iframe 加载，等它加载完
+let lastHtml = "";
+let renderTimer = 0;
+let renderSeq = 0;
+
+function render(delay = 150) {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(renderNow, delay);
+}
+
+async function renderNow() {
+  const seq = ++renderSeq;
+  const { kind, folder, data } = readForm();
+  let out;
+  try {
+    out = await api("render", { path: doc.path, kind, folder, data, body: body() });
+  } catch (err) {
+    out = { ok: false, error: err.message };
+  }
+  if (seq !== renderSeq) return;   // 已经有更新的一次渲染
+  showIssues(out);
+  if (!out.ok) return;
+  view.dispatch({ effects: setErrors.of(out.errors.map(e => e.line).filter(l => l != null)) });
+  lastHtml = out.html;
+  pushPreview();
+}
+
+function pushPreview() {
+  if (frameReady) frame.contentWindow.postMessage({ type: "update", html: lastHtml }, ORIGIN);
+  else if (!frameRequested) {
+    frameRequested = true;
+    frame.src = BASE + "preview/?t=" + Date.now();
+  }
+}
+frame.addEventListener("load", () => { frameRequested = false; });
+
+function showIssues(out) {
+  const box = $("#issues");
+  if (!out.ok) {
+    box.innerHTML = `<div class="sum"><span class="bad">预览失败，右边还是上一次的样子</span></div>
+      <ul><li><span class="ln">错误</span><span class="msg">${esc(out.error)}</span></li></ul>`;
+    return;
+  }
+  const items = [
+    ...out.errors.map(e => `<li data-line="${e.line ?? ""}"><span class="ln">${e.line != null ? `第 ${e.line + 1} 行` : "公式"}</span>` +
+      `<span class="msg">${esc(e.message)}<br><code>${esc(e.tex.slice(0, 120))}</code></span></li>`),
+    ...out.warnings.map(w => `<li class="warn"><span class="ln">提示</span><span class="msg">${esc(w)}</span></li>`),
+  ];
+  box.innerHTML = `<div class="sum"><span>${out.words} 字</span>` +
+    (out.errors.length ? `<span class="bad">${out.errors.length} 处公式错误</span>` : `<span class="ok">公式没有问题</span>`) +
+    (out.warnings.length ? `<span>${out.warnings.length} 条提示</span>` : "") + `</div>` +
+    (items.length ? `<ul>${items.join("")}</ul>` : "");
+}
+$("#issues").addEventListener("click", e => {
+  const li = e.target.closest("li[data-line]");
+  if (li && li.dataset.line !== "") gotoLine(Number(li.dataset.line));
+});
+
+function gotoLine(line) {
+  const d = view.state.doc;
+  const pos = d.line(Math.min(d.lines, line + 1)).from;
+  view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+  view.focus();
+}
+
+// ----- 同步滚动：编辑器顶端是第几行（可以带小数）↔ 预览里对应的段落 -----
+const MARGIN = 8;
+let editorDriven = 0;
+const docOffset = () => view.documentTop - view.scrollDOM.getBoundingClientRect().top + view.scrollDOM.scrollTop;
+
+function topLine() {
+  const y = view.scrollDOM.scrollTop - docOffset() + MARGIN;
+  const block = view.lineBlockAtHeight(Math.max(0, y));
+  const n = view.state.doc.lineAt(block.from).number - 1;
+  return n + Math.max(0, Math.min(1, (y - block.top) / Math.max(1, block.height)));
+}
+
+let scrollTicking = false;
+view.scrollDOM.addEventListener("scroll", () => {
+  if (Date.now() < editorDriven || scrollTicking || !frameReady) return;
+  scrollTicking = true;
+  requestAnimationFrame(() => {
+    scrollTicking = false;
+    frame.contentWindow.postMessage({ type: "scrollTo", line: topLine() }, ORIGIN);
+  });
+}, { passive: true });
+
+function scrollEditorTo(line) {
+  const d = view.state.doc;
+  const n = Math.min(d.lines - 1, Math.floor(line));
+  const block = view.lineBlockAt(d.line(n + 1).from);
+  editorDriven = Date.now() + 250;
+  view.scrollDOM.scrollTop = docOffset() + block.top + (line - n) * block.height - MARGIN;
+}
+
+window.addEventListener("message", e => {
+  if (e.origin !== ORIGIN || e.source !== frame.contentWindow || !e.data) return;
+  const m = e.data;
+  if (m.type === "preview:ready") {
+    frameReady = true;
+    sendPrefs();
+    if (lastHtml) frame.contentWindow.postMessage({ type: "update", html: lastHtml }, ORIGIN);
+  } else if (m.type === "preview:scroll") scrollEditorTo(m.line);
+  else if (m.type === "preview:goto") gotoLine(m.line);
+});
+
+// ----- 预览的纸张、明暗、宽度（后台自己的界面也跟着变） -----
+const PREFS_KEY = "admin-prefs";
+const prefs = Object.assign({ paper: "cotton", mode: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light", width: "fit" },
+  JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"));
+
+function applyPrefs() {
+  document.documentElement.dataset.paper = prefs.paper;
+  document.documentElement.dataset.mode = prefs.mode;
+  viewBox.dataset.width = prefs.width;
+  for (const [id, key] of [["#seg-paper", "paper"], ["#seg-mode", "mode"], ["#seg-width", "width"]]) {
+    for (const b of document.querySelectorAll(`${id} button`)) b.setAttribute("aria-pressed", String(b.dataset.v === prefs[key]));
+  }
+  fitFrame();
+  sendPrefs();
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+}
+function sendPrefs() {
+  if (frameReady) frame.contentWindow.postMessage({ type: "prefs", prefs: { paper: prefs.paper, mode: prefs.mode } }, ORIGIN);
+}
+// 「桌面」：按 1440 宽排版，再整体缩小放进右边
+function fitFrame() {
+  if (prefs.width !== "desktop") { frame.style.width = frame.style.height = frame.style.transform = ""; return; }
+  const W = 1440, s = viewBox.clientWidth / W;
+  frame.style.width = W + "px";
+  frame.style.height = viewBox.clientHeight / s + "px";
+  frame.style.transform = `scale(${s})`;
+}
+new ResizeObserver(fitFrame).observe(viewBox);
+for (const [id, key] of [["#seg-paper", "paper"], ["#seg-mode", "mode"], ["#seg-width", "width"]]) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (b) { prefs[key] = b.dataset.v; applyPrefs(); }
+  });
+}
+
+// ============================================================
+// 保存
+// ============================================================
+async function save() {
+  if (saving) return;
+  const { kind, folder, data } = readForm();
+  if (!data.date) { data.date = today(); F("date").value = data.date; }
+  // 日记没写 slug：用日期（同一天第二篇加 -2）
+  if (kind === "diary" && !data.slug) {
+    const used = new Set(posts.filter(p => p.path !== doc.path).map(p => p.slug));
+    let slug = data.date;
+    for (let n = 2; used.has(slug); n++) slug = `${data.date}-${n}`;
+    data.slug = slug;
+    F("slug").value = slug;
+  }
+  saving = true;
+  updateState();
+  try {
+    const out = await api("save", { path: doc.path, kind, folder, data, body: body() });
+    doc = { ...doc, path: out.path, kind, folder, data };
+    saved = snapshot();
+    history.replaceState(null, "", "#" + encodeURIComponent(out.path));
+    saving = false;
+    updateCrumb();
+    updateState();
+    render(0);   // 保存时可能自动补了日期 / slug，提示要跟着更新
+    localStorage.setItem("admin-last-folder", folder);
+    await loadList();
+  } catch (err) {
+    saving = false;
+    updateState(`保存失败：${err.message}`, "error");
+    throw err;
+  }
+}
+$("#btn-save").addEventListener("click", () => save().catch(() => {}));
+
+// ============================================================
+// 文章列表
+// ============================================================
+const drawer = $("#drawer");
+
+async function loadList() {
+  const out = await api("posts");
+  posts = out.posts;
+  const first = !Object.keys(categories).length;
+  categories = out.categories;
+  if (first) fillCategories();
+  renderList();
+}
+
+function renderList() {
+  const q = $("#filter").value.trim().toLowerCase();
+  const match = p => !q || p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
+  const item = p => {
+    const cat = p.kind === "diary" ? "日记" : categories[p.folder] || p.folder;
+    const tags = [
+      p.draft && '<span class="tag draft">草稿</span>',
+      !p.published && !p.draft && '<span class="tag new">未发布</span>',
+      p.published && p.changed && '<span class="tag changed">有改动</span>',
+    ].filter(Boolean).join("");
+    return `<button type="button" class="post" data-path="${esc(p.path)}"${p.path === doc.path ? ' aria-current="true"' : ""}>
+      <span class="t">${esc(p.title)}</span><span class="d">${esc(p.date)}</span>
+      <span class="c"><span>${esc(cat)}</span>${tags}</span></button>`;
+  };
+  const group = (name, list) => list.length ? `<h3>${name}</h3>${list.map(item).join("")}` : "";
+  const shown = posts.filter(match);
+  $("#posts").innerHTML = group("博客", shown.filter(p => p.kind === "blog")) + group("日记", shown.filter(p => p.kind === "diary")) ||
+    `<p style="padding: 0 10px; color: var(--muted)">${q ? "没有匹配的文章" : "还没有文章"}</p>`;
+}
+
+const confirmLeave = () => !dirty() || confirm("当前文章有未保存的修改，要放弃这些修改吗？");
+
+async function openPost(path) {
+  const post = await api("post?path=" + encodeURIComponent(path));
+  setDoc({ path: post.path, kind: post.kind, folder: post.folder, data: post.data, published: post.published, tracked: post.tracked }, post.body);
+}
+
+function newPost(kind) {
+  const last = localStorage.getItem("admin-last-folder");
+  const folder = kind === "diary" ? "diary" : categories[last] ? last : Object.keys(categories)[0] || "";
+  setDoc({ path: null, kind, folder, data: { date: today() }, published: false }, "");
+  F("title").focus();
+}
+
+$("#btn-list").addEventListener("click", () => openDrawer());
+function openDrawer() {
+  if (drawer.open) return drawer.close();
+  renderList();
+  drawer.showModal();
+  $("#filter").focus();
+}
+drawer.addEventListener("click", async e => {
+  if (e.target === drawer) return drawer.close();   // 点到抽屉外的遮罩
+  const p = e.target.closest("[data-path]");
+  const n = e.target.closest("[data-new]");
+  if (!p && !n) return;
+  if (!confirmLeave()) return;
+  drawer.close();
+  if (p) await openPost(p.dataset.path).catch(err => updateState(`打开失败：${err.message}`, "error"));
+  else newPost(n.dataset.new);
+});
+$("#filter").addEventListener("input", renderList);
+$("#filter").addEventListener("keydown", e => {
+  if (e.key === "Enter") { const first = $("#posts [data-path]"); if (first) first.click(); }
+});
+
+// ============================================================
+// 发布：检查改动 → 构建检查 → 提交 → 推送
+// ============================================================
+const dlg = $("#publish");
+const dlgBody = $("#publish-body");
+const dlgFoot = $("#publish-foot");
+const CODE = { "??": "新", A: "新", M: "改", D: "删", R: "移", AM: "新", MM: "改" };
+
+async function openPublish() {
+  if (!doc.path || dirty()) {
+    try { await save(); } catch { return; }
+  }
+  dlgBody.innerHTML = `<p class="muted">正在检查改动…</p>`;
+  dlgFoot.innerHTML = "";
+  dlg.showModal();
+  let s;
+  try { s = await api("status"); } catch (err) { return showPublishError(err.message); }
+
+  if (s.branch !== s.expectedBranch) return showPublishError(`当前在分支「${s.branch}」，发布只能在 ${s.expectedBranch} 上进行。`);
+  if (!s.publish.length && !s.ahead.length) {
+    dlgBody.innerHTML = `<p>没有需要发布的改动：网站上已经是最新的。</p>`;
+    dlgFoot.innerHTML = `<button type="button" class="btn" data-close>关闭</button>`;
+    return;
+  }
+  const titleOf = path => posts.find(p => p.path === path)?.title;
+  const mdFiles = s.publish.filter(c => c.path.endsWith(".md"));
+  const message = mdFiles.length === 1 ? `文章：${titleOf(mdFiles[0].path) || mdFiles[0].path.split("/").pop().replace(/\.md$/, "")}`
+    : mdFiles.length > 1 ? `文章：更新 ${mdFiles.length} 篇` : "更新图片";
+  const fileList = list => `<ul class="files">${list.map(c => `<li><span class="code">${CODE[c.code] || esc(c.code)}</span>${esc(c.path)}</li>`).join("")}</ul>`;
+
+  dlgBody.innerHTML =
+    (s.publish.length ? `<p>这些改动会提交并上线：</p>${fileList(s.publish)}
+      <label class="msg">提交说明<input id="publish-msg" value="${esc(message)}"></label>` : "") +
+    (s.ahead.length ? `<p class="muted">另外有 ${s.ahead.length} 个本地提交还没推送，会一起推送：${s.ahead.map(esc).join("；")}</p>` : "") +
+    (s.other.length ? `<p class="muted">下面这些不是文章或图片的改动不会一起发布，留在本地：</p>${fileList(s.other)}` : "") +
+    `<p class="muted">发布前会先完整构建一遍，有错误就停下。</p>`;
+  dlgFoot.innerHTML = `<button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary" data-run>发布</button>`;
+  $("#publish-msg")?.select();
+}
+
+function showPublishError(text) {
+  dlgBody.innerHTML = `<p class="bad">发布没有完成</p><pre>${esc(text)}</pre>`;
+  dlgFoot.innerHTML = `<button type="button" class="btn" data-close>关闭</button>`;
+}
+
+async function runPublish(force) {
+  const message = $("#publish-msg")?.value.trim() || dlg.dataset.message || "更新文章";
+  dlg.dataset.message = message;
+  dlgBody.innerHTML = `<p class="muted">正在构建检查、提交并推送…</p>`;
+  dlgFoot.innerHTML = "";
+  let r;
+  try { r = await api("publish", { message, force }); } catch (err) { return showPublishError(err.message); }
+  if (r.ok) {
+    const live = posts.find(p => p.path === doc.path);
+    const url = doc.kind === "diary" ? `/diary/${readForm().data.slug}/` : `/notes/${readForm().data.slug}/`;
+    dlgBody.innerHTML = `<p class="good">已发布</p><pre>${esc(r.log.join("\n"))}</pre>` +
+      (live && !readForm().data.draft && readForm().data.slug ? `<p class="muted">上线后可以在这里看到：<a href="${esc(r.site + url)}" target="_blank" rel="noopener">${esc(r.site + url)}</a></p>` : "");
+    dlgFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
+    delete dlg.dataset.message;
+    await loadList();
+    const now = posts.find(p => p.path === doc.path);
+    if (now && now.published !== doc.published) { doc.published = now.published; fillForm(); }
+  } else if (r.stage === "warnings") {
+    dlgBody.innerHTML = `<p>构建通过了，但有 ${r.warnings.length} 条提示：</p><pre>${esc(r.warnings.join("\n"))}</pre><p class="muted">要不管这些提示继续发布吗？</p>`;
+    dlgFoot.innerHTML = `<button type="button" class="btn" data-close>先去修改</button><button type="button" class="btn primary" data-force>仍然发布</button>`;
+  } else {
+    showPublishError((r.stage === "build" ? "构建失败（网站上不会有任何变化）：\n" : "") + r.error);
+  }
+}
+
+$("#btn-publish").addEventListener("click", () => openPublish());
+
+// ============================================================
+// 删除：只删本地文件；已发布的文章要再「发布」一次才会从网站上消失
+// ============================================================
+const delDlg = $("#delete");
+
+function openDelete() {
+  const title = F("title").value.trim() || "这篇文章";
+  const slug = F("slug").value.trim();
+  const url = `${F("category").value === "diary" ? "/diary/" : "/notes/"}${slug}/`;
+  let text;
+  if (!doc.path) {
+    text = `<p>「${esc(title)}」还没有保存过，删除就是放弃现在写的内容。</p>`;
+  } else if (doc.published) {
+    text = `<p>「${esc(title)}」已经发布。</p>
+      <p>删除后它不会马上从网站上消失：要再点一次「发布」才会下线，之后网址 <code>${esc(url)}</code> 会打不开。</p>
+      <p class="muted">发布之前，都可以用 git 恢复这个文件。</p>`;
+  } else if (doc.tracked) {
+    text = `<p>「${esc(title)}」已经提交过，但还没有上线。</p>
+      <p class="muted">删除会在下次「发布」时一起提交；在那之前可以用 git 恢复。</p>`;
+  } else {
+    text = `<p>「${esc(title)}」从来没有提交过，<b>删除后无法恢复</b>。</p>`;
+  }
+  $("#delete-body").innerHTML = text + (doc.path ? `<p class="muted">文件：${esc(doc.path)}</p>` : "");
+  delDlg.showModal();
+  delDlg.querySelector("[data-close]").focus();   // 默认焦点在「取消」，按回车不会误删
+}
+
+async function confirmDelete() {
+  const btn = delDlg.querySelector("[data-confirm]");
+  btn.disabled = true;
+  try {
+    if (doc.path) await api("delete", { path: doc.path });
+    delDlg.close();
+    saved = snapshot();          // 已经删了，不再提示「有未保存的修改」
+    await loadList();
+    newPost(doc.kind);
+    openDrawer();
+  } catch (err) {
+    $("#delete-body").insertAdjacentHTML("beforeend", `<p class="bad">删除失败：${esc(err.message)}</p>`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("#btn-delete").addEventListener("click", openDelete);
+delDlg.addEventListener("click", e => {
+  if (e.target.closest("[data-close]")) delDlg.close();
+  else if (e.target.closest("[data-confirm]")) confirmDelete();
+});
+dlg.addEventListener("click", e => {
+  if (e.target.closest("[data-close]")) { dlg.close(); delete dlg.dataset.message; }
+  else if (e.target.closest("[data-run]")) runPublish(false);
+  else if (e.target.closest("[data-force]")) runPublish(true);
+});
+
+// ============================================================
+// 快捷键、离开提醒、启动
+// ============================================================
+window.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "s") { e.preventDefault(); save().catch(() => {}); }
+  else if (k === "o") { e.preventDefault(); openDrawer(); }
+});
+window.addEventListener("beforeunload", e => {
+  if (dirty()) { e.preventDefault(); e.returnValue = ""; }
+});
+
+applyPrefs();
+await loadList();
+const start = decodeURIComponent(location.hash.slice(1));
+if (start) {
+  await openPost(start).catch(() => newPost("blog"));
+} else {
+  newPost("blog");
+  openDrawer();
+}

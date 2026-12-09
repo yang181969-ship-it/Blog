@@ -3,6 +3,7 @@
 //
 //   npm run build   完整构建一次（Cloudflare 也运行这一条）
 //   npm run dev     本地预览：构建 + 本地服务器 + 改文件自动刷新（scripts/dev.mjs）
+//   npm run admin   写作后台（scripts/admin.mjs）：复用这里导出的 parsePost / postPage 做实时预览
 //
 // 做的事情，按顺序：
 //   1. 清空 dist/，复制静态文件和图片；生成两张纸纹小图（PNG）
@@ -75,7 +76,7 @@ const formatDate = d => d.replace(/-/g, ".");
 // 文件头：两行 --- 之间的 key: value
 // 只支持本站用到的写法：字符串、日期、逗号分隔的 tags；不需要完整的 YAML 解析器
 // ============================================================
-function parseFrontMatter(source, file) {
+export function parseFrontMatter(source, file) {
   const text = source.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
   const match = text.match(/^---\n([\s\S]*?)\n---\n?/);
   if (!match) throw new Error(`${file}：缺少文件头（开头两行 --- 之间的 title / slug / date）`);
@@ -110,17 +111,26 @@ function findMathEnd(src, delimiter, start, max) {
   return -1;
 }
 
-function renderTex(tex, displayMode, env) {
+// line：公式在正文里的行号（从 0 数），给后台的报错列表定位用；不影响输出
+function renderTex(tex, displayMode, env, line) {
   try {
     return katex.renderToString(tex, { displayMode, throwOnError: true, strict: false, output: "html" });
   } catch (err) {
-    env.warnings?.push(`公式有误：${err.message.split("\n")[0]}\n      ${tex.trim().slice(0, 80)}`);
+    const message = err.message.split("\n")[0];
+    env.warnings?.push(`公式有误：${message}\n      ${tex.trim().slice(0, 80)}`);
+    env.errors?.push({ line, message, tex: tex.trim() });
     return katex.renderToString(tex, { displayMode, throwOnError: false, strict: false, output: "html" });
   }
 }
 
-function createMarkdown() {
+// lines: true 只给后台预览用：顶层的段落、标题、公式、表格等带上 data-line（对应正文第几行），
+// 用来同步编辑器和预览的滚动位置。正式构建不加，线上 HTML 不变。
+export function createMarkdown({ lines = false } = {}) {
   const md = new MarkdownIt({ html: false, breaks: true, linkify: false, typographer: false });
+  const lineAttr = token => {
+    const line = token.attrGet("data-line");
+    return line === null ? "" : ` data-line="${line}"`;
+  };
 
   md.inline.ruler.before("escape", "math_inline", (state, silent) => {
     const { src, pos } = state;
@@ -134,7 +144,8 @@ function createMarkdown() {
     if (!silent) {
       const token = state.push("math_inline", "", 0);
       token.content = src.slice(pos + left.length, end);
-      token.meta = { display };
+      // offset：公式在这一段里的第几行；加上段落的起始行就是正文行号（见下面的 math_lines）
+      token.meta = { display, offset: src.slice(0, pos).split("\n").length - 1 };
       token.markup = left;
     }
     state.pos = end + right.length;
@@ -162,13 +173,33 @@ function createMarkdown() {
     return true;
   }, { alt: ["paragraph", "reference", "blockquote", "list"] });
 
+  // 行内公式的行号 = 所在段落的起始行 + 段内偏移
+  md.core.ruler.push("math_lines", state => {
+    for (const block of state.tokens) {
+      if (block.type !== "inline" || !block.map || !block.children) continue;
+      for (const child of block.children) {
+        if (child.type === "math_inline") child.meta.line = block.map[0] + child.meta.offset;
+      }
+    }
+  });
+
+  if (lines) {
+    md.core.ruler.push("source_lines", state => {
+      for (const token of state.tokens) {
+        if (token.map && token.level === 0 && token.nesting !== -1 && token.type !== "inline") {
+          token.attrSet("data-line", String(token.map[0]));
+        }
+      }
+    });
+  }
+
   md.renderer.rules.math_inline = (tokens, idx, _o, env) =>
-    renderTex(tokens[idx].content, tokens[idx].meta.display, env);
+    renderTex(tokens[idx].content, tokens[idx].meta.display, env, tokens[idx].meta.line);
   md.renderer.rules.math_block = (tokens, idx, _o, env) =>
-    `<div class="formula">${renderTex(tokens[idx].content, true, env)}</div>\n`;
+    `<div class="formula"${lineAttr(tokens[idx])}>${renderTex(tokens[idx].content, true, env, tokens[idx].map[0])}</div>\n`;
 
   // 表格包一层：窄屏横向滚动，不撑破纸张
-  md.renderer.rules.table_open = () => '<div class="table-wrap"><table>\n';
+  md.renderer.rules.table_open = (tokens, idx) => `<div class="table-wrap"${lineAttr(tokens[idx])}><table>\n`;
   md.renderer.rules.table_close = () => "</table></div>\n";
 
   // 站外链接新标签页打开
@@ -240,12 +271,64 @@ function firstParagraph(markdown) {
 // 读取文章：博客（content/notes/<学科>/<分类>/*.md）和日记（content/diary/*.md）
 //   文件头：title / slug / date 必填；updated / summary / related / written / place 可选
 //   以 _ 开头的文件不发布（_categories.json、日记的 _示例.md）
+//   文件头写了 draft: true 的是草稿：正式构建跳过（也不检查），只在后台里预览
 // ============================================================
-function loadCategories() {
+export function loadCategories() {
   const file = path.join(CONTENT, "notes", "_categories.json");
   const raw = JSON.parse(fs.readFileSync(file, "utf8"));
   delete raw._说明;
   return raw;
+}
+
+export const isDraft = data => /^(true|yes)$/i.test(data.draft || "");
+
+// 一篇文章：文件头 + 正文 → 页面需要的全部字段。构建和后台预览共用这一个函数，预览才和线上一致
+//   rel：相对 content/notes/ 或 content/diary/ 的路径；markdown：后台预览传入带行号的实例
+export function parsePost({ data, body, kind, rel, categories, warnings, markdown = md }) {
+  const base = kind === "diary" ? "diary" : "notes";
+  const where = `content/${base}/${rel}`;
+  const folder = kind === "diary" ? "diary" : path.posix.dirname(rel);
+  const subject = folder.split("/")[0];
+
+  if (!data.title) throw new Error(`${where}：文件头缺少 title`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date || "")) throw new Error(`${where}：date 要写成 2026-04-19 这样的格式`);
+  if (data.updated && !/^\d{4}-\d{2}-\d{2}$/.test(data.updated)) throw new Error(`${where}：updated 要写成 2026-04-19 这样的格式`);
+  if (kind === "blog" && !categories[folder]) throw new Error(`${where}：文件夹「${folder}」还没有中文名，请在 content/notes/_categories.json 里补一行`);
+  if (!data.slug) warnings.push(`${where}：没有写 slug，暂时用文件名作网址`);
+  const slug = data.slug || path.basename(rel, ".md");
+  if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
+
+  const env = { headings: [], warnings: [], errors: [] };
+  const html = markdown.render(body, env);
+  const summarySource = data.summary || firstParagraph(body);
+  const text = plainText(body);
+  env.warnings.forEach(w => warnings.push(`${where}：${w}`));
+
+  return {
+    kind,
+    title: data.title,
+    slug,
+    date: data.date,
+    updated: data.updated || "",
+    url: kind === "diary" ? `/diary/${slug}/` : `/notes/${slug}/`,
+    folder,
+    subject,
+    subjectName: kind === "diary" ? "日记" : categories[subject] || subject,
+    categoryName: kind === "diary" ? "日记" : categories[folder],
+    related: (data.related || "").split(/[,，]/).map(s => s.trim()).filter(Boolean),
+    written: data.written || "",
+    place: data.place || "",
+    html,
+    headings: env.headings,
+    mathErrors: env.errors,
+    summaryHtml: md.renderInline(summarySource, { warnings: [] }),
+    summaryText: plainText(summarySource),
+    text,
+    words: countWords(text),
+    where,
+    // 旧站地址：content/<学科>/<分类>/<文件名>.md（只有博客有）
+    legacyPath: kind === "blog" ? `content/${rel}` : "",
+  };
 }
 
 function loadPosts(kind, categories, warnings) {
@@ -255,50 +338,10 @@ function loadPosts(kind, categories, warnings) {
     .filter(file => !path.basename(file).startsWith("_"))
     .map(file => {
       const rel = toPosix(path.relative(dir, file));
-      const where = `content/${base}/${rel}`;
-      const { data, body } = parseFrontMatter(fs.readFileSync(file, "utf8"), where);
-      const folder = kind === "diary" ? "diary" : path.posix.dirname(rel);
-      const subject = folder.split("/")[0];
-
-      if (!data.title) throw new Error(`${where}：文件头缺少 title`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date || "")) throw new Error(`${where}：date 要写成 2026-04-19 这样的格式`);
-      if (data.updated && !/^\d{4}-\d{2}-\d{2}$/.test(data.updated)) throw new Error(`${where}：updated 要写成 2026-04-19 这样的格式`);
-      if (kind === "blog" && !categories[folder]) throw new Error(`${where}：文件夹「${folder}」还没有中文名，请在 content/notes/_categories.json 里补一行`);
-      if (!data.slug) warnings.push(`${where}：没有写 slug，暂时用文件名作网址`);
-      const slug = data.slug || path.basename(rel, ".md");
-      if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
-
-      const env = { headings: [], warnings: [] };
-      const html = md.render(body, env);
-      const summarySource = data.summary || firstParagraph(body);
-      const text = plainText(body);
-      env.warnings.forEach(w => warnings.push(`${where}：${w}`));
-
-      return {
-        kind,
-        title: data.title,
-        slug,
-        date: data.date,
-        updated: data.updated || "",
-        url: kind === "diary" ? `/diary/${slug}/` : `/notes/${slug}/`,
-        folder,
-        subject,
-        subjectName: kind === "diary" ? "日记" : categories[subject] || subject,
-        categoryName: kind === "diary" ? "日记" : categories[folder],
-        related: (data.related || "").split(/[,，]/).map(s => s.trim()).filter(Boolean),
-        written: data.written || "",
-        place: data.place || "",
-        html,
-        headings: env.headings,
-        summaryHtml: md.renderInline(summarySource, { warnings: [] }),
-        summaryText: plainText(summarySource),
-        text,
-        words: countWords(text),
-        where,
-        // 旧站地址：content/<学科>/<分类>/<文件名>.md（只有博客有）
-        legacyPath: kind === "blog" ? `content/${rel}` : "",
-      };
-    });
+      const { data, body } = parseFrontMatter(fs.readFileSync(file, "utf8"), `content/${base}/${rel}`);
+      return isDraft(data) ? null : parsePost({ data, body, kind, rel, categories, warnings });
+    })
+    .filter(Boolean);
 
   const seen = new Map();
   for (const post of posts) {
@@ -490,7 +533,7 @@ function tocNav(headings) {
     `<li class="lv${h.level - min + 1}"><a class="nav-link" href="#${encodeURIComponent(h.id)}" data-toc="${escapeHtml(h.id)}"><span>${h.html}</span></a></li>`).join("")}</ul></nav>`;
 }
 
-function postPage(post, ctx) {
+export function postPage(post, ctx) {
   const { categories, bySlug, warnings } = ctx;
   const toc = tocNav(post.headings);
   const backUrl = post.kind === "diary" ? "/diary/" : "/";
@@ -638,16 +681,18 @@ const FONTS = [
   { pkg: "noto-serif-sc", css: ["400.css", "600.css"], cjk: true },
 ];
 
-function buildFonts(text) {
-  const codes = [...new Set([...text].map(c => c.codePointAt(0)))].filter(c => c >= 0x2070);
-  let css = "", files = 0, bytes = 0;
+// codes：用到的字符；null = 全部切片（后台预览用，新文章里第一次出现的字也能显示成正式字体）
+// urlPrefix：字体文件的网址前缀，文件在 <urlPrefix><包名>/<文件名>
+export function fontFaces(codes, urlPrefix = "/fonts/") {
+  let css = "";
+  const files = [];
   for (const font of FONTS) {
     const dir = path.join(ROOT, "node_modules", "@fontsource", font.pkg);
     for (const name of font.css) {
       const source = fs.readFileSync(path.join(dir, name), "utf8");
       for (const block of source.match(/@font-face\s*{[^}]+}/g) || []) {
         const range = block.match(/unicode-range:\s*([^;}]+)/);
-        if (font.cjk && range) {
+        if (codes && font.cjk && range) {
           const ranges = range[1].split(",").map(s => s.trim().replace(/^U\+/i, "")).map(r => {
             const [a, b = a] = r.split("-");
             return [parseInt(a.replace(/\?/g, "0"), 16), parseInt(b.replace(/\?/g, "f"), 16)];
@@ -655,18 +700,27 @@ function buildFonts(text) {
           if (!codes.some(c => ranges.some(([a, b]) => c >= a && c <= b))) continue;
         }
         const file = block.match(/files\/([^)'"]+\.woff2)/)[1];
-        const from = path.join(dir, "files", file);
-        fs.mkdirSync(path.join(DIST, "fonts", font.pkg), { recursive: true });
-        fs.copyFileSync(from, path.join(DIST, "fonts", font.pkg, file));
-        files++; bytes += fs.statSync(from).size;
+        files.push({ pkg: font.pkg, file, from: path.join(dir, "files", file) });
         css += block
           .replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, "")
-          .replace(/url\(['"]?\.\/files\/([^)'"]+)['"]?\)/g, (_, f) => `url(/fonts/${font.pkg}/${f})`) + "\n";
+          .replace(/url\(['"]?\.\/files\/([^)'"]+)['"]?\)/g, (_, f) => `url(${urlPrefix}${font.pkg}/${f})`) + "\n";
       }
     }
   }
+  return { css, files };
+}
+
+function buildFonts(text) {
+  const codes = [...new Set([...text].map(c => c.codePointAt(0)))].filter(c => c >= 0x2070);
+  const { css, files } = fontFaces(codes);
+  let bytes = 0;
+  for (const { pkg, file, from } of files) {
+    fs.mkdirSync(path.join(DIST, "fonts", pkg), { recursive: true });
+    fs.copyFileSync(from, path.join(DIST, "fonts", pkg, file));
+    bytes += fs.statSync(from).size;
+  }
   write("fonts/fonts.css", css);
-  return { href: `/fonts/fonts.css?v=${hash(css)}`, files, bytes };
+  return { href: `/fonts/fonts.css?v=${hash(css)}`, files: files.length, bytes };
 }
 
 // ============================================================
@@ -706,6 +760,13 @@ function buildAssets() {
   return assets;
 }
 
+// 页面需要的资源（写进 dist/）+ 要内联的 prefs.js。后台在完整构建失败时也靠它把预览跑起来
+export function siteAssets() {
+  const assets = buildAssets();
+  const prefsScript = fs.readFileSync(path.join(SRC, "js", "prefs.js"), "utf8").replace(/^\/\*[\s\S]*?\*\/\s*/, "").trim();
+  return { assets, prefsScript };
+}
+
 // ============================================================
 // 主流程
 // ============================================================
@@ -717,8 +778,7 @@ export async function build({ quiet = false } = {}) {
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
 
-  const assets = buildAssets();
-  const prefsScript = fs.readFileSync(path.join(SRC, "js", "prefs.js"), "utf8").replace(/^\/\*[\s\S]*?\*\/\s*/, "").trim();
+  const { assets, prefsScript } = siteAssets();
   const categories = loadCategories();
   const notes = loadPosts("blog", categories, warnings).sort(byNewest);
   const diary = loadPosts("diary", categories, warnings).sort(byNewest);
@@ -805,7 +865,8 @@ ${urls.map(u => `<url><loc>${SITE.url}${u}</loc></url>`).join("\n")}
     warnings.forEach(w => console.warn(`  ⚠ ${w}`));
     console.log(`✓ 构建完成：${notes.length} 篇博客，${diary.length} 篇日记；字体 ${fonts.files} 个切片 ${(fonts.bytes / 1024).toFixed(0)} KB；用时 ${Date.now() - started} ms`);
   }
-  return { notes, diary, warnings };
+  // ctx 给后台预览复用（资源地址、内联的 prefs.js、分类）
+  return { notes, diary, warnings, ctx };
 }
 
 // 直接运行（npm run build）时执行；被 dev.mjs 引入时不执行

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-mode="light" data-paper="cotton">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>写作后台 · Notes &amp; Essays</title>
+  <!-- 后台的根路径，由 scripts/admin.mjs 填入；其余地址都相对它 -->
+  <script>window.ADMIN_BASE = __BASE__;</script>
+  <link rel="icon" href="/favicon-32.png" type="image/png">
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="admin.css">
+  <script type="module" src="admin.js"></script>
+</head>
+<body>
+  <!-- 顶栏分左右两半，和下面两张纸对齐：左边管预览，右边管文章 -->
+  <header class="bar">
+    <div class="bar-half">
+      <button type="button" class="btn ghost" id="btn-list" aria-haspopup="dialog" title="文章列表（Ctrl O）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>文章
+      </button>
+      <div class="spacer"></div>
+      <div class="seg" id="seg-width" role="group" aria-label="预览宽度">
+        <button type="button" data-v="fit">适应</button><button type="button" data-v="phone">手机</button><button type="button" data-v="desktop">桌面</button>
+      </div>
+      <div class="seg" id="seg-paper" role="group" aria-label="纸张">
+        <button type="button" data-v="cotton">棉纸</button><button type="button" data-v="graph">坐标纸</button>
+      </div>
+      <div class="seg" id="seg-mode" role="group" aria-label="明暗">
+        <button type="button" data-v="light">明亮</button><button type="button" data-v="dark">黑暗</button>
+      </div>
+    </div>
+    <div class="bar-half">
+      <div class="crumb" id="crumb"></div>
+      <span class="state" id="save-state" aria-live="polite"></span>
+      <div class="spacer"></div>
+      <button type="button" class="btn ghost danger" id="btn-delete">删除</button>
+      <button type="button" class="btn" id="btn-save" title="保存（Ctrl S）">保存</button>
+      <button type="button" class="btn primary" id="btn-publish">发布</button>
+    </div>
+  </header>
+
+  <main class="desk">
+    <!-- 左边的纸：真实的文章页面 -->
+    <section class="view" id="view" aria-label="预览">
+      <iframe id="preview" title="预览"></iframe>
+    </section>
+
+    <!-- 右边的纸：文件头 + 编辑器 + 问题列表 -->
+    <section class="sheet" aria-label="编辑">
+      <form class="meta" id="meta" autocomplete="off" spellcheck="false">
+        <input class="f-title" name="title" placeholder="标题" aria-label="标题">
+        <div class="row">
+          <label>分类<select name="category"></select></label>
+          <label class="grow">网址<span class="slug-wrap"><span class="slug-prefix" id="slug-prefix">/notes/</span><input name="slug" placeholder="英文短网址，如 gosper-algorithm"></span></label>
+          <label>日期<input name="date" type="date"></label>
+          <label class="check"><input type="checkbox" name="draft">草稿</label>
+          <button type="button" class="btn ghost small" id="btn-more" aria-expanded="false">更多</button>
+        </div>
+        <div class="row more" id="more" hidden>
+          <label>修订于<input name="updated" type="date"></label>
+          <label>落款日期<input name="written" type="date"></label>
+          <label>落款地点<input name="place" placeholder="上海"></label>
+          <label class="grow">延伸阅读<input name="related" placeholder="其他文章的 slug，逗号分开"></label>
+          <label class="wide">摘要<input name="summary" placeholder="不写就取正文第一段"></label>
+        </div>
+      </form>
+      <div class="editor" id="editor"></div>
+      <footer class="issues" id="issues"></footer>
+    </section>
+  </main>
+
+  <!-- 文章列表 -->
+  <dialog class="drawer" id="drawer" aria-label="文章列表">
+    <div class="drawer-head">
+      <h2>文章</h2>
+      <button type="button" class="btn small" data-new="blog">新建博客</button>
+      <button type="button" class="btn small" data-new="diary">新建日记</button>
+    </div>
+    <input class="filter" id="filter" type="search" placeholder="筛选标题" aria-label="筛选标题">
+    <div class="posts" id="posts"></div>
+  </dialog>
+
+  <!-- 删除确认 -->
+  <dialog class="modal" id="delete" aria-labelledby="delete-title">
+    <h2 id="delete-title">删除文章</h2>
+    <div id="delete-body"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>取消</button>
+      <button type="button" class="btn primary danger-fill" data-confirm>删除</button>
+    </div>
+  </dialog>
+
+  <!-- 发布 -->
+  <dialog class="modal" id="publish" aria-labelledby="publish-title">
+    <h2 id="publish-title">发布</h2>
+    <div id="publish-body"></div>
+    <div class="modal-foot" id="publish-foot"></div>
+  </dialog>
+</body>
+</html>

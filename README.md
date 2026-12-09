@@ -8,9 +8,26 @@ blog.yang181969.com 的源码。手写 HTML / SCSS / JS，外加一个自己写�
 
 ```bash
 npm install      # 第一次使用前安装依赖（markdown-it、katex、sass、@fontsource 字体）
+npm run admin    # 写作后台 http://localhost:4322：左边实时预览、右边写，一键发布
 npm run dev      # 本地预览 http://localhost:4321，改文件自动刷新
 npm run build    # 生成 dist/（Cloudflare 部署时也运行这一条）
 ```
+
+## 写作后台（npm run admin）
+
+只在自己电脑上运行（只监听本机，不需要登录）。
+
+- **右边的纸**：标题、分类、网址（slug）、日期、草稿开关等文件头字段做成了表单；下面是编辑器，
+  Markdown 和公式分别高亮，输入 `\` 会出现 LaTeX 命令补全（`\frac` 这类带参数的命令按 Tab 在空位之间跳）。
+- **左边的纸**：真实的文章页面，用的是和构建完全相同的渲染和样式。可以切换纸张、明暗，以及「适应 / 手机 / 桌面」三种宽度。
+  两边滚动同步；双击预览里的段落，编辑器跳到那一行。
+- **问题列表**（编辑纸底部）：字数、写错的公式（点一下跳到那一行）、文件头的提示。
+- **保存**（Ctrl S）：写进 `content/`。新文章按分类放进对应文件夹，文件名用标题；日记没写 slug 时用日期。
+- **发布**：先完整构建一遍，有错误就停；然后只提交 `content/` 和 `src/assets/` 下的改动并推送到 GitHub，
+  Cloudflare 大约 1 分钟后上线。代码、样式等其他改动留在本地，不会顺带发布。
+- 已经发布的文章，slug 和分类会锁住（改了会让已有链接失效）。
+- **删除**：只删本地文件（分类文件夹空了一起删）。已发布的文章要再点一次「发布」才会从网站上下线；发布之前都可以用 git 恢复。
+- 文章列表：Ctrl O。
 
 ## 写一篇新笔记
 
@@ -34,6 +51,7 @@ npm run build    # 生成 dist/（Cloudflare 部署时也运行这一条）
    | `date` | 是 | 写成 `2026-04-19` |
    | `updated` | 否 | 大幅修订的日期，会显示「修订于」 |
    | `summary` | 否 | 列表里的一句话摘要；不写就取正文第一段 |
+   | `draft` | 否 | 写 `draft: true` 是草稿：可以提交备份，但构建时跳过，不会上线 |
 
 3. 如果新建了文件夹（新的分类），在 `content/notes/_categories.json` 里给它补一个中文名。
 4. `npm run dev` 看效果，满意后提交推送，Cloudflare 自动发布。
@@ -66,8 +84,11 @@ src/
   assets/               图片
   static/               原样复制到网站根目录的文件（favicon、robots.txt）
 scripts/
-  build.mjs             构建脚本
+  build.mjs             构建脚本（写作后台的预览也调用这里的 parsePost / postPage）
   dev.mjs               本地预览服务器
+  admin.mjs             写作后台的服务器
+  admin-store.mjs       写作后台的存储层：读写文章、git 提交和推送（以后搬到线上只需换这一个文件）
+admin/                  写作后台的页面（不会进 dist/，不会上线）
 dist/                   构建结果（不提交，Cloudflare 构建时生成）
 ```
 

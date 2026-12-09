@@ -1,0 +1,164 @@
+/* 预览页里的小助手：只在后台预览里加载（admin.mjs 插进页面），不会出现在网站上
+   1. 更新：后台发来新渲染的页面，只替换正文里变了的段落，不整页刷新，滚动位置不动；
+      目录或标题变了时，整页重新加载（网站的 app.js 在加载时记住了标题元素），加载后回到原来的位置
+   2. 同步滚动：编辑器滚到第几行，预览跟到对应的段落；反过来也一样
+   3. 预览里点站内链接不跳走（站外链接在新标签页打开）；双击段落，编辑器跳到那一行
+   和后台页面之间用 postMessage 通信（同源） */
+(function () {
+  "use strict";
+  var KEY = "admin-preview-scroll";
+  var parentWin = window.parent;
+  var origin = location.origin;
+  var driven = 0;   // 最近一次「被编辑器带着滚动」的时间：这段时间里的滚动不回传，避免来回拉扯
+
+  function post(msg) { parentWin.postMessage(msg, origin); }
+
+  // ---------- 重新加载后回到原来的位置 ----------
+  var saved = sessionStorage.getItem(KEY);
+  if (saved !== null) {
+    sessionStorage.removeItem(KEY);
+    driven = Date.now() + 400;
+    window.scrollTo(0, Number(saved));
+    // 字体、公式排好后高度可能变，再校正一次
+    document.fonts && document.fonts.ready.then(function () { driven = Date.now() + 200; window.scrollTo(0, Number(saved)); });
+  }
+  function reload() {
+    sessionStorage.setItem(KEY, String(window.scrollY));
+    location.reload();
+  }
+
+  // ---------- 更新 ----------
+  // 比较的是「上一次的渲染结果」和「这一次的渲染结果」（都是服务器生成的原样 HTML），
+  // 而不是页面现在的样子：网站的 app.js 会给目录加高亮、给标题加 tabindex 等，拿它们比会误判
+  var prev = document.cloneNode(true);   // 这个脚本在 body 末尾、app.js（defer）之前执行，此刻页面还是原样
+  var strip = function (s) { return s.replace(/ data-line="\d+"/g, ""); };
+  var same = function (a, b) { return a.tagName === b.tagName && strip(a.outerHTML) === strip(b.outerHTML); };
+  var hasHeading = function (el) { return el.matches("h1,h2,h3") || !!el.querySelector("h1[id],h2[id],h3[id]"); };
+  var tocHtml = function (doc) {
+    return Array.prototype.map.call(doc.querySelectorAll(".aside nav, #panel-toc"), function (n) { return n.outerHTML; }).join("");
+  };
+  var kidsOf = function (el) { return el ? Array.prototype.slice.call(el.children) : []; };
+
+  function update(html) {
+    var next = new DOMParser().parseFromString(html, "text/html");
+    var prose = document.getElementById("prose");
+    var oldProse = prev.getElementById("prose"), nextProse = next.getElementById("prose");
+    if (!prose || !oldProse || !nextProse || next.body.className !== prev.body.className || tocHtml(next) !== tocHtml(prev)) return reload();
+
+    // 正文之外：分类、标题、日期、落款（article 里除正文以外的部分）、延伸阅读
+    var live = kidsOf(document.querySelector("article"));
+    var oldKids = kidsOf(prev.querySelector("article")), nextKids = kidsOf(next.querySelector("article"));
+    if (live.length !== oldKids.length || nextKids.length !== oldKids.length) return reload();
+    var a = kidsOf(oldProse), b = kidsOf(nextProse), liveProse = kidsOf(prose);
+    if (liveProse.length !== a.length) return reload();
+
+    // 正文：去掉头尾相同的段落，只替换中间变了的；变的部分涉及标题就整页重新加载
+    var i = 0, j = 0;
+    while (i < a.length && i < b.length && same(a[i], b[i])) i++;
+    while (j < a.length - i && j < b.length - i && same(a[a.length - 1 - j], b[b.length - 1 - j])) j++;
+    var removed = a.slice(i, a.length - j), added = b.slice(i, b.length - j);
+    if (removed.concat(added).some(hasHeading)) return reload();
+
+    document.title = next.title;
+    for (var k = 0; k < live.length; k++) {
+      if (live[k] !== prose && !same(oldKids[k], nextKids[k])) live[k].replaceWith(document.importNode(nextKids[k], true));
+    }
+    var after = document.querySelector(".main > .after");
+    var oldAfter = prev.querySelector(".main > .after"), nextAfter = next.querySelector(".main > .after");
+    if (after && !nextAfter) after.remove();
+    else if (nextAfter && !after) document.querySelector("article").after(document.importNode(nextAfter, true));
+    else if (after && !same(oldAfter, nextAfter)) after.replaceWith(document.importNode(nextAfter, true));
+
+    // 没变的段落只更新行号
+    for (var p = 0; p < i; p++) copyLine(liveProse[p], b[p]);
+    for (var s = 1; s <= j; s++) copyLine(liveProse[liveProse.length - s], b[b.length - s]);
+    var anchor = liveProse[liveProse.length - j] || null;
+    liveProse.slice(i, liveProse.length - j).forEach(function (el) { el.remove(); });
+    added.forEach(function (el) { prose.insertBefore(document.importNode(el, true), anchor); });
+    prev = next;
+  }
+  function copyLine(el, from) {
+    var line = from.getAttribute("data-line");
+    if (line === null) el.removeAttribute("data-line"); else el.setAttribute("data-line", line);
+  }
+
+  // ---------- 行号 ↔ 位置 ----------
+  // 正文顶层段落和它们的起始行（代码块的行号在里面的 <code> 上）
+  function blocks() {
+    var prose = document.getElementById("prose");
+    if (!prose) return [];
+    return Array.prototype.map.call(prose.children, function (el) {
+      var src = el.hasAttribute("data-line") ? el : el.querySelector("[data-line]");
+      return src ? { el: el, line: Number(src.getAttribute("data-line")) } : null;
+    }).filter(Boolean);
+  }
+  var top = function (el) { return el.getBoundingClientRect().top + window.scrollY; };
+  var MARGIN = 24;
+
+  function scrollToLine(line) {
+    var list = blocks();
+    if (!list.length) return;
+    var y;
+    if (line < list[0].line) y = 0;
+    else {
+      var k = 0;
+      while (k + 1 < list.length && list[k + 1].line <= line) k++;
+      var cur = list[k], nxt = list[k + 1];
+      var y0 = top(cur.el);
+      var y1 = nxt ? top(nxt.el) : y0 + cur.el.offsetHeight;
+      var l1 = nxt ? nxt.line : cur.line + Math.max(1, Math.round(cur.el.offsetHeight / 28));
+      y = y0 + (y1 - y0) * Math.min(1, (line - cur.line) / Math.max(1, l1 - cur.line)) - MARGIN;
+    }
+    driven = Date.now() + 250;
+    window.scrollTo(0, Math.max(0, y));
+  }
+
+  function lineAtTop() {
+    var list = blocks();
+    if (!list.length) return 0;
+    var y = window.scrollY + MARGIN;
+    if (y < top(list[0].el)) return list[0].line * Math.max(0, y) / Math.max(1, top(list[0].el));
+    var k = 0;
+    while (k + 1 < list.length && top(list[k + 1].el) <= y) k++;
+    var cur = list[k], nxt = list[k + 1];
+    var y0 = top(cur.el), y1 = nxt ? top(nxt.el) : y0 + cur.el.offsetHeight;
+    var l1 = nxt ? nxt.line : cur.line + 1;
+    return cur.line + (l1 - cur.line) * Math.min(1, (y - y0) / Math.max(1, y1 - y0));
+  }
+
+  var ticking = false;
+  window.addEventListener("scroll", function () {
+    if (Date.now() < driven || ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () { ticking = false; post({ type: "preview:scroll", line: lineAtTop() }); });
+  }, { passive: true });
+
+  // 双击段落 → 编辑器跳到那一行
+  document.addEventListener("dblclick", function (e) {
+    var el = e.target.closest && e.target.closest("#prose > *");
+    if (!el) return;
+    var src = el.hasAttribute("data-line") ? el : el.querySelector("[data-line]");
+    if (src) post({ type: "preview:goto", line: Number(src.getAttribute("data-line")) });
+  });
+
+  // 链接：页内锚点照常；站外新标签页；站内不跳（预览里没有别的页面）
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    var href = a.getAttribute("href");
+    if (href.charAt(0) === "#") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (/^https?:\/\//.test(href) && href.indexOf(origin) !== 0) window.open(href, "_blank", "noopener");
+  }, true);
+
+  window.addEventListener("message", function (e) {
+    if (e.origin !== origin || !e.data) return;
+    var m = e.data;
+    if (m.type === "update") update(m.html);
+    else if (m.type === "scrollTo") scrollToLine(m.line);
+    else if (m.type === "prefs" && window.blogPrefs) window.blogPrefs.set(m.prefs);
+  });
+
+  post({ type: "preview:ready" });
+})();
