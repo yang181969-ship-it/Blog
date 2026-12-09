@@ -280,20 +280,33 @@
   var heads = isPost ? $$("#prose h1[id], #prose h2[id], #prose h3[id]").filter(function (h) { return $('[data-toc="' + h.id + '"]'); }) : [];
   var bar = $("#progress");
   var mbar = $("#mbar");
-  var lastY = window.scrollY, ticking = false, spyId = null;
+  var prose = $("#prose");
+  var lastY = window.scrollY, ticking = false, spyKey = null;
+
+  // 屏幕上能看到的章节全部高亮。一个章节从它的标题开始，到下一个同级或更高级标题为止，
+  // 所以读到「Step 2」时，它所在的「1. 算法步骤」也一起亮着
+  function visibleSections() {
+    var top = 80, bottom = window.innerHeight - 60;   // 顶部留给手机顶栏，底部只露一点的不算
+    var tops = heads.map(function (h) { return h.getBoundingClientRect().top; });
+    var end = prose.getBoundingClientRect().bottom;
+    return heads.filter(function (h, i) {
+      var level = Number(h.tagName[1]), stop = end;
+      for (var j = i + 1; j < heads.length; j++) if (Number(heads[j].tagName[1]) <= level) { stop = tops[j]; break; }
+      return tops[i] < bottom && stop > top;
+    }).map(function (h) { return h.id; });
+  }
 
   function onScroll() {
     ticking = false;
     var y = window.scrollY;
 
     if (heads.length) {
-      var cur = heads[0].id;
-      for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top < 110) cur = heads[i].id;
-      if (cur !== spyId) {
-        spyId = cur;
-        $$("[data-toc]").forEach(function (a) { a.classList.toggle("is-on", a.dataset.toc === cur); });
-        // 左栏目录比屏幕长时，让当前项保持可见
-        var aside = $(".aside"), on = aside && $('[data-toc="' + cur + '"]', aside);
+      var ids = visibleSections(), key = ids.join("|");
+      if (key !== spyKey) {
+        spyKey = key;
+        $$("[data-toc]").forEach(function (a) { a.classList.toggle("is-on", ids.indexOf(a.dataset.toc) !== -1); });
+        // 左栏目录比屏幕长时，让亮着的最后一项（读到的最深处）保持可见
+        var aside = $(".aside"), on = aside && ids.length && $('[data-toc="' + ids[ids.length - 1] + '"]', aside);
         if (on && aside.scrollHeight > aside.clientHeight) {
           var ar = aside.getBoundingClientRect(), or = on.getBoundingClientRect();
           if (or.top < ar.top + 40 || or.bottom > ar.bottom - 40) aside.scrollTop += or.top - ar.top - aside.clientHeight / 2;
