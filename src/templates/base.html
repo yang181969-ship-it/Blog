@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-mode="light" data-paper="cotton">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ title }}</title>
   <meta name="description" content="{{ description }}">
   <link rel="canonical" href="{{ canonical }}">
@@ -12,43 +12,38 @@
   <meta property="og:description" content="{{ description }}">
   <meta property="og:url" content="{{ canonical }}">
   <meta property="og:locale" content="zh_CN">
+  {{{ head }}}
 
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
   <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="/feed.xml">
-  <meta name="theme-color" content="#f6f8fc">
+  <meta name="theme-color" content="#E4E4E0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#202224" media="(prefers-color-scheme: dark)">
 
+  <!-- 阅读设置：首屏绘制前应用，不闪烁 -->
+  <script>{{{ prefsScript }}}</script>
+  <link rel="stylesheet" href="{{ assets.fonts }}">
+  <link rel="stylesheet" href="{{ assets.katexCss }}">
   <link rel="stylesheet" href="{{ assets.css }}">
-  {{{ head }}}
-
-  <!-- 主题与侧栏状态：同步执行，首屏就是正确的颜色和宽度，不闪烁 -->
-  <script src="{{ assets.theme }}"></script>
-  <script src="{{ assets.shellBootstrap }}"></script>
-  <script defer src="{{ assets.siteShell }}"></script>
-  <script defer src="{{ assets.blog }}"></script>
-  {{{ scripts }}}
+  <script defer src="{{ assets.app }}"></script>
 </head>
 <body class="{{ bodyClass }}">
-  <a class="skip-link" href="#main-content">跳到正文</a>
-  <div class="layout">
-    {{> shell }}
+  <a class="skip-link" href="#content">跳到正文</a>
+  {{{ progress }}}
 
-    <div class="content-column">
-      <main id="main-content">
-        {{{ content }}}
-      </main>
+  <!-- 手机顶栏：往上滑时出现 -->
+  <div class="mbar" id="mbar" inert>{{{ mbar }}}</div>
 
-      <footer class="site-footer">
-        <p>© {{ year }} {{ site.name }} · <a href="{{ site.hub }}">yang181969.com</a> · <a href="/feed.xml">RSS</a></p>
-      </footer>
+  <main class="sheet" id="content">
+    <div class="paper">
+      <div class="doc">
+{{{ content }}}
+      </div>
     </div>
-  </div>
+  </main>
 
-  <button type="button" class="back-to-top" id="back-to-top" aria-label="返回顶部" title="返回顶部" hidden>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 15 12 9 18 15"/></svg>
-  </button>
-
-  {{> theme-dialog }}
+{{{ utils }}}
+{{> panels }}
 </body>
 </html>

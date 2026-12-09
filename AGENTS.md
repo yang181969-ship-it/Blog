@@ -2,7 +2,7 @@
 
 ## 1. 这是什么
 
-blog.yang181969.com 的源码：Ethan Xu 的笔记 / 博客站。手写 HTML、SCSS、JS，
+blog.yang181969.com 的源码：Ethan Xu 的博客站「Notes & Essays」（博客 + 日记）。手写 HTML、SCSS、JS，
 加一个自己写的构建脚本 `scripts/build.mjs`（Markdown → 静态网页，公式由 KaTeX 在构建时渲染）。
 不使用任何静态站点生成器框架，也不要引入。
 
@@ -16,7 +16,7 @@ yang181969.com 正在拆成一组「数字人生」网站，全部署名 **Ethan
 | 网站 | 状态 | 说明 |
 | --- | --- | --- |
 | yang181969.com | 计划中 | 主站入口：一个大的动态视觉 + 各站入口卡片；全家族的关于、统计、更新日志；日历、音乐 |
-| blog.yang181969.com | 本仓库 | 笔记、博客、日记。纸张 + 坐标纸风格，保留动漫插图 |
+| blog.yang181969.com | 本仓库 | 博客、日记。「数字纸张」风格：棉纸 / 坐标纸，明亮 / 黑暗 |
 | ledger.yang181969.com | 已上线（独立仓库） | 记账，私人，需要登录。主站只放链接，不读任何数据 |
 | 收藏 / 图鉴 | 暂缓 | |
 | 健康、生活 | 以后 | |
@@ -40,25 +40,28 @@ yang181969.com 正在拆成一组「数字人生」网站，全部署名 **Ethan
 ## 4. 目录与约定
 
 ```
-content/notes/<学科>/<分类>/*.md   笔记，YAML 文件头：title / slug / date / updated / summary
+content/notes/<学科>/<分类>/*.md   博客，YAML 文件头：title / slug / date / updated / summary / related / written / place
 content/notes/_categories.json    文件夹 → 中文分类名
+content/diary/*.md                日记（同样的文件头；_示例.md 是模板）
 src/templates/                    页面模板：{{ x }} 转义、{{{ x }}} 原样、{{> partial }}
 src/scss/                         样式，入口 main.scss
-src/js/                           浏览器脚本（theme、site-shell、blog、post）
+src/js/                           prefs.js（阅读设置，构建时内联进 <head>）、app.js（浮层、筛选、目录、搜索）
 src/assets/  src/static/          图片 / 原样复制到根目录的文件
 scripts/build.mjs  scripts/dev.mjs
 ```
 
-- 网址：`/`、`/notes/`、`/notes/<slug>/`、`/category/<文件夹>/`、`/archive/`。
+- 网址：`/`、`/notes/`、`/notes/<slug>/`、`/category/<文件夹>/`、`/archive/`、`/diary/`、`/diary/<slug>/`。
+  `/`、`/notes/`、`/archive/` 是同一个文章索引（canonical 指向 `/`）；分类和排序写在地址里（`/category/math/?sort=old`）。
 - 页面整体滚动（不再像旧站那样套内部滚动容器）。
-- 默认主题色 hue 330（粉色），坐标纸默认开启。
+- 外观：纸张（棉纸 / 坐标纸）、明暗（默认跟随系统）、字号、阅读宽度，保存在 localStorage「blog-prefs」。不再有主题色。
+- 断点：手机 ≤ 699px（工具并入纸张顶部一行，浮层变成底部抽屉）；双栏 ≥ 1360px。
+- 字体只复制本站用到的 @fontsource 切片；纸纹 PNG 由构建脚本生成。
 - 验证改动：`npm run build` 无警告，`npm run dev` 在桌面和手机宽度下都看一遍。
 
-## 5. 待办（按顺序）
+## 5. 待办
 
-1. 日记栏目
-2. 关于页
-3. 搜索（`search-index.json` 已生成，界面未接）
-4. 日历（侧栏 `.rail-tools` 已留位置）
-5. Cloudflare Pages 上线并绑定域名
-6. 之后做主站
+1. 关于页
+2. 第二阶段：反馈、搜索 LaTeX、修订历史、定理 / 证明的 Markdown 写法、音乐播放器（音源须有合法授权）
+3. 分页浏览（暂时只做连续滚动）
+4. Cloudflare 上线并绑定域名
+5. 之后做主站

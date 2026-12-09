@@ -1,23 +1,24 @@
-<div class="post-layout">
-  <article class="post paper paper--reading">
-    <header class="post-head">
-      <div class="post-meta">
-        <a class="chip" href="{{ categoryUrl }}">{{ note.subjectName }} · {{ note.categoryName }}</a>
-        <time datetime="{{ note.date }}">{{ date }}</time>
-        {{{ updated }}}
-        <span>约 {{ minutes }} 分钟</span>
-      </div>
-      <h1 class="post-title">{{ note.title }}</h1>
-    </header>
+        <aside class="aside" aria-label="文章导航">
+          <span class="kicker"><a href="/">ETHAN XU / NOTES</a></span>
+          <div><a class="back" href="{{ backUrl }}" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>文章索引</a></div>
+{{{ tocNav }}}
+        </aside>
 
-    <div class="prose">
+        <div class="main">
+          <div class="head">
+            <span class="kicker"><a href="/">ETHAN XU / NOTES</a></span>
+            <a class="back" href="{{ backUrl }}" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>索引</a>
+            {{{ icons }}}
+          </div>
+          <article>
+            <p class="post-cat">{{{ catLine }}}</p>
+            <h1 class="post-title">{{ note.title }}</h1>
+            <p class="post-date">{{{ dateLine }}}</p>
+            <hr class="post-rule">
+            <div class="prose" id="prose">
 {{{ note.html }}}
-    </div>
-
-    <nav class="pager" aria-label="相邻笔记">{{{ pager }}}</nav>
-  </article>
-
-  <aside class="post-aside">
-    {{{ toc }}}
-  </aside>
-</div>
+            </div>
+{{{ sign }}}
+          </article>
+{{{ after }}}
+        </div>

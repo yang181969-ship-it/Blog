@@ -1,32 +1,17 @@
 // ============================================================
-// 博客样式入口（从通用到具体）
-//   abstracts   变量、mixin（不产出 CSS）
-//   base        CSS 变量（纸张、颜色）、坐标纸背景、基础排版
-//   layout      页面骨架：侧栏、顶栏、底栏、内容列
-//   components  通用小部件：纸张、标签、按钮、外观面板
-//   pages       各类页面：文章、列表、首页
-//   themes      深色模式（最后加载，覆盖前面）
+// Blog 2.0 · Digital Paper 样式入口
 //
-// 改颜色 / 纸张材质 → base/_theme-vars.scss
-// 改文章排版       → pages/_post.scss
-// 改深色模式       → themes/_dark.scss
+//   tokens   设计变量：4 套纸张配色、字体、尺寸、阴影、断点（改颜色只改这里）
+//   base     重置与画布
+//   paper    纸张、纸纹、坐标纸网格、双栏、左栏导航、顶部一行
+//   index    文章索引
+//   reader   正文页、文章排版、公式、落款
+//   tools    右下角工具、浮层（设置 / 分类 / 目录 / 搜索 / 音乐）、手机顶栏、阅读进度、打印
 // ============================================================
 
-@use 'base/theme-vars';
-@use 'base/base';
-@use 'base/canvas';
-
-@use 'layout/layout';
-@use 'layout/logo';
-@use 'layout/nav';
-@use 'layout/shell';
-
-@use 'components/ui';
-@use 'components/formula';
-@use 'components/theme-panel';
-
-@use 'pages/post';
-@use 'pages/lists';
-@use 'pages/home';
-
-@use 'themes/dark';
+@use 'tokens';
+@use 'base';
+@use 'paper';
+@use 'index';
+@use 'reader';
+@use 'tools';

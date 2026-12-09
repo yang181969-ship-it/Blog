@@ -1,0 +1,38 @@
+<!-- 浮层：桌面是锚在按钮旁的小纸片，手机是底部抽屉（搜索在顶部）。由 app.js 打开 / 关闭 -->
+<div class="scrim" id="scrim" hidden></div>
+
+<div class="panel" id="panel-settings" role="dialog" aria-modal="false" aria-labelledby="t-settings" hidden style="--origin: bottom right">
+  <h2 class="panel-title" id="t-settings">阅读设置</h2>
+  <div class="set"><span id="l-paper">纸张</span><div class="seg" role="group" aria-labelledby="l-paper" data-pref="paper"><button type="button" data-v="cotton">棉纸</button><button type="button" data-v="graph">坐标纸</button></div></div>
+  <div class="set"><span id="l-mode">明暗</span><div class="seg" role="group" aria-labelledby="l-mode" data-pref="mode"><button type="button" data-v="light">明亮</button><button type="button" data-v="dark">黑暗</button><button type="button" data-v="auto">跟随系统</button></div></div>
+  <div class="set"><span id="l-size">字号</span><div class="seg" role="group" aria-labelledby="l-size" data-pref="size"><button type="button" data-v="-1" aria-label="小一号">A−</button><button type="button" data-v="0">标准</button><button type="button" data-v="1" aria-label="大一号">A+</button><button type="button" data-v="2" aria-label="大两号">A++</button></div></div>
+  <div class="set"><span id="l-width">阅读宽度</span><div class="seg" role="group" aria-labelledby="l-width" data-pref="width"><button type="button" data-v="narrow">窄</button><button type="button" data-v="standard">标准</button><button type="button" data-v="wide">宽</button></div></div>
+  <button type="button" class="reset" data-reset>恢复默认</button>
+</div>
+
+{{{ pagePanels }}}
+
+<div class="panel" id="panel-more" role="dialog" aria-modal="false" aria-label="更多" hidden>
+  <div class="menu">
+    <button type="button" data-open="music">音乐</button>
+    <button type="button" data-open="settings">阅读设置</button>
+    <a href="{{ site.hub }}">回到主站 yang181969.com</a>
+  </div>
+</div>
+
+<div class="panel panel--music" id="panel-music" role="dialog" aria-modal="true" aria-labelledby="t-music" hidden>
+  <button type="button" class="ib close" data-close aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <h2 class="panel-title" id="t-music">MUSIC / ETHAN XU</h2>
+  <div class="placeholder"><p>音乐播放器尚未开放。<br>歌单与音源确定之后会出现在这里。</p></div>
+</div>
+
+<div class="panel panel--search" id="panel-search" role="dialog" aria-modal="true" aria-label="搜索" hidden>
+  <div class="search-top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <input class="search-input" id="search-input" type="search" placeholder="搜索文章、章节和正文" autocomplete="off" spellcheck="false" aria-controls="search-results" aria-label="搜索">
+    <div class="search-scope" id="search-scope" hidden><div class="seg" role="group" aria-label="搜索范围"><button type="button" data-scope="post">本文</button><button type="button" data-scope="site">全站</button></div></div>
+  </div>
+  <div class="search-note" id="search-note" aria-live="polite"></div>
+  <ul class="search-results" id="search-results" role="listbox" aria-label="搜索结果"></ul>
+  <div class="search-foot">↑ ↓ 选择 · Enter 打开 · Esc 关闭 · Ctrl / ⌘ K 随时搜索</div>
+</div>

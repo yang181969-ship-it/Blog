@@ -1,0 +1,87 @@
+// ============================================================
+// 文章索引（主页、分类页、日记、归档共用同一个页面，只是筛选状态不同）
+// ============================================================
+@use 'tokens' as *;
+
+.masthead .name {
+  font: 600 2.75em/1.1 var(--f-title);
+  letter-spacing: -.01em;
+  margin: .45em 0 .3em;
+}
+.masthead .sub { font: .95em/1.6 var(--f-body); color: var(--muted); margin: 0 0 1.6em; }
+
+// 左栏里的刊头：刊名断成两行
+.aside .name { font: 600 2.05em/1.12 var(--f-title); letter-spacing: -.01em; margin: .55em 0 .45em; }
+.aside .sub { font: .86em/1.6 var(--f-body); color: var(--muted); margin: 0 0 2.2em; }
+.aside .nav-sub { display: none; }
+.aside .is-open > .nav-sub { display: block; }
+
+// 当前筛选：「数学 · 5 篇 ×」，没有筛选时不显示
+.filter {
+  display: flex; align-items: center; gap: 6px;
+  margin: -.9em 0 1.4em;
+  font: 13px var(--f-ui); color: var(--muted);
+  b { color: var(--ink); font-weight: 600; }
+  a {
+    width: 22px; height: 22px; border-radius: 50%;
+    display: grid; place-items: center;
+    &:hover { background: var(--hover); color: var(--ink); }
+    svg { width: 12px; height: 12px; }
+  }
+}
+
+.years { border-top: 1px solid var(--line); }
+.year { position: relative; }
+.y {
+  margin: 0;
+  font: 600 .95em/1 var(--f-title);
+  color: var(--year);
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  // 单栏：年份悬挂在纸的左边距里，与该年第一篇的标题对齐
+  position: absolute; top: 1.28em; right: calc(100% + 1.3em);
+  scroll-margin-top: 2em;
+}
+
+.list { list-style: none; margin: 0; padding: 0; }
+.item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: .15em 1.5em;
+  padding: 1em .6em;
+  margin: 0 -.6em;
+  border-bottom: 1px solid var(--line);
+  border-radius: 2px;
+  transition: background-color var(--t-fast);
+  &:hover { background: var(--hover); }
+  .t { font: 600 1.14em/1.45 var(--f-title); }
+  .s { grid-column: 1; font: .9em/1.65 var(--f-body); color: var(--muted); }
+  .s .katex { font-size: 1em; }
+  .d {
+    grid-row: 1; grid-column: 2; align-self: baseline;
+    font: 13px/1.8 var(--f-ui); color: var(--muted);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .k { margin-right: .9em; }
+}
+.flat .item .d { grid-row: 1; }
+
+.empty, .count { font: 13px var(--f-ui); color: var(--muted); text-align: center; margin: 2.4em 0 0; }
+.empty { margin: 2.4em 0; }
+
+// 双栏：年份在左栏导航里有了，列表里改成每组上方的小标题
+@media (min-width: $two) {
+  body.has-aside {
+    .filter { margin: 0 0 1em; }
+    .years { border-top: 0; }
+    .y { position: static; padding: 1.6em 0 .2em; font-size: .82em; }
+    .year:first-child .y { padding-top: .2em; }
+  }
+}
+
+@media (max-width: $phone) {
+  .masthead .name { font-size: 2.2em; margin-top: .3em; }
+  .years { border-top: 0; }
+  .y { position: static; padding: 1.4em 0 .3em; font-size: .85em; }
+  .item { padding: .85em .5em; margin: 0 -.5em; }
+  .item .d { grid-row: auto; grid-column: 1; }
+}

@@ -1,0 +1,116 @@
+// ============================================================
+// 正文页：现代文章式标题区 + 学术排版 + 文末落款
+// ============================================================
+@use 'tokens' as *;
+
+.post-cat { font: 13px var(--f-ui); color: var(--muted); letter-spacing: .04em; margin: 2.4em 0 .5em; }
+.post-cat a:hover { color: var(--ink); }
+.post-title { font: 600 1.95em/1.35 var(--f-title); margin: 0; letter-spacing: .005em; overflow-wrap: anywhere; }
+.post-date { font: 13px var(--f-ui); color: var(--muted); margin: .9em 0 0; font-variant-numeric: tabular-nums; }
+.post-rule { border: 0; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); margin: 1.7em 0 1.9em; }
+
+// ----- 正文 -----
+.prose {
+  font-family: var(--f-body);
+  line-height: 1.9;
+  overflow-wrap: break-word;
+
+  > :first-child { margin-top: 0; }
+  p { margin: 0 0 1em; }
+
+  h1, h2, h3, h4 { font-family: var(--f-title); font-weight: 600; line-height: 1.5; scroll-margin-top: 80px; }
+  h1 { font-size: 1.36em; margin: 2.2em 0 .6em; }
+  h2 { font-size: 1.22em; margin: 2.2em 0 .6em; }
+  h3 { font-size: 1.08em; margin: 1.8em 0 .5em; }
+  h4 { font-size: 1em; margin: 1.5em 0 .4em; }
+
+  a { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-color: currentColor; }
+  strong, b { font-weight: 600; }
+
+  ul, ol { margin: 0 0 1em; padding-left: 1.5em; }
+  li + li { margin-top: .25em; }
+  li > p { margin-bottom: .4em; }
+
+  blockquote {
+    margin: 1.4em 0; padding: 0 0 0 1.1em;
+    border-left: 1.5px solid var(--line-strong);
+    color: color-mix(in srgb, var(--ink) 85%, var(--paper));
+    > :last-child { margin-bottom: 0; }
+  }
+
+  hr { border: 0; border-top: 1px solid var(--line); margin: 2.2em 0; }
+
+  img { height: auto; margin: 1.6em auto; border-radius: 2px; }
+
+  code { font-family: var(--f-mono); font-size: .88em; padding: .1em .3em; border-radius: 3px; background: var(--hover); }
+  pre {
+    margin: 1.4em 0; padding: 1em 1.2em;
+    overflow-x: auto;
+    font-size: .86em; line-height: 1.65;
+    border-radius: 3px;
+    background: var(--hover);
+    code { padding: 0; background: none; font-size: 1em; }
+  }
+
+  .table-wrap { margin: 1.4em 0; overflow-x: auto; }
+  table { border-collapse: collapse; margin: 0 auto; font-size: .9em; font-variant-numeric: tabular-nums; }
+  th, td { padding: .4em 1em; border-bottom: 1px solid var(--line); text-align: left; }
+  thead th { border-bottom-color: var(--line-strong); font-weight: 600; }
+
+  // 定理类组件（Phase 2 会给 Markdown 加上对应写法；先把样式定下来）
+  .thm { margin: 1.7em 0; padding-left: 1.1em; border-left: 1.5px solid var(--line-strong); > :last-child { margin-bottom: 0; } }
+  .proof > :last-child::after { content: "□"; float: right; color: var(--muted); }
+}
+
+// 公式：不再套彩色框；过宽时在公式自己的区域里横向滚动，不撑破纸张
+.katex { font-size: 1.08em; }
+.formula {
+  margin: 1.1em 0;
+  overflow-x: auto; overflow-y: hidden;
+  padding: .25em 0;
+  scrollbar-width: thin;
+  .katex-display { margin: 0; min-width: max-content; }
+  // 编号跟在公式右边，不和公式重叠
+  .katex-display > .katex { padding-right: .5em; }
+}
+
+// 搜索定位后的短暂高亮
+.flash { animation: flash 1.6s ease; border-radius: 2px; }
+@keyframes flash { 0%, 40% { background: var(--mark); } 100% { background: transparent; } }
+
+// ----- 文末：落款 + 延伸阅读 -----
+.sign {
+  margin: 3.4em 0 0 auto; width: max-content; max-width: 100%;
+  text-align: right;
+  font: .84em/1.8 var(--f-body); color: var(--muted);
+  break-inside: avoid;
+  // 手写签名到位之前的文字占位
+  .name { font-size: 1.5em; font-style: italic; color: var(--ink); opacity: .85; line-height: 1.5; }
+}
+.after {
+  margin-top: 3em; padding-top: 1.4em;
+  border-top: 1px solid var(--line);
+  font: .86em/1.8 var(--f-ui); color: var(--muted);
+  h2 { font-size: 12px; letter-spacing: .14em; font-weight: 500; margin: 0 0 .5em; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+  a:hover { text-decoration-color: currentColor; }
+}
+
+// 双栏：正文页左栏放返回 + 目录
+.aside .back { margin: 1.2em 0 1.6em -6px; }
+@media (min-width: $two) {
+  body.has-aside .post-cat { margin-top: .6em; }
+}
+
+@media (max-width: $phone) {
+  .post-cat { margin-top: 1.4em; }
+  .post-title { font-size: 1.7em; }
+}
+
+// 404
+.lost { text-align: center; padding: 3em 0 2em; }
+.lost .post-title { margin-bottom: .6em; }
+.lost p { font-family: var(--f-body); color: var(--muted); }
+.lost a { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-strong); }

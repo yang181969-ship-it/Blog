@@ -1,16 +1,18 @@
 // ============================================================
 // 博客构建脚本：content/ + src/ → dist/
 //
-//   npm run build   完整构建一次（Cloudflare Pages 也运行这一条）
+//   npm run build   完整构建一次（Cloudflare 也运行这一条）
 //   npm run dev     本地预览：构建 + 本地服务器 + 改文件自动刷新（scripts/dev.mjs）
 //
 // 做的事情，按顺序：
-//   1. 清空 dist/，复制静态文件、图片和 KaTeX 的样式与字体
-//   2. 编译 SCSS，复制 JS；按文件内容算出版本号（?v=），浏览器缓存永远不会拿到旧文件
-//   3. 读取 content/notes/**/*.md：YAML 文件头 + Markdown 正文
+//   1. 清空 dist/，复制静态文件和图片；生成两张纸纹小图（PNG）
+//   2. 复制 KaTeX 的样式与字体；编译 SCSS，复制 JS；按文件内容算出版本号（?v=）
+//   3. 读取 content/notes/**/*.md（博客）和 content/diary/*.md（日记）：YAML 文件头 + Markdown 正文
 //   4. Markdown → HTML，公式在这一步由 KaTeX 渲染好，目录也在这一步生成
-//   5. 套进 src/templates/ 里手写的模板，每篇笔记输出一个真实的页面
-//   6. 输出列表页、分类页、首页、404，以及给机器读的文件：
+//   5. 套进 src/templates/ 里手写的模板：每篇文章一个页面；文章索引按筛选状态输出多份
+//        /  /notes/  /archive/  全部博客        /category/<文件夹>/  某个分类        /diary/  日记
+//   6. 网页字体：只复制本站实际用到的字符所在的切片（@fontsource 的 unicode-range 切片）
+//   7. 给机器读的文件：
 //        search-index.json  站内搜索
 //        meta.json          给主站 yang181969.com 汇总统计和更新日志
 //        redirects.json     旧站地址 → 新地址，给主站做旧链接跳转
@@ -20,6 +22,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
@@ -35,9 +38,8 @@ const SRC = path.join(ROOT, "src");
 
 export const SITE = {
   name: "Ethan Xu",
-  title: "Ethan Xu 的笔记本",
-  tagline: "Notes · Blog",
-  description: "数学、物理与生活的笔记本。",
+  title: "Notes & Essays",
+  description: "关于数学、科学与思想的记录。",
   url: "https://blog.yang181969.com",
   hub: "https://yang181969.com",
   lang: "zh-CN",
@@ -236,7 +238,9 @@ function firstParagraph(markdown) {
 }
 
 // ============================================================
-// 读取笔记
+// 读取文章：博客（content/notes/<学科>/<分类>/*.md）和日记（content/diary/*.md）
+//   文件头：title / slug / date 必填；updated / summary / related / written / place 可选
+//   以 _ 开头的文件不发布（_categories.json、日记的 _示例.md）
 // ============================================================
 function loadCategories() {
   const file = path.join(CONTENT, "notes", "_categories.json");
@@ -245,20 +249,22 @@ function loadCategories() {
   return raw;
 }
 
-function loadNotes(categories, warnings) {
-  const dir = path.join(CONTENT, "notes");
-  const notes = walk(dir, ".md")
+function loadPosts(kind, categories, warnings) {
+  const base = kind === "diary" ? "diary" : "notes";
+  const dir = path.join(CONTENT, base);
+  const posts = walk(dir, ".md")
     .filter(file => !path.basename(file).startsWith("_"))
     .map(file => {
       const rel = toPosix(path.relative(dir, file));
-      const { data, body } = parseFrontMatter(fs.readFileSync(file, "utf8"), `content/notes/${rel}`);
-      const folder = path.posix.dirname(rel);
+      const where = `content/${base}/${rel}`;
+      const { data, body } = parseFrontMatter(fs.readFileSync(file, "utf8"), where);
+      const folder = kind === "diary" ? "diary" : path.posix.dirname(rel);
       const subject = folder.split("/")[0];
-      const where = `content/notes/${rel}`;
 
       if (!data.title) throw new Error(`${where}：文件头缺少 title`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date || "")) throw new Error(`${where}：date 要写成 2026-04-19 这样的格式`);
-      if (!categories[folder]) throw new Error(`${where}：文件夹「${folder}」还没有中文名，请在 content/notes/_categories.json 里补一行`);
+      if (data.updated && !/^\d{4}-\d{2}-\d{2}$/.test(data.updated)) throw new Error(`${where}：updated 要写成 2026-04-19 这样的格式`);
+      if (kind === "blog" && !categories[folder]) throw new Error(`${where}：文件夹「${folder}」还没有中文名，请在 content/notes/_categories.json 里补一行`);
       if (!data.slug) warnings.push(`${where}：没有写 slug，暂时用文件名作网址`);
       const slug = data.slug || path.basename(rel, ".md");
       if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
@@ -270,38 +276,44 @@ function loadNotes(categories, warnings) {
       env.warnings.forEach(w => warnings.push(`${where}：${w}`));
 
       return {
+        kind,
         title: data.title,
         slug,
         date: data.date,
         updated: data.updated || "",
-        url: `/notes/${slug}/`,
+        url: kind === "diary" ? `/diary/${slug}/` : `/notes/${slug}/`,
         folder,
         subject,
-        subjectName: categories[subject] || subject,
-        categoryName: categories[folder],
+        subjectName: kind === "diary" ? "日记" : categories[subject] || subject,
+        categoryName: kind === "diary" ? "日记" : categories[folder],
+        related: (data.related || "").split(/[,，]/).map(s => s.trim()).filter(Boolean),
+        written: data.written || "",
+        place: data.place || "",
         html,
         headings: env.headings,
         summaryHtml: md.renderInline(summarySource, { warnings: [] }),
         summaryText: plainText(summarySource),
         text,
         words: countWords(text),
-        // 旧站地址：content/<学科>/<分类>/<文件名>.md
-        legacyPath: `content/${rel}`,
+        where,
+        // 旧站地址：content/<学科>/<分类>/<文件名>.md（只有博客有）
+        legacyPath: kind === "blog" ? `content/${rel}` : "",
       };
-    })
-    .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, "zh"));
+    });
 
   const seen = new Map();
-  for (const note of notes) {
-    if (seen.has(note.slug)) throw new Error(`slug 重复：「${note.slug}」同时用在 ${seen.get(note.slug)} 和 ${note.legacyPath}`);
-    seen.set(note.slug, note.legacyPath);
+  for (const post of posts) {
+    if (seen.has(post.slug)) throw new Error(`slug 重复：「${post.slug}」同时用在 ${seen.get(post.slug)} 和 ${post.where}`);
+    seen.set(post.slug, post.where);
   }
-  return notes;
+  return posts;
 }
+
+const byNewest = (a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, "zh");
 
 // ============================================================
 // 模板：{{ key }} 转义输出，{{{ key }}} 原样输出，{{> name }} 引入 src/templates/partials/name.html
-// 列表、导航这类重复结构在下面用 JS 拼好再传进模板
+// 只扫描一遍：插进去的内容（正文、代码块）里即使出现 {{ }} 也不会再被替换
 // ============================================================
 const templateCache = new Map();
 function readTemplate(name) {
@@ -317,124 +329,353 @@ function render(name, data) {
   for (let depth = 0; depth < 5 && html.includes("{{>"); depth++) {
     html = html.replace(/\{\{>\s*([\w/-]+)\s*\}\}/g, (_, partial) => readTemplate(`partials/${partial}`));
   }
-  return html
-    .replace(/\{\{\{\s*([\w.]+)\s*\}\}\}/g, (_, key) => lookup(key) ?? "")
-    .replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key) => escapeHtml(lookup(key) ?? ""));
+  return html.replace(/\{\{\{\s*([\w.]+)\s*\}\}\}|\{\{\s*([\w.]+)\s*\}\}/g,
+    (_, raw, escaped) => raw ? String(lookup(raw) ?? "") : escapeHtml(lookup(escaped) ?? ""));
 }
 
 // ============================================================
-// 页面外壳：导航高亮在构建时就决定好，不需要 JS
+// 图标与工具按钮
 // ============================================================
 const ICONS = {
-  home: '<path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1V9.5z"/>',
-  notes: '<path d="M2 6h4M2 10h4M2 14h4M2 18h4"/><rect x="6" y="3" width="16" height="18" rx="2"/><path d="M10 8h8M10 12h8M10 16h5"/>',
-  archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  cats: '<path d="M4 6.5h16M7 12h10M10 17.5h4"/>',
+  toc: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.4"/>',
+  more: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/>',
+  music: '<path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  back: '<path d="M9.5 14.5L5 10l4.5-4.5"/><path d="M5 10h9.5a4.75 4.75 0 0 1 0 9.5H12"/>',
+  home: '<path d="M3.5 10.5L12 4l8.5 6.5"/><path d="M6 9v10.5h12V9"/>',
 };
-const NAV = [
-  { key: "home", label: "首页", href: "/" },
-  { key: "notes", label: "笔记", href: "/notes/" },
-  { key: "archive", label: "归档", href: "/archive/" },
-];
+const svg = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+const iconButton = (name, label, open, extra = "") =>
+  `<button type="button" class="ib${name === "more" ? " ib--more" : ""}" data-open="${open}" aria-haspopup="dialog" aria-expanded="false" aria-label="${label}" title="${label}"${extra}>${svg(name)}</button>`;
 
-function navHtml(active) {
-  return NAV.map(item => {
-    const on = item.key === active;
-    return `<a href="${item.href}" class="nav-link${on ? " active" : ""}"${on ? ' aria-current="page"' : ""} aria-label="${item.label}" title="${item.label}">` +
-      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[item.key]}</svg>` +
-      `<span class="nav-label">${item.label}</span></a>`;
-  }).join("\n");
+// 纸张右上角：搜索 + 分类（主页）或目录（正文）；手机上再加「⋯」（音乐、设置、回到主站）
+function headIcons(second) {
+  const mid = second === "cats" ? iconButton("cats", "分类与排序", "cats", " data-aside-dup")
+    : second === "toc" ? iconButton("toc", "目录", "toc", " data-aside-dup") : "";
+  return `<div class="icons">${iconButton("search", "搜索（Ctrl K）", "search")}${mid}${iconButton("more", "更多", "more")}</div>`;
 }
 
-function page({ title, description, path: pagePath, nav, content, bodyClass = "", head = "", scripts = "", assets }) {
-  const fullTitle = title ? `${title} · ${SITE.name}` : SITE.title;
+// 纸张右下角外侧：音乐、阅读设置、返回
+function utilsHtml(back) {
+  return `<div class="utils">
+  ${iconButton("music", "音乐", "music")}
+  ${iconButton("settings", "阅读设置", "settings")}
+  <a class="ib" href="${back.href}"${back.data ? " data-back" : ""} aria-label="${back.label}" title="${back.label}">${svg(back.icon)}</a>
+</div>`;
+}
+
+const backSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+
+function page({ title, description, path: pagePath, canonical, content, bodyClass, head = "", mbar = "", utils = "", pagePanels = "", progress = "", ctx }) {
   return render("base", {
     site: SITE,
-    title: fullTitle,
+    title: title ? `${title} · ${SITE.title}` : SITE.title,
     ogTitle: title || SITE.title,
     description: description || SITE.description,
-    canonical: SITE.url + pagePath,
-    nav: navHtml(nav),
-    content,
-    bodyClass,
+    canonical: SITE.url + (canonical || pagePath),
     head,
-    scripts,
-    assets,
-    year: new Date().getFullYear(),
+    prefsScript: ctx.prefsScript,
+    assets: ctx.assets,
+    bodyClass,
+    progress,
+    mbar,
+    content,
+    utils,
+    pagePanels,
   });
 }
 
 // ============================================================
-// 各类页面的内容片段
+// 文章索引：分类导航、排序、年份、列表
+// 构建时按「最新在前」输出完整列表；换分类 / 排序时由 app.js 用页内 JSON 重新渲染（同样的结构）
 // ============================================================
-function noteListItem(note) {
-  return `<li class="note-row">
-  <a class="note-row__link" href="${note.url}">
-    <time class="note-row__date" datetime="${note.date}">${formatDate(note.date)}</time>
-    <span class="note-row__main">
-      <span class="note-row__title">${escapeHtml(note.title)}</span>
-      <span class="note-row__summary">${note.summaryHtml}</span>
-    </span>
-    <span class="chip">${escapeHtml(note.categoryName)}</span>
-  </a>
-</li>`;
-}
+const SORTS = { new: "最新在前", old: "最早在前", updated: "最近修订", title: "按标题" };
+const catUrl = cat => cat === "" ? "/" : cat === "diary" ? "/diary/" : `/category/${cat}/`;
+const inCat = (post, cat) => cat === "diary" ? post.kind === "diary"
+  : post.kind === "blog" && (!cat || post.folder === cat || post.folder.startsWith(cat + "/"));
 
-function groupByYear(notes) {
-  const groups = new Map();
-  for (const note of notes) {
-    const year = note.date.slice(0, 4);
-    if (!groups.has(year)) groups.set(year, []);
-    groups.get(year).push(note);
-  }
-  return [...groups].map(([year, items]) => `<section class="year-group">
-  <h2 class="year-group__title">${year}<span>${items.length} 篇</span></h2>
-  <ol class="note-rows">${items.map(noteListItem).join("\n")}</ol>
-</section>`).join("\n");
-}
-
-// 分类树：学科（数学 / 物理 / 工具）下面挂具体分类，带篇数
-function categoryTree(categories, notes, activeFolder = "") {
-  const count = folder => notes.filter(n => n.folder === folder || n.folder.startsWith(folder + "/")).length;
-  const subjects = Object.keys(categories).filter(key => !key.includes("/"));
-  const link = (folder, label, n, cls) =>
-    `<a class="${cls}${folder === activeFolder ? " active" : ""}" href="${folder ? `/category/${folder}/` : "/notes/"}"${folder === activeFolder ? ' aria-current="page"' : ""}>` +
-    `<span>${escapeHtml(label)}</span><span class="cat-count">${n}</span></a>`;
-  const blocks = subjects.map(subject => {
-    const children = Object.keys(categories).filter(key => key.startsWith(subject + "/") && count(key) > 0);
-    if (!count(subject)) return "";
-    return `<li>${link(subject, categories[subject], count(subject), "cat-subject")}
-      <ul>${children.map(key => `<li>${link(key, categories[key], count(key), "cat-leaf")}</li>`).join("")}</ul></li>`;
-  });
-  return `<nav class="cat-tree" aria-label="笔记分类"><ul>
-  <li>${link("", "全部笔记", notes.length, "cat-subject")}</li>
-  ${blocks.join("\n")}
+function catNav(categories, posts, cat) {
+  const count = c => posts.filter(p => inCat(p, c)).length;
+  const link = (c, label) => `<a class="nav-link" href="${catUrl(c)}" data-cat="${escapeHtml(c)}"${c === cat ? ' aria-current="page"' : ""}><span>${escapeHtml(label)}</span><span class="n">${count(c)}</span></a>`;
+  const open = f => cat === f || cat.startsWith(f + "/");
+  const subjects = Object.keys(categories).filter(k => !k.includes("/") && count(k));
+  const children = s => Object.keys(categories).filter(k => k.startsWith(s + "/") && count(k));
+  const subjectItems = subjects.map(s => {
+    const kids = children(s);
+    return `<li data-folder="${escapeHtml(s)}"${open(s) ? ' class="is-open"' : ""}>${link(s, categories[s])}` +
+      (kids.length ? `<ul class="nav-list nav-sub">${kids.map(k => `<li>${link(k, categories[k])}</li>`).join("")}</ul>` : "") + "</li>";
+  }).join("");
+  return `<nav class="nav-group" aria-label="分类"><h2 class="nav-title">分类</h2><ul class="nav-list">
+  <li>${link("", "全部博客")}<ul class="nav-list">${subjectItems}</ul></li>
+  <li>${link("diary", "日记")}</li>
 </ul></nav>`;
 }
 
-function tocHtml(headings) {
-  if (headings.length < 2) return "";
-  const min = Math.min(...headings.map(h => h.level));
-  const items = headings.map(h =>
-    `<li class="toc-l${h.level - min + 1}"><a href="#${escapeHtml(h.id)}" data-toc-target="${escapeHtml(h.id)}">${h.html}</a></li>`).join("\n");
-  return `<details class="toc paper" open data-toc>
-  <summary class="toc__title">目录</summary>
-  <ol class="toc__list">${items}</ol>
-</details>`;
+function sortNav(sort = "new") {
+  return `<nav class="nav-group" aria-label="排序"><h2 class="nav-title">排序</h2><ul class="nav-list">${Object.entries(SORTS).map(([key, label]) =>
+    `<li><button type="button" class="nav-link" data-sort="${key}" aria-pressed="${key === sort}">${label}</button></li>`).join("")}</ul></nav>`;
 }
 
-function readingTime(words) {
-  return Math.max(1, Math.round(words / 400));
+function listItem(post, cat) {
+  const label = cat === post.folder || cat === "diary" ? "" : post.categoryName;
+  return `<li><a class="item" href="${post.url}"><span class="t">${escapeHtml(post.title)}</span>` +
+    (post.summaryHtml ? `<span class="s">${post.summaryHtml}</span>` : "") +
+    `<span class="d">${label ? `<span class="k">${escapeHtml(label)}</span>` : ""}<time datetime="${post.date}">${formatDate(post.date.slice(5))}</time></span></a></li>`;
+}
+
+function yearGroups(list) {
+  const groups = [];
+  for (const post of list) {
+    const y = post.date.slice(0, 4);
+    if (groups.at(-1)?.y !== y) groups.push({ y, items: [] });
+    groups.at(-1).items.push(post);
+  }
+  return groups;
+}
+
+function indexPage({ categories, posts, cat, pagePath, canonical, ctx }) {
+  const list = posts.filter(p => inCat(p, cat)).sort(byNewest);
+  const groups = yearGroups(list);
+  const name = cat === "diary" ? "日记" : categories[cat] || "";
+  const nav = catNav(categories, posts, cat);
+  const listHtml = list.length
+    ? groups.map(g => `<section class="year"><h2 class="y" id="y${g.y}">${g.y}</h2><ul class="list">${g.items.map(p => listItem(p, cat)).join("")}</ul></section>`).join("\n")
+    : `<p class="empty">${cat === "diary" ? "日记还没有文章。" : "这个分类还没有文章。"}</p>`;
+  const data = {
+    site: SITE.title,
+    cats: categories,
+    sorts: SORTS,
+    posts: posts.map(p => ({ t: p.title, u: p.url, d: p.date, up: p.updated || undefined, s: p.summaryHtml, f: p.folder, k: p.kind })),
+  };
+
+  const content = render("index", {
+    site: SITE,
+    nav: nav + "\n" + sortNav(),
+    years: groups.map(g => `<li><a class="nav-link" href="#y${g.y}"><span>${g.y}</span><span class="n">${g.items.length}</span></a></li>`).join(""),
+    icons: headIcons("cats"),
+    filterHidden: cat ? "" : " hidden",
+    filterName: name,
+    count: list.length,
+    list: listHtml,
+    data: JSON.stringify(data).replace(/</g, "\\u003c"),
+  });
+
+  return page({
+    ctx,
+    title: name,
+    description: cat === "diary" ? "Ethan Xu 的日记。" : name ? `${name}：${SITE.description}` : SITE.description,
+    path: pagePath,
+    canonical,
+    content: content.replace('<nav class="nav-group" aria-label="年份" data-years-group>', groups.length ? '$&' : '<nav class="nav-group" aria-label="年份" data-years-group hidden>'),
+    bodyClass: "page-index has-aside",
+    head: '<meta property="og:type" content="website">',
+    mbar: `<a class="mt" href="/">${escapeHtml(SITE.title)}</a>${headIcons("cats").replace(" data-aside-dup", "")}`,
+    utils: utilsHtml({ href: SITE.hub, icon: "home", label: "回到主站 yang181969.com" }),
+    pagePanels: `<div class="panel" id="panel-cats" role="dialog" aria-modal="false" aria-label="分类与排序" hidden>\n${nav}\n<hr class="sep">\n${sortNav()}\n</div>`,
+  });
 }
 
 // ============================================================
-// 资源：SCSS、JS、图片、KaTeX
+// 正文页
+// ============================================================
+function tocNav(headings) {
+  if (headings.length < 2) return "";
+  const min = Math.min(...headings.map(h => h.level));
+  return `<nav class="nav-group" aria-label="目录"><h2 class="nav-title">目录</h2><ul class="nav-list">${headings.map(h =>
+    `<li class="lv${h.level - min + 1}"><a class="nav-link" href="#${encodeURIComponent(h.id)}" data-toc="${escapeHtml(h.id)}"><span>${h.html}</span></a></li>`).join("")}</ul></nav>`;
+}
+
+function postPage(post, ctx) {
+  const { categories, bySlug, warnings } = ctx;
+  const toc = tocNav(post.headings);
+  const backUrl = post.kind === "diary" ? "/diary/" : "/";
+
+  const catLine = post.kind === "diary"
+    ? `<a href="/diary/">日记</a>`
+    : [post.subject, post.folder].filter((f, i, a) => a.indexOf(f) === i)
+      .map(f => `<a href="${catUrl(f)}">${escapeHtml(categories[f])}</a>`).join(" · ");
+  const dateLine = `发布于 <time datetime="${post.date}">${formatDate(post.date)}</time>` +
+    (post.updated ? ` · 修订于 <time datetime="${post.updated}">${formatDate(post.updated)}</time>` : "");
+
+  // 落款：署名；文件头写了 written（写于）/ place（地点）才显示第二行
+  const signLine = [post.place, post.written && formatDate(post.written)].filter(Boolean).map(escapeHtml).join(" · ");
+  const sign = `<div class="sign"><div class="name">${escapeHtml(SITE.name)}</div>${signLine ? `<div>${signLine}</div>` : ""}</div>`;
+
+  // 延伸阅读：文件头 related: slug1, slug2
+  const related = post.related.map(slug => {
+    const target = bySlug.get(slug);
+    if (!target) warnings.push(`${post.where}：related 里的「${slug}」找不到对应文章`);
+    return target;
+  }).filter(Boolean);
+  const after = related.length
+    ? `<section class="after" aria-label="延伸阅读"><h2>延伸阅读</h2><ul>${related.map(r => `<li><a href="${r.url}">${escapeHtml(r.title)}</a></li>`).join("")}</ul></section>`
+    : "";
+
+  const content = render("post", {
+    note: post,
+    backUrl,
+    tocNav: toc,
+    icons: headIcons(toc ? "toc" : ""),
+    catLine,
+    dateLine,
+    sign,
+    after,
+  });
+
+  return page({
+    ctx,
+    title: post.title,
+    description: post.summaryText.slice(0, 120),
+    path: post.url,
+    content,
+    bodyClass: `page-post${toc ? " has-aside" : ""}`,
+    head: `<meta property="og:type" content="article">\n  <meta property="article:published_time" content="${post.date}">`,
+    progress: '<div class="progress" aria-hidden="true"><i id="progress"></i></div>',
+    mbar: `<a class="back" href="${backUrl}" data-back>${backSvg}索引</a>${headIcons(toc ? "toc" : "").replace(" data-aside-dup", "")}`,
+    utils: utilsHtml({ href: backUrl, data: true, icon: "back", label: "返回文章索引" }),
+    pagePanels: toc ? `<div class="panel" id="panel-toc" role="dialog" aria-modal="false" aria-label="目录" hidden>\n${toc}\n</div>` : "",
+  });
+}
+
+// ============================================================
+// 纸纹：两张可平铺的灰度 + 透明度 PNG，构建时生成（不需要图片文件，也不在浏览器里现算）
+//   paper-grain.png   256px 细颗粒：每个像素随机偏黑或偏白
+//   paper-mottle.png  512px 纸浆云纹：90 个半径 50–150px 的极淡斑块，跨边界环绕，平铺无接缝
+// 平均颜色仍是纸色；强度由 CSS 的 --tex-opacity 控制（明亮 .6，黑暗 .69）
+// ============================================================
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function encodePng(size, la /* Uint8Array：每像素 灰度, 透明度 */) {
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(4); head.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const tail = Buffer.alloc(4); tail.writeUInt32BE(crc32(body));
+    return Buffer.concat([head, body, tail]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; ihdr[9] = 4; // 8 位，灰度 + 透明度
+  const stride = size * 2;
+  const raw = Buffer.alloc(size * (stride + 1));
+  for (let y = 0; y < size; y++) Buffer.from(la.buffer, y * stride, stride).copy(raw, y * (stride + 1) + 1);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw, { level: 9 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+function random(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function paperTexture() {
+  // 细颗粒
+  {
+    const N = 256, r = random(2166136261), px = new Uint8Array(N * N * 2);
+    for (let i = 0; i < N * N; i++) {
+      const v = (r() + r()) / 2 - 0.5;
+      px[i * 2] = v > 0 ? 0 : 255;
+      px[i * 2 + 1] = Math.round(Math.abs(v) * 2.4 * 0.07 * 255);
+    }
+    write("assets/paper-grain.png", encodePng(N, px));
+  }
+  // 云纹
+  {
+    const N = 512, r = random(97531), field = new Float32Array(N * N);
+    for (let k = 0; k < 90; k++) {
+      const cx = Math.round(r() * N), cy = Math.round(r() * N), rad = 50 + r() * 150;
+      const sign = r() < 0.5 ? -1 : 1, a = 0.016 * (0.3 + r() * 0.7);
+      const R = Math.ceil(rad);
+      for (let dy = -R; dy <= R; dy++) {
+        for (let dx = -R; dx <= R; dx++) {
+          const d = Math.hypot(dx, dy);
+          if (d >= rad) continue;
+          const x = (cx + dx + N * 2) % N, y = (cy + dy + N * 2) % N;
+          field[y * N + x] += sign * a * (1 - d / rad);
+        }
+      }
+    }
+    const dither = random(424242), px = new Uint8Array(N * N * 2);
+    for (let i = 0; i < N * N; i++) {
+      const v = field[i];
+      px[i * 2] = v > 0 ? 255 : 0;
+      px[i * 2 + 1] = Math.min(255, Math.floor(Math.abs(v) * 255 + dither()));
+    }
+    write("assets/paper-mottle.png", encodePng(N, px));
+  }
+}
+
+// ============================================================
+// 网页字体：@fontsource 的切片（每片一段 unicode-range），只复制本站文字用得到的
+//   标题 Inter 600 + 思源黑体 600；正文 Source Serif 4 400 / 400 斜体 / 600 + 思源宋体 400 / 600
+//   拉丁字体整包（很小）；中文字体按切片挑选：只看 U+2070 以上的字符（拉丁部分由前面的西文字体负责）
+//   新文章用到新字时，下次构建会自动带上对应切片
+// ============================================================
+const FONTS = [
+  { pkg: "inter", css: ["latin-600.css"] },
+  { pkg: "source-serif-4", css: ["latin-400.css", "latin-400-italic.css", "latin-600.css"] },
+  { pkg: "noto-sans-sc", css: ["600.css"], cjk: true },
+  { pkg: "noto-serif-sc", css: ["400.css", "600.css"], cjk: true },
+];
+
+function buildFonts(text) {
+  const codes = [...new Set([...text].map(c => c.codePointAt(0)))].filter(c => c >= 0x2070);
+  let css = "", files = 0, bytes = 0;
+  for (const font of FONTS) {
+    const dir = path.join(ROOT, "node_modules", "@fontsource", font.pkg);
+    for (const name of font.css) {
+      const source = fs.readFileSync(path.join(dir, name), "utf8");
+      for (const block of source.match(/@font-face\s*{[^}]+}/g) || []) {
+        const range = block.match(/unicode-range:\s*([^;}]+)/);
+        if (font.cjk && range) {
+          const ranges = range[1].split(",").map(s => s.trim().replace(/^U\+/i, "")).map(r => {
+            const [a, b = a] = r.split("-");
+            return [parseInt(a.replace(/\?/g, "0"), 16), parseInt(b.replace(/\?/g, "f"), 16)];
+          });
+          if (!codes.some(c => ranges.some(([a, b]) => c >= a && c <= b))) continue;
+        }
+        const file = block.match(/files\/([^)'"]+\.woff2)/)[1];
+        const from = path.join(dir, "files", file);
+        fs.mkdirSync(path.join(DIST, "fonts", font.pkg), { recursive: true });
+        fs.copyFileSync(from, path.join(DIST, "fonts", font.pkg, file));
+        files++; bytes += fs.statSync(from).size;
+        css += block
+          .replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, "")
+          .replace(/url\(['"]?\.\/files\/([^)'"]+)['"]?\)/g, (_, f) => `url(/fonts/${font.pkg}/${f})`) + "\n";
+      }
+    }
+  }
+  write("fonts/fonts.css", css);
+  return { href: `/fonts/fonts.css?v=${hash(css)}`, files, bytes };
+}
+
+// ============================================================
+// 资源：图片、纸纹、KaTeX、SCSS、JS
 // ============================================================
 function buildAssets() {
   const assets = {};
 
-  // 静态文件原样复制到根目录（favicon、_headers 等）
+  // 静态文件原样复制到根目录（favicon、robots.txt 等）
   fs.cpSync(path.join(SRC, "static"), DIST, { recursive: true });
   fs.cpSync(path.join(SRC, "assets"), path.join(DIST, "assets"), { recursive: true });
+  paperTexture();
 
   // KaTeX：本地托管样式和字体，不依赖任何 CDN
   const katexDist = path.dirname(require.resolve("katex/dist/katex.min.css"));
@@ -451,11 +692,14 @@ function buildAssets() {
   write("css/blog.css", css);
   assets.css = `/css/blog.css?v=${hash(css)}`;
 
+  // prefs.js 内联进 <head>（首屏前执行），不单独输出
   for (const file of fs.readdirSync(path.join(SRC, "js"))) {
+    if (file === "prefs.js") continue;
     const content = fs.readFileSync(path.join(SRC, "js", file));
     write(`js/${file}`, content);
     assets[path.basename(file, ".js").replace(/-(\w)/g, (_, c) => c.toUpperCase())] = `/js/${file}?v=${hash(content)}`;
   }
+  assets.fonts = "__FONTS_CSS__";
   return assets;
 }
 
@@ -471,124 +715,75 @@ export async function build({ quiet = false } = {}) {
   fs.mkdirSync(DIST, { recursive: true });
 
   const assets = buildAssets();
+  const prefsScript = fs.readFileSync(path.join(SRC, "js", "prefs.js"), "utf8").replace(/^\/\*[\s\S]*?\*\/\s*/, "").trim();
   const categories = loadCategories();
-  const notes = loadNotes(categories, warnings);
-  const common = { assets };
+  const notes = loadPosts("blog", categories, warnings).sort(byNewest);
+  const diary = loadPosts("diary", categories, warnings).sort(byNewest);
+  const posts = [...notes, ...diary].sort(byNewest);
+  const bySlug = new Map(posts.map(p => [p.slug, p]));
+  const ctx = { assets, prefsScript, categories, bySlug, warnings };
 
-  // ----- 单篇笔记 -----
-  notes.forEach((note, index) => {
-    const newer = notes[index - 1];
-    const older = notes[index + 1];
-    const pager = [
-      older ? `<a class="pager__link pager__link--prev" href="${older.url}"><span>上一篇</span>${escapeHtml(older.title)}</a>` : "<span></span>",
-      newer ? `<a class="pager__link pager__link--next" href="${newer.url}"><span>下一篇</span>${escapeHtml(newer.title)}</a>` : "<span></span>",
-    ].join("");
-    const content = render("post", {
-      note,
-      date: formatDate(note.date),
-      updated: note.updated ? `<span>修订于 ${formatDate(note.updated)}</span>` : "",
-      minutes: readingTime(note.words),
-      categoryUrl: `/category/${note.folder}/`,
-      toc: tocHtml(note.headings),
-      pager,
-    });
-    write(`notes/${note.slug}/index.html`, page({
-      ...common,
-      title: note.title,
-      description: note.summaryText.slice(0, 120),
-      path: note.url,
-      nav: "notes",
-      content,
-      bodyClass: "page-post",
-      head: `<link rel="stylesheet" href="${assets.katexCss}">\n  <meta property="og:type" content="article">`,
-      scripts: `<script defer src="${assets.post}"></script>`,
-    }));
-  });
+  // 先在内存里生成全部页面，最后统计用到的字、挑好字体切片再写出
+  const pages = [];
+  const out = (rel, html) => pages.push([rel, html]);
 
-  // ----- 笔记列表与分类页 -----
-  const listPage = (folder, heading, list) => render("notes", {
-    heading,
-    count: list.length,
-    tree: categoryTree(categories, notes, folder),
-    list: list.length ? groupByYear(list) : '<p class="empty">这个分类还没有笔记。</p>',
-  });
-  write("notes/index.html", page({
-    ...common, title: "笔记", path: "/notes/", nav: "notes",
-    content: listPage("", "全部笔记", notes),
-    head: `<link rel="stylesheet" href="${assets.katexCss}">`,
-  }));
-  for (const folder of Object.keys(categories)) {
-    const list = notes.filter(n => n.folder === folder || n.folder.startsWith(folder + "/"));
-    if (!list.length) continue;
-    const name = folder.includes("/") ? `${categories[folder.split("/")[0]]} · ${categories[folder]}` : categories[folder];
-    write(`category/${folder}/index.html`, page({
-      ...common, title: name, path: `/category/${folder}/`, nav: "notes",
-      content: listPage(folder, name, list),
-      head: `<link rel="stylesheet" href="${assets.katexCss}">`,
-    }));
-  }
+  // ----- 文章 -----
+  for (const post of posts) out(`${post.url.slice(1)}index.html`, postPage(post, ctx));
 
-  // ----- 归档：按年月的紧凑目录 -----
-  const months = new Map();
-  for (const note of notes) {
-    const key = note.date.slice(0, 7);
-    if (!months.has(key)) months.set(key, []);
-    months.get(key).push(note);
-  }
-  const archive = [...months].map(([key, items]) => `<section class="archive-month">
-  <h2>${key.slice(0, 4)} 年 ${Number(key.slice(5))} 月</h2>
-  <ul>${items.map(n => `<li><time datetime="${n.date}">${n.date.slice(8)} 日</time><a href="${n.url}">${escapeHtml(n.title)}</a><span class="chip">${escapeHtml(n.categoryName)}</span></li>`).join("")}</ul>
-</section>`).join("\n");
-  write("archive/index.html", page({
-    ...common, title: "归档", path: "/archive/", nav: "archive",
-    content: render("archive", { archive, count: notes.length, words: notes.reduce((s, n) => s + n.words, 0).toLocaleString("zh-CN") }),
-  }));
-
-  // ----- 首页 -----
-  write("index.html", page({
-    ...common, path: "/", nav: "home",
-    content: render("home", {
-      site: SITE,
-      latest: `<ol class="note-rows">${notes.slice(0, 6).map(noteListItem).join("\n")}</ol>`,
-      tree: categoryTree(categories, notes),
-      count: notes.length,
-    }),
-    bodyClass: "page-home",
-    head: `<link rel="stylesheet" href="${assets.katexCss}">`,
-  }));
+  // ----- 文章索引：同一个页面，不同的筛选状态 -----
+  const index = (cat, pagePath, canonical) => indexPage({ categories, posts, cat, pagePath, canonical, ctx });
+  out("index.html", index("", "/"));
+  out("notes/index.html", index("", "/notes/", "/"));
+  out("archive/index.html", index("", "/archive/", "/"));
+  out("diary/index.html", index("diary", "/diary/"));
+  const categoryPages = Object.keys(categories).filter(folder => notes.some(n => inCat(n, folder)));
+  for (const folder of categoryPages) out(`category/${folder}/index.html`, index(folder, `/category/${folder}/`));
 
   // ----- 404 -----
-  write("404.html", page({ ...common, title: "页面不存在", path: "/404.html", nav: "", content: render("404", {}) }));
+  out("404.html", page({
+    ctx, title: "页面不存在", path: "/404.html", content: render("404", {}), bodyClass: "page-lost",
+    utils: utilsHtml({ href: "/", icon: "back", label: "回到文章索引" }),
+  }));
+
+  // ----- 字体：只带上用到的切片 -----
+  const text = pages.map(([, html]) => html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ")).join(" ");
+  const fonts = buildFonts(text);
+  for (const [rel, html] of pages) write(rel, html.replace("__FONTS_CSS__", fonts.href));
 
   // ----- 给机器读的文件 -----
-  write("search-index.json", JSON.stringify(notes.map(n => ({
-    title: n.title, url: n.url, date: n.date, category: `${n.subjectName} · ${n.categoryName}`,
-    headings: n.headings.map(h => h.html.replace(/<[^>]+>/g, "")), text: n.text,
+  write("search-index.json", JSON.stringify(posts.map(p => ({
+    title: p.title, url: p.url, date: p.date, kind: p.kind,
+    category: p.kind === "diary" ? "日记" : p.subject === p.folder ? p.subjectName : `${p.subjectName} · ${p.categoryName}`,
+    summary: p.summaryText,
+    headings: p.headings.map(h => ({ id: h.id, text: h.html.replace(/<[^>]+>/g, "") })),
+    text: p.text,
   }))));
 
+  const words = list => list.reduce((s, p) => s + p.words, 0);
   write("meta.json", JSON.stringify({
     site: "blog",
     name: "博客",
     url: SITE.url,
     generatedAt: new Date().toISOString(),
-    updated: notes[0]?.date || null,
-    counts: { notes: notes.length, words: notes.reduce((s, n) => s + n.words, 0) },
-    latest: notes.slice(0, 5).map(n => ({ title: n.title, url: SITE.url + n.url, date: n.date })),
+    updated: posts[0]?.date || null,
+    counts: { notes: notes.length, diary: diary.length, words: words(posts) },
+    latest: posts.slice(0, 5).map(p => ({ title: p.title, url: SITE.url + p.url, date: p.date, kind: p.kind })),
     changelog: [],
   }, null, 2));
 
   write("redirects.json", JSON.stringify(Object.fromEntries(notes.map(n => [n.legacyPath, n.url])), null, 2));
 
-  const rssItems = notes.slice(0, 20).map(n => `<item>
-  <title>${escapeHtml(n.title)}</title>
-  <link>${SITE.url}${n.url}</link>
-  <guid>${SITE.url}${n.url}</guid>
-  <pubDate>${new Date(n.date + "T00:00:00+08:00").toUTCString()}</pubDate>
-  <description>${escapeHtml(n.summaryText)}</description>
+  const rssItems = posts.slice(0, 20).map(p => `<item>
+  <title>${escapeHtml(p.title)}</title>
+  <link>${SITE.url}${p.url}</link>
+  <guid>${SITE.url}${p.url}</guid>
+  <pubDate>${new Date(p.date + "T00:00:00+08:00").toUTCString()}</pubDate>
+  <category>${escapeHtml(p.categoryName)}</category>
+  <description>${escapeHtml(p.summaryText)}</description>
 </item>`).join("\n");
   write("feed.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>
-<title>${escapeHtml(SITE.title)}</title>
+<title>${escapeHtml(SITE.title)} · ${escapeHtml(SITE.name)}</title>
 <link>${SITE.url}/</link>
 <description>${escapeHtml(SITE.description)}</description>
 <language>zh-cn</language>
@@ -596,7 +791,7 @@ ${rssItems}
 </channel></rss>
 `);
 
-  const urls = ["/", "/notes/", "/archive/", ...notes.map(n => n.url)];
+  const urls = ["/", "/diary/", ...categoryPages.map(catUrl), ...posts.map(p => p.url)];
   write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(u => `<url><loc>${SITE.url}${u}</loc></url>`).join("\n")}
@@ -605,9 +800,9 @@ ${urls.map(u => `<url><loc>${SITE.url}${u}</loc></url>`).join("\n")}
 
   if (!quiet || warnings.length) {
     warnings.forEach(w => console.warn(`  ⚠ ${w}`));
-    console.log(`✓ 构建完成：${notes.length} 篇笔记，用时 ${Date.now() - started} ms`);
+    console.log(`✓ 构建完成：${notes.length} 篇博客，${diary.length} 篇日记；字体 ${fonts.files} 个切片 ${(fonts.bytes / 1024).toFixed(0)} KB；用时 ${Date.now() - started} ms`);
   }
-  return { notes, warnings };
+  return { notes, diary, warnings };
 }
 
 // 直接运行（npm run build）时执行；被 dev.mjs 引入时不执行

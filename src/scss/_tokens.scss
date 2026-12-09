@@ -1,0 +1,112 @@
+// ============================================================
+// 设计变量（Design Tokens）：颜色、字体、尺寸、阴影、动效全部在这里，别处不写死
+//
+// 纸张 × 明暗 = 4 套配色，由 <html> 上的两个属性决定（head 里的 prefs.js 首屏前写好）：
+//   data-paper = cotton（棉纸） | graph（坐标纸）
+//   data-mode  = light | dark   （「跟随系统」在脚本里解析成两者之一）
+// 色值来自纸张试样（博客新ui/纸张试样）里选定的「中性白 / 蓝灰方格」和夜间「浅」档。
+// ============================================================
+
+// ----- 断点：按实际可用宽度，不按设备 -----
+$phone: 699px;   // ≤ 这个宽度：手机布局（工具并入纸张顶部一行）
+$two: 1360px;    // ≥ 这个宽度：双栏纸张（左栏是这一页的导航）
+
+:root {
+  // ----- 颜色：棉纸 · 明亮 -----
+  --canvas: #E4E4E0;
+  --paper: #FAF9F6;
+  --ink: #2E2F2C;
+  --muted: #686964;
+  --grid: 86 120 156;
+
+  // 由墨色派生：分割线、悬停底色、强调线
+  --line: color-mix(in srgb, var(--ink) 12%, transparent);
+  --line-soft: color-mix(in srgb, var(--ink) 8%, transparent);
+  --line-strong: color-mix(in srgb, var(--ink) 22%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 7%, transparent);
+  --press: color-mix(in srgb, var(--ink) 10%, transparent);
+  --year: color-mix(in srgb, var(--ink) 38%, transparent);
+  --mark: color-mix(in srgb, #C9A227 28%, transparent);
+
+  // 纸张阴影：几层极淡的投影 + 一圈 1px 的轮廓
+  --shadow:
+    0 0 0 1px rgb(0 0 0 / .035),
+    0 1px 2px rgb(0 0 0 / .05),
+    0 6px 16px rgb(0 0 0 / .045),
+    0 24px 52px -14px rgb(0 0 0 / .11);
+  --shadow-float: var(--shadow), 0 18px 40px rgb(0 0 0 / .14);
+  --tex-opacity: .6;       // 纸纹（标准档）
+  --grid-minor: .10;
+  --grid-major: .17;
+
+  // ----- 字体：黑体标题 + 宋体正文，界面用系统字体 -----
+  --f-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --f-title: "Inter", "Noto Sans SC", var(--f-ui);
+  --f-body: "Source Serif 4", "Noto Serif SC", "Songti SC", serif;
+  --f-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+  // ----- 尺寸 -----
+  // 正文字号随屏幕适度放大：1440 宽约 17px，1920 约 18px，封顶 19.5px；
+  // 阅读设置里的字号是在这个基础上 ±1px 一档（--fs-adj）
+  --fs-adj: 0px;
+  --fs: calc(clamp(17px, 12.5px + .3vw, 19.5px) + var(--fs-adj));
+  --text-w: 50em;          // 单栏时的纸宽（阅读宽度：窄 44em / 标准 50em / 宽 57em）
+  --aside-w: 14.5em;       // 双栏时左栏宽度
+  --side: 76px;            // 纸张两侧至少留出的空白（右下角工具放在这里）
+  --pad: 4.6em;            // 纸张内边距
+  --paper-w: min(var(--text-w), calc(100vw - 2 * var(--side)));
+  --radius: 4px;
+
+  // ----- 动效 -----
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --t-fast: .15s;
+  --t: .22s;
+
+  color-scheme: light;
+}
+
+:root[data-paper="graph"] {
+  --grid: 86 120 156;
+}
+
+// ----- 黑暗：棉纸 → 石墨，坐标纸 → 蓝灰（夜间「浅」档：纸不过暗，字不过亮）-----
+:root[data-mode="dark"] {
+  --canvas: #202224;
+  --paper: #3A3C3B;
+  --ink: #C9C9C2;
+  --muted: #AAABA5;
+  --grid: 150 182 218;
+  --mark: color-mix(in srgb, #E2C35A 30%, transparent);
+  --shadow:
+    0 0 0 1px rgb(255 255 255 / .045),
+    inset 0 1px 0 rgb(255 255 255 / .05),
+    0 2px 4px rgb(0 0 0 / .28),
+    0 20px 48px -12px rgb(0 0 0 / .5);
+  --shadow-float: var(--shadow), 0 18px 40px rgb(0 0 0 / .35);
+  --tex-opacity: .69;
+  --grid-minor: .085;
+  --grid-major: .15;
+  color-scheme: dark;
+}
+:root[data-mode="dark"][data-paper="graph"] {
+  --canvas: #1F2329;
+  --paper: #383D45;
+  --ink: #C6CBD2;
+  --muted: #A3AAB3;
+}
+
+// ----- 双栏：纸宽 = 正文宽 + 左栏 -----
+@media (min-width: $two) {
+  body.has-aside {
+    --paper-w: min(calc(var(--text-w) + 17.5em), calc(100vw - 2 * var(--side)));
+  }
+}
+
+// ----- 手机：纸张几乎铺满 -----
+@media (max-width: $phone) {
+  :root {
+    --side: 8px;
+    --fs: calc(16.5px + var(--fs-adj));
+    --pad: 20px;
+  }
+}

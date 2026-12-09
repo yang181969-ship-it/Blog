@@ -1,0 +1,142 @@
+// ============================================================
+// 纸张：画布上居中悬浮的一张纸
+//   单栏（< 1360px）：一张阅读宽度的纸
+//   双栏（≥ 1360px，有左栏的页面）：纸加宽，左栏 = 这一页的导航（主页：刊头 + 分类 / 排序 / 年份；正文：返回 + 目录）
+//   手机（≤ 699px）：纸几乎铺满屏幕，左栏不显示
+// 纸纹是构建时生成的两张小图（scripts/build.mjs 的 paperTexture）：细颗粒 + 极淡的纸浆云纹
+// ============================================================
+@use 'tokens' as *;
+
+.sheet { padding: 56px 0 120px; }
+
+.paper {
+  position: relative;
+  isolation: isolate;
+  width: var(--paper-w);
+  margin: 0 auto;
+  font-size: var(--fs);
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transition: background-color var(--t) ease;
+
+  // 坐标纸网格（20px 细格 + 100px 粗格）
+  &::before {
+    content: "";
+    position: absolute; inset: 0; z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background-position: -1px -1px;
+  }
+  // 纸纹：两层平铺小图，平均色仍是纸色，只增加质感
+  &::after {
+    content: "";
+    position: absolute; inset: 0; z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: url(/assets/paper-mottle.png) 0 0 / 512px 512px, url(/assets/paper-grain.png) 0 0 / 256px 256px;
+    opacity: var(--tex-opacity);
+  }
+}
+:root[data-paper="graph"] .paper::before {
+  background-image:
+    linear-gradient(to right, rgb(var(--grid) / var(--grid-major)) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--grid) / var(--grid-major)) 1px, transparent 1px),
+    linear-gradient(to right, rgb(var(--grid) / var(--grid-minor)) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--grid) / var(--grid-minor)) 1px, transparent 1px);
+  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+}
+
+.doc { padding: calc(var(--pad) * .8) var(--pad) var(--pad); }
+.aside { display: none; }
+.main { min-width: 0; }
+
+// ----- 纸张顶部一行：署名 + 工具图标 -----
+.head {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 38px;
+  gap: 12px;
+}
+.kicker { font: 500 12px/1 var(--f-ui); letter-spacing: .18em; color: var(--muted); white-space: nowrap; }
+.kicker a:hover { color: var(--ink); }
+.head .back { display: none; }
+.icons { display: flex; gap: 2px; margin-right: -8px; }
+
+// 图标按钮：默认无底色，悬停淡淡的圆形底
+.ib {
+  width: 38px; height: 38px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  transition: background-color var(--t-fast), color var(--t-fast);
+  &:hover { background: var(--hover); color: var(--ink); }
+  &[aria-expanded="true"] { background: var(--press); color: var(--ink); }
+  svg { width: 19px; height: 19px; }
+}
+.ib--more { display: none; }
+
+.back {
+  display: inline-flex; align-items: center; gap: 2px;
+  margin-left: -6px; padding: 8px 6px;
+  font: 14px/1 var(--f-ui); color: var(--muted);
+  &:hover { color: var(--ink); }
+  svg { width: 18px; height: 18px; }
+}
+
+// ----- 左栏导航（主页的分类 / 排序 / 年份，正文的目录用同一套样式）-----
+.nav-group + .nav-group { margin-top: 26px; }
+.nav-title { font: 500 11px/1 var(--f-ui); letter-spacing: .16em; color: var(--muted); margin: 0 0 10px; }
+.nav-list { list-style: none; margin: 0; padding: 0; }
+.nav-link {
+  display: flex; justify-content: space-between; gap: 10px;
+  width: 100%; text-align: left;
+  padding: 5px 0 5px 12px;
+  font: 13.5px/1.5 var(--f-ui);
+  color: var(--muted);
+  border-left: 1.5px solid var(--line);
+  transition: color var(--t-fast), border-color var(--t-fast);
+  &:hover { color: var(--ink); }
+  &[aria-current], &[aria-pressed="true"], &.is-on {
+    color: var(--ink);
+    border-left-color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  .n { font-variant-numeric: tabular-nums; opacity: .75; }
+  .katex { font-size: 1em; }
+}
+.nav-list .nav-list .nav-link { padding-left: 24px; }
+.nav-list .nav-list .nav-list .nav-link { padding-left: 36px; }
+.nav-list .lv2 > .nav-link { padding-left: 24px; }
+.nav-list .lv3 > .nav-link { padding-left: 36px; }
+
+// ============================================================
+// 双栏
+// ============================================================
+@media (min-width: $two) {
+  body.has-aside {
+    .doc { display: grid; grid-template-columns: var(--aside-w) minmax(0, 1fr); }
+    .aside {
+      display: block;
+      position: sticky; top: 2.4em; align-self: start;
+      max-height: calc(100vh - 4.8em);
+      overflow-y: auto;
+      scrollbar-width: none;
+      padding: .35em 2em 0 0;
+    }
+    .main { border-left: 1px solid var(--line); padding-left: 3.4em; }
+    .main > .head { justify-content: flex-end; }
+    .main > .head .kicker,
+    [data-aside-dup] { display: none; }
+  }
+}
+
+// ============================================================
+// 手机
+// ============================================================
+@media (max-width: $phone) {
+  .sheet { padding: 8px 0 40px; }
+  .paper { border-radius: 3px; }
+  .doc { padding: 14px 20px 34px; }
+  .ib--more { display: grid; }
+  body.page-post .head .kicker { display: none; }
+  body.page-post .head .back { display: inline-flex; }
+}
