@@ -10,12 +10,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft } from "./build.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = path.join(ROOT, "content");
+const IMAGES = "src/assets/img";   // 文章图片：src/assets/img/<年份>/<名字>-<指纹>.<扩展名>，网址是 /assets/img/…
 const BRANCH = "main";
 const REMOTE = "origin";
 
@@ -204,6 +206,36 @@ function uniquePath(dir, name) {
   let rel = `${dir}/${name}.md`;
   for (let n = 2; fs.existsSync(path.join(ROOT, rel)); n++) rel = `${dir}/${name}-${n}.md`;
   return rel;
+}
+
+// ------------------------------------------------------------
+// 图片：文件名带内容指纹（同一张图只存一份；换了图网址就变，不会被 30 天的缓存挡住）
+// ------------------------------------------------------------
+const IMAGE_TYPES = {
+  "image/png": { ext: "png", magic: b => b[0] === 0x89 && b.toString("latin1", 1, 4) === "PNG" },
+  "image/jpeg": { ext: "jpg", magic: b => b[0] === 0xff && b[1] === 0xd8 },
+  "image/gif": { ext: "gif", magic: b => b.toString("latin1", 0, 4) === "GIF8" },
+  "image/webp": { ext: "webp", magic: b => b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP" },
+  "image/svg+xml": { ext: "svg", magic: b => /<svg[\s>]/i.test(b.toString("utf8", 0, Math.min(b.length, 4096))) },
+};
+const MAX_IMAGE = 20 * 1024 * 1024;
+
+export async function saveImage({ bytes, type, name = "" }) {
+  const kind = IMAGE_TYPES[type];
+  if (!kind) throw new Error(`不支持的图片格式：${type || "未知"}（支持 png、jpg、gif、webp、svg）`);
+  if (!bytes.length || bytes.length > MAX_IMAGE) throw new Error("图片是空的，或者超过了 20 MB");
+  if (!kind.magic(bytes)) throw new Error("文件内容和图片格式对不上");
+  const digest = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 8);
+  // 原文件名保留可读的部分；截图粘贴进来的叫 image.png 之类，只用指纹
+  const base = name.replace(/\.[^.]*$/, "").normalize("NFC").replace(/[^\w一-龥-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  const file = `${base && !/^(image|img|screenshot|clipboard|untitled)$/i.test(base) ? base + "-" : ""}${digest}.${kind.ext}`;
+  const rel = `${IMAGES}/${new Date().getFullYear()}/${file}`;
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) {
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, bytes);
+  }
+  return { path: rel, url: "/" + rel.slice("src/".length), bytes: bytes.length };
 }
 
 // 发布前的状态：哪些改动会被提交、哪些不会、本地有没有还没推送的提交

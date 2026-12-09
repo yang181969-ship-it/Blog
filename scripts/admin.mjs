@@ -152,6 +152,12 @@ const API = {
     bySlug = slugIndex();
     return out;
   },
+  // 图片：请求体就是图片本身（不是 JSON），文件名和类型放在地址里
+  "POST upload": async (_body, url, req) => store.saveImage({
+    bytes: await readRaw(req, 21 * 1024 * 1024),
+    type: url.searchParams.get("type") || "",
+    name: url.searchParams.get("name") || "",
+  }),
   "GET status": () => store.status(),
   "POST publish": body => publish(body),
 };
@@ -168,21 +174,24 @@ function sendFile(res, file) {
   return true;
 }
 
-function readBody(req) {
+function readRaw(req, limit = 16 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on("data", c => {
       size += c.length;
-      if (size > 16 * 1024 * 1024) { reject(new Error("请求太大")); req.destroy(); }
+      if (size > limit) { reject(new Error("请求太大")); req.destroy(); }
       else chunks.push(c);
     });
-    req.on("end", () => {
-      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}); }
-      catch { reject(new Error("请求不是合法的 JSON")); }
-    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+}
+
+async function readBody(req) {
+  const raw = await readRaw(req);
+  try { return raw.length ? JSON.parse(raw.toString("utf8")) : {}; }
+  catch { throw new Error("请求不是合法的 JSON"); }
 }
 
 // 编辑器脚本：每次请求时用 esbuild 打包（几十毫秒），改了 admin/ 里的文件刷新页面就生效
@@ -220,8 +229,9 @@ const server = http.createServer(async (req, res) => {
       }
       const handler = API[`${req.method} ${pathname.slice(BASE.length + 4)}`];
       if (!handler) return sendJson(res, 404, { error: "没有这个接口" });
-      const body = req.method === "GET" ? {} : await readBody(req);
-      return sendJson(res, 200, await handler(body, url));
+      const raw = pathname.endsWith("/upload");   // 上传图片：由接口自己读原始字节
+      const body = req.method === "GET" || raw ? {} : await readBody(req);
+      return sendJson(res, 200, await handler(body, url, req));
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "text/plain", "method not allowed");
@@ -231,6 +241,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, TYPES[".html"], html);
     }
     if (pathname === `${BASE}admin.js`) return send(res, 200, TYPES[".js"], await bundle());
+    if (pathname === `${BASE}snippets.json`) {
+      const file = path.join(ADMIN, "snippets.json");
+      return send(res, 200, TYPES[".json"], fs.existsSync(file) ? fs.readFileSync(file) : "{}");
+    }
     if (pathname === `${BASE}admin.css` || pathname === `${BASE}preview.js`) {
       return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));
     }

@@ -1,0 +1,21 @@
+{
+  "_说明": "写作后台的自定义缩写：输入 \\ 加缩写名，从补全列表里选中（回车或 Tab）就展开成完整的命令。写进文章的是展开后的内容，网站不需要认识这些缩写。template 里 #{} 是光标停留的空位，按 Tab 跳到下一个；#{x} 表示空位里预先填了 x。JSON 里的反斜杠要写两个。改完刷新后台页面生效。",
+  "snippets": [
+    { "label": "R", "template": "\\mathbb{R}", "detail": "实数集 ℝ" },
+    { "label": "N", "template": "\\mathbb{N}", "detail": "自然数集 ℕ" },
+    { "label": "Z", "template": "\\mathbb{Z}", "detail": "整数集 ℤ" },
+    { "label": "Q", "template": "\\mathbb{Q}", "detail": "有理数集 ℚ" },
+    { "label": "C", "template": "\\mathbb{C}", "detail": "复数集 ℂ" },
+    { "label": "eps", "template": "\\varepsilon", "detail": "ε" },
+    { "label": "dd", "template": "\\mathrm{d}", "detail": "微分的 d" },
+    { "label": "dv", "template": "\\frac{\\mathrm{d} #{}}{\\mathrm{d} #{x}}", "detail": "导数 d/dx" },
+    { "label": "pd", "template": "\\frac{\\partial #{}}{\\partial #{x}}", "detail": "偏导数 ∂/∂x" },
+    { "label": "abs", "template": "\\left| #{} \\right|", "detail": "绝对值 |x|" },
+    { "label": "norm", "template": "\\left\\| #{} \\right\\|", "detail": "范数 ‖x‖" },
+    { "label": "set", "template": "\\left\\{ #{} \\right\\}", "detail": "集合 {x}" },
+    { "label": "inv", "template": "^{-1}", "detail": "逆 ⁻¹" },
+    { "label": "seq", "template": "\\{#{x}_n\\}", "detail": "数列 {xₙ}" },
+    { "label": "sumn", "template": "\\sum_{#{i}=#{1}}^{#{n}}", "detail": "求和 Σ" },
+    { "label": "limn", "template": "\\lim_{#{n} \\to \\infty}", "detail": "n→∞ 的极限" }
+  ]
+}

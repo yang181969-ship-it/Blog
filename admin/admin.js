@@ -7,7 +7,7 @@
    所有接口地址都从 window.ADMIN_BASE 出发
    ============================================================ */
 import { EditorView, basicSetup } from "codemirror";
-import { EditorState, StateField, StateEffect } from "@codemirror/state";
+import { EditorState, EditorSelection, StateField, StateEffect, Prec } from "@codemirror/state";
 import { keymap, Decoration, MatchDecorator, ViewPlugin } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -148,6 +148,17 @@ const SYMBOLS = {
   sum: "∑", prod: "∏", int: "∫", iint: "∬", oint: "∮", quad: "空格", qquad: "两个空格",
   lim: "极限", sup: "上确界", inf: "下确界", max: "", min: "", log: "", ln: "", exp: "", sin: "", cos: "", tan: "",
   det: "", gcd: "", bmod: "mod", bigl: "", bigr: "", Bigl: "", Bigr: "",
+  varpi: "ϖ", varrho: "ϱ", varsigma: "ς", upsilon: "υ", Upsilon: "Υ",
+  leqslant: "⩽", geqslant: "⩾", ll: "≪", gg: "≫", prec: "≺", succ: "≻", subsetneq: "⊊", ni: "∋", nsubseteq: "⊈",
+  bigcup: "⋃", bigcap: "⋂", bigoplus: "⨁", bigotimes: "⨂", coprod: "∐", oplus: "⊕", otimes: "⊗", odot: "⊙",
+  wedge: "∧", vee: "∨", star: "⋆", ast: "∗", dagger: "†", bullet: "•", therefore: "∴", because: "∵",
+  top: "⊤", bot: "⊥", vdash: "⊢", models: "⊨", prime: "′", hbar: "ℏ", ell: "ℓ", Re: "ℜ", Im: "ℑ", aleph: "ℵ",
+  longrightarrow: "⟶", Longrightarrow: "⟹", leftrightarrow: "↔", longleftrightarrow: "⟷", Longleftrightarrow: "⟺",
+  longmapsto: "⟼", hookrightarrow: "↪", uparrow: "↑", downarrow: "↓", nearrow: "↗", searrow: "↘", iiint: "∭",
+  lVert: "‖", rVert: "‖", vert: "|", Vert: "‖", colon: ":", dots: "…", not: "否定（\\not\\in）",
+  displaystyle: "按块级大小排版", textstyle: "按行内大小排版", limits: "上下限放在正上下方", nolimits: "上下限放在右侧",
+  arg: "", deg: "", dim: "", ker: "", hom: "", Pr: "", arcsin: "", arccos: "", arctan: "", sinh: "", cosh: "", tanh: "",
+  sec: "", csc: "", cot: "", liminf: "下极限", limsup: "上极限", mod: "mod", nabla: "∇",
 };
 const SNIPPETS = [
   ["frac", "\\frac{#{}}{#{}}", "分数"], ["dfrac", "\\dfrac{#{}}{#{}}", "大分数"], ["tfrac", "\\tfrac{#{}}{#{}}", "小分数"],
@@ -163,20 +174,67 @@ const SNIPPETS = [
   ["overbrace", "\\overbrace{#{}}^{#{}}", "上花括号"], ["underbrace", "\\underbrace{#{}}_{#{}}", "下花括号"],
   ["tag", "\\tag{#{}}", "公式编号"], ["boxed", "\\boxed{#{}}", "方框"], ["xrightarrow", "\\xrightarrow{#{}}", "带字箭头"],
   ["pmod", "\\pmod{#{}}", "(mod n)"],
+  ["cfrac", "\\cfrac{#{}}{#{}}", "连分数"], ["overset", "\\overset{#{上}}{#{}}", "上方加字"], ["underset", "\\underset{#{下}}{#{}}", "下方加字"],
+  ["stackrel", "\\stackrel{#{上}}{#{}}", "符号上方加字"], ["widehat", "\\widehat{#{}}", "宽帽子"], ["widetilde", "\\widetilde{#{}}", "宽波浪"],
+  ["overrightarrow", "\\overrightarrow{#{AB}}", "向量箭头"], ["overleftarrow", "\\overleftarrow{#{}}", "左箭头"],
+  ["mathfrak", "\\mathfrak{#{}}", "哥特体"], ["mathsf", "\\mathsf{#{}}", "无衬线"], ["mathscr", "\\mathscr{#{}}", "手写体"],
+  ["mathit", "\\mathit{#{}}", "斜体"], ["textbf", "\\textbf{#{}}", "粗体文字"], ["operatorname*", "\\operatorname*{#{}}", "算子（上下限在正下方）"],
+  ["color", "\\color{#{red}}{#{}}", "颜色"], ["textcolor", "\\textcolor{#{red}}{#{}}", "文字颜色"],
+  ["cancel", "\\cancel{#{}}", "斜线划掉"], ["bcancel", "\\bcancel{#{}}", "反斜线划掉"], ["phantom", "\\phantom{#{}}", "占位（不显示）"],
+  ["hspace", "\\hspace{#{1em}}", "水平空白"], ["xleftarrow", "\\xleftarrow{#{}}", "带字左箭头"], ["xRightarrow", "\\xRightarrow{#{}}", "带字双箭头"],
+  ["substack", "\\substack{#{} \\\\ #{}}", "多行下标"],
+  ["left\\langle", "\\left\\langle #{} \\right\\rangle", "尖括号 ⟨⟩"], ["left\\lfloor", "\\left\\lfloor #{} \\right\\rfloor", "下取整 ⌊⌋"],
+  ["left\\lceil", "\\left\\lceil #{} \\right\\rceil", "上取整 ⌈⌉"], ["left\\|", "\\left\\| #{} \\right\\|", "自动大小的范数"],
+  ["bigl(", "\\bigl( #{} \\bigr)", "大一号的括号"],
+  ["iint_", "\\iint_{#{D}}", "二重积分"], ["oint_", "\\oint_{#{C}}", "环路积分"],
+  ["sup_", "\\sup_{#{}}", "上确界"], ["inf_", "\\inf_{#{}}", "下确界"], ["max_", "\\max_{#{}}", "最大值"], ["min_", "\\min_{#{}}", "最小值"],
   ["sum_", "\\sum_{#{i=1}}^{#{n}}", "求和（带上下限）"], ["prod_", "\\prod_{#{i=1}}^{#{n}}", "连乘（带上下限）"],
   ["int_", "\\int_{#{a}}^{#{b}}", "定积分"], ["lim_", "\\lim_{#{n \\to \\infty}}", "极限"],
-  ...["aligned", "cases", "pmatrix", "bmatrix", "vmatrix", "gathered"].map(env =>
+  ...["aligned", "cases", "rcases", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "matrix", "smallmatrix",
+    "gathered", "split", "align*", "gather*"].map(env =>
     [`begin{${env}}`, `\\begin{${env}}\n\t#{}\n\\end{${env}}`, "环境"]),
   ["begin{array}", "\\begin{array}{#{cc}}\n\t#{}\n\\end{array}", "环境"],
 ];
+// CodeMirror 的片段模板里 \{ \} 表示「字面的花括号」（反斜杠会被吃掉），而 LaTeX 的 \{ \} 要原样保留：
+// 先把反斜杠加倍。这样内置片段和 snippets.json 都可以照常写 LaTeX
+const template = tpl => tpl.replace(/\\([{}])/g, "\\\\$1");
 const TEX_OPTIONS = [
-  ...SNIPPETS.map(([label, tpl, detail]) => snippetCompletion(tpl, { label: "\\" + label, detail, type: "function" })),
+  ...SNIPPETS.map(([label, tpl, detail]) => snippetCompletion(template(tpl), { label: "\\" + label, detail, type: "function" })),
   ...Object.entries(SYMBOLS).map(([name, detail]) => ({ label: "\\" + name, detail, type: "keyword" })),
 ];
+// 自己的缩写（admin/snippets.json），排在补全列表最前面
+let userOptions = [];
+async function loadSnippets() {
+  try {
+    const res = await fetch(BASE + "snippets.json", { cache: "no-store" });
+    const json = await res.json();
+    userOptions = (json.snippets || []).filter(s => s && s.label && s.template).map(s =>
+      snippetCompletion(template(s.template), { label: "\\" + String(s.label).replace(/^\\/, ""), detail: s.detail || "", type: "variable", boost: 10 }));
+  } catch (err) {
+    console.warn("snippets.json 读取失败", err);
+    setTimeout(() => updateState("admin/snippets.json 格式有误，自定义缩写没有加载", "error"), 0);
+  }
+}
 function texComplete(cx) {
-  const m = cx.matchBefore(/\\[A-Za-z]*/);
+  const m = cx.matchBefore(/\\[A-Za-z*]*/);
   if (!m || (m.from === m.to && !cx.explicit)) return null;
-  return { from: m.from, options: TEX_OPTIONS, validFor: /^\\[A-Za-z]*$/ };
+  return { from: m.from, options: [...userOptions, ...TEX_OPTIONS], validFor: /^\\[A-Za-z*]*$/ };
+}
+
+// Ctrl M：行内公式；Ctrl Alt M：块级公式。有选中文字就把它包起来
+function wrapMath(block) {
+  return view => {
+    view.dispatch(view.state.changeByRange(range => {
+      const text = view.state.sliceDoc(range.from, range.to);
+      const atLineStart = range.from === view.state.doc.lineAt(range.from).from;
+      const [l, r] = block ? [(atLineStart ? "" : "\n") + "$$\n", "\n$$"] : ["$", "$"];
+      return {
+        changes: { from: range.from, to: range.to, insert: l + text + r },
+        range: EditorSelection.range(range.from + l.length, range.from + l.length + text.length),
+      };
+    }), { scrollIntoView: true, userEvent: "input" });
+    return true;
+  };
 }
 
 // ============================================================
@@ -205,14 +263,95 @@ const extensions = [
   syntaxHighlighting(highlight),
   texCommands,
   errorLines,
-  EditorState.languageData.of(() => [{ autocomplete: texComplete }]),
+  // $ 也自动配对：输入 $ 得到 $|$，选中文字后输入 $ 会把它包成公式
+  EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"', "$"] } }]),
   keymap.of([indentWithTab]),
+  // Ctrl M 在 CodeMirror 默认键位里是「切换 Tab 焦点模式」，这里优先级调高，改成插入公式
+  Prec.high(keymap.of([{ key: "Mod-m", run: wrapMath(false) }, { key: "Mod-Alt-m", run: wrapMath(true) }])),
+  EditorView.domEventHandlers({
+    paste(e, view) {
+      // 复制的是文字（哪怕同时带着图片，比如从 Word 复制）就按文字粘贴
+      if (e.clipboardData.getData("text/plain")) return false;
+      const files = imageFiles(e.clipboardData);
+      if (!files.length) return false;
+      e.preventDefault();
+      insertImages(view, files, view.state.selection.main, true);
+      return true;
+    },
+    drop(e, view) {
+      const files = imageFiles(e.dataTransfer);
+      if (!files.length) return false;
+      e.preventDefault();
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head;
+      insertImages(view, files, { from: pos, to: pos }, false);
+      return true;
+    },
+  }),
   EditorView.updateListener.of(u => { if (u.docChanged) changed(); }),
   EditorView.contentAttributes.of({ spellcheck: "false", "aria-label": "正文" }),
 ];
 
 const view = new EditorView({ parent: $("#editor"), state: EditorState.create({ doc: "", extensions }) });
 const body = () => view.state.doc.toString();
+
+// ============================================================
+// 图片：粘贴或拖进编辑器 → 存进 src/assets/img/<年份>/ → 插入 ![](/assets/img/…)
+//   粘贴的截图转成 WebP（宽度超过 2000px 的缩小），通常小很多；拖进来的文件保持原样
+//   上传期间先放一个占位，传完再替换成真正的地址
+// ============================================================
+const imageFiles = data => [...(data?.files || [])].filter(f => /^image\//.test(f.type));
+let uploadSeq = 0;
+
+async function shrink(file) {
+  if (!/^image\/(png|jpeg)$/.test(file.type) || typeof OffscreenCanvas === "undefined") return file;
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 2000 / bmp.width);
+  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  const canvas = new OffscreenCanvas(w, h);
+  canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+  const webp = await canvas.convertToBlob({ type: "image/webp", quality: 0.92 });
+  return webp.size < file.size || scale < 1 ? webp : file;
+}
+
+async function upload(blob, name) {
+  const res = await fetch(`${BASE}api/upload?type=${encodeURIComponent(blob.type)}&name=${encodeURIComponent(name || "")}`, {
+    method: "POST", headers: { "X-Admin": "1", "Content-Type": "application/octet-stream" }, body: blob,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function replaceText(from, to) {
+  const at = view.state.doc.toString().indexOf(from);
+  if (at >= 0) view.dispatch({ changes: { from: at, to: at + from.length, insert: to } });
+}
+
+async function insertImages(view, files, range, pasted) {
+  const marks = files.map(() => `![上传中…](#upload-${++uploadSeq})`);
+  // 图片单独成段：前后不是换行就补空行
+  const d = view.state.doc;
+  const before = range.from > 0 ? d.sliceString(range.from - 1, range.from) : "\n";
+  const after = range.to < d.length ? d.sliceString(range.to, range.to + 1) : "\n";
+  const text = (before === "\n" ? "" : "\n\n") + marks.join("\n\n") + (after === "\n" ? "" : "\n\n");
+  view.dispatch({ changes: { from: range.from, to: range.to, insert: text }, selection: { anchor: range.from + text.length }, userEvent: "input" });
+  updateState(`正在上传 ${files.length} 张图片…`);
+  const failed = [];
+  for (let i = 0; i < files.length; i++) {
+    try {
+      const out = await upload(pasted ? await shrink(files[i]) : files[i], pasted ? "" : files[i].name);
+      replaceText(marks[i], `![](${out.url})`);
+    } catch (err) {
+      replaceText(marks[i], "");
+      failed.push(`${files[i].name || "图片"}：${err.message}`);
+    }
+  }
+  if (failed.length) updateState(`图片上传失败：${failed.join("；")}`, "error");
+  else updateState();
+}
+// 文件拖到编辑器以外的地方时，不要让浏览器直接打开它
+window.addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+window.addEventListener("drop", e => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
 
 // ============================================================
 // 文章状态 + 文件头表单
@@ -707,7 +846,7 @@ window.addEventListener("beforeunload", e => {
 });
 
 applyPrefs();
-await loadList();
+await Promise.all([loadList(), loadSnippets()]);
 const start = decodeURIComponent(location.hash.slice(1));
 if (start) {
   await openPost(start).catch(() => newPost("blog"));
