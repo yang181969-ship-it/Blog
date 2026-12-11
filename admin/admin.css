@@ -187,6 +187,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 /* ----- 编辑器 ----- */
 .editor { flex: 1; min-height: 0; }
+.math-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 12px; }
+.math-tools select { font-size: 12px; }
 .editor .cm-editor { height: 100%; background: transparent; }
 .editor .cm-editor.cm-focused { outline: none; }
 .editor .cm-scroller { font: 14.5px/1.75 var(--f-mono); }

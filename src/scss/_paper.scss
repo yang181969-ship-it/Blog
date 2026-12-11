@@ -112,7 +112,7 @@
 // 双栏
 // ============================================================
 @media (min-width: $two) {
-  body.has-aside {
+  body.page-index.has-aside {
     .doc { display: grid; grid-template-columns: var(--aside-w) minmax(0, 1fr); }
     .aside {
       display: block;
@@ -127,6 +127,26 @@
     .main > .head .kicker,
     [data-aside-dup] { display: none; }
   }
+}
+
+// The article stays on the viewport axis; its navigation uses the canvas gutter.
+body.page-post.with-margin-toc {
+  .doc { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .main, .aside { grid-area: 1 / 1; }
+  .aside {
+    display: block;
+    position: sticky;
+    top: 2em;
+    align-self: start;
+    justify-self: start;
+    width: min(13em, calc((100vw - var(--paper-w)) / 2 - 40px));
+    margin-left: calc(-1 * var(--pad) - 20px);
+    transform: translateX(-100%);
+    max-height: calc(100vh - 4em);
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .main [data-aside-dup] { display: none; }
 }
 
 // ============================================================

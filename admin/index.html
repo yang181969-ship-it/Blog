@@ -64,6 +64,15 @@
           <label class="wide">摘要<input name="summary" placeholder="不写就取正文第一段"></label>
         </div>
       </form>
+      <div class="math-tools">
+        <button type="button" class="btn small" id="insert-vector">插入向量</button>
+        <select id="vector-form" aria-label="本次向量形式">
+          <option value="boldsymbol">粗斜体</option>
+          <option value="vec">短箭头</option>
+          <option value="overrightarrow">长箭头</option>
+        </select>
+        <button type="button" class="btn small" id="normalize-paste" hidden></button>
+      </div>
       <div class="editor" id="editor"></div>
       <footer class="issues" id="issues"></footer>
     </section>

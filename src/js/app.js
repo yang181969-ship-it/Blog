@@ -11,6 +11,15 @@
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var body = document.body;
   var isPost = body.classList.contains("page-post");
+  if (isPost && body.classList.contains("has-aside")) {
+    var paper = $(".paper");
+    var syncMarginToc = function () {
+      body.classList.toggle("with-margin-toc", paper.getBoundingClientRect().left >= 190);
+    };
+    syncMarginToc();
+    new ResizeObserver(syncMarginToc).observe(paper);
+    window.addEventListener("resize", syncMarginToc);
+  }
   var isIndex = body.classList.contains("page-index");
   var phone = function () { return window.innerWidth < 700; };
   var motion = function () { return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"; };

@@ -11,7 +11,7 @@ import { EditorState, EditorSelection, StateField, StateEffect, Prec } from "@co
 import { keymap, Decoration, MatchDecorator, ViewPlugin } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, syntaxHighlighting, ensureSyntaxTree } from "@codemirror/language";
 import { snippetCompletion } from "@codemirror/autocomplete";
 import { tags as t, Tag } from "@lezer/highlight";
 
@@ -256,15 +256,84 @@ const errorLines = StateField.define({
   provide: f => EditorView.decorations.from(f),
 });
 
+const preferredTex = { leq: "leqslant", geq: "geqslant", emptyset: "varnothing" };
+const mathLanguage = markdown({ base: markdownLanguage, extensions: [texMarkdown] });
+
+function mathAt(tree, pos) {
+  let node = tree.resolveInner(pos, -1);
+  while (node && node.name !== "InlineMath" && node.name !== "BlockMath") node = node.parent;
+  return node;
+}
+
+function inFormula(state, pos) {
+  const tree = ensureSyntaxTree(state, pos, 100) || mathLanguage.language.parser.parse(state.doc.toString());
+  const node = mathAt(tree, pos);
+  if (node && pos < node.to) return true;
+  for (let part = tree.resolveInner(pos, -1); part; part = part.parent) {
+    if (["InlineCode", "FencedCode", "CodeBlock", "URL", "LinkDestination"].includes(part.name)) return false;
+  }
+  // While typing an unfinished formula, try its closing delimiter in a private parse.
+  const before = state.sliceDoc(0, pos);
+  for (const close of ["$", "$$", "\\)", "\\]"]) {
+    const probe = mathAt(mathLanguage.language.parser.parse(before + close + state.sliceDoc(pos)), pos);
+    if (probe && probe.to === pos + close.length && probe.from < pos) return true;
+  }
+  return false;
+}
+
+const expandTypedTex = EditorState.transactionFilter.of(tr => {
+  if (!tr.isUserEvent("input.type") || tr.isUserEvent("input.type.compose")) return tr;
+  const changes = [];
+  tr.changes.iterChanges((from, to, start, end, inserted) => {
+    if (inserted.length !== 1 || /[A-Za-z]/.test(inserted.toString())) return;
+    const line = tr.startState.doc.lineAt(from);
+    const match = tr.startState.sliceDoc(line.from, from).match(/(?<!\\)(?:\\\\)*\\(leq|geq|emptyset)$/);
+    if (match && inFormula(tr.startState, from)) {
+      changes.push({ from: start - match[1].length, to: start, insert: preferredTex[match[1]] });
+    }
+  });
+  return changes.length ? [tr, { changes, sequential: true }] : tr;
+});
+
+// Keep fixes scoped to pasted text. Positions follow subsequent edits and undo.
+const pastedStyles = StateField.define({
+  create: () => [],
+  update(previous, tr) {
+    if (!tr.docChanged) return previous;
+    const kept = previous.map(fix => ({
+      ...fix, from: tr.changes.mapPos(fix.from, 1), to: tr.changes.mapPos(fix.to, -1),
+    })).filter(fix => fix.from < fix.to && tr.newDoc.sliceString(fix.from, fix.to) === "\\" + fix.name);
+    if (!tr.isUserEvent("input.paste")) return kept;
+    const tree = mathLanguage.language.parser.parse(tr.newDoc.toString());
+    tr.changes.iterChanges((_from, _to, start, end) => {
+      const line = tr.newDoc.lineAt(start);
+      const text = tr.newDoc.sliceString(line.from, Math.min(end + 1, tr.newDoc.length));
+      for (const m of text.matchAll(/(?<!\\)(?:\\\\)*\\(leq|geq|emptyset)(?![a-zA-Z])/g)) {
+        const to = line.from + m.index + m[0].length;
+        const from = to - m[1].length - 1;
+        if (from >= start && to <= end && mathAt(tree, to)) kept.push({ from, to, name: m[1] });
+      }
+    });
+    return kept.sort((a, b) => a.from - b.from);
+  },
+});
+
+function selectedPasteFixes(state) {
+  const range = state.selection.main;
+  return state.field(pastedStyles).filter(fix => range.empty || (range.from <= fix.from && fix.to <= range.to));
+}
+
 const extensions = [
   basicSetup,
   EditorView.lineWrapping,
-  markdown({ base: markdownLanguage, extensions: [texMarkdown] }),
+  mathLanguage,
+  expandTypedTex,
+  pastedStyles,
   syntaxHighlighting(highlight),
   texCommands,
   errorLines,
-  // $ 也自动配对：输入 $ 得到 $|$，选中文字后输入 $ 会把它包成公式
-  EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"', "$"] } }]),
+  // Leave dollar delimiters to the author or the formula shortcuts.
+  EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } }]),
   keymap.of([indentWithTab]),
   // Ctrl M 在 CodeMirror 默认键位里是「切换 Tab 焦点模式」，这里优先级调高，改成插入公式
   Prec.high(keymap.of([{ key: "Mod-m", run: wrapMath(false) }, { key: "Mod-Alt-m", run: wrapMath(true) }])),
@@ -288,11 +357,40 @@ const extensions = [
     },
   }),
   EditorView.updateListener.of(u => { if (u.docChanged) changed(); }),
+  EditorView.updateListener.of(u => {
+    const count = selectedPasteFixes(u.state).length;
+    const button = $("#normalize-paste");
+    button.hidden = !count;
+    button.textContent = "统一粘贴的符号（" + count + " 处）";
+  }),
   EditorView.contentAttributes.of({ spellcheck: "false", "aria-label": "正文" }),
 ];
 
 const view = new EditorView({ parent: $("#editor"), state: EditorState.create({ doc: "", extensions }) });
 const body = () => view.state.doc.toString();
+$("#normalize-paste").onclick = () => {
+  const tree = mathLanguage.language.parser.parse(body());
+  const changes = selectedPasteFixes(view.state).filter(fix => mathAt(tree, fix.to) &&
+    !/[a-zA-Z]/.test(view.state.sliceDoc(fix.to, fix.to + 1)) &&
+    !(view.state.sliceDoc(view.state.doc.lineAt(fix.from).from, fix.from).match(/\\*$/)[0].length % 2))
+    .map(fix => ({ from: fix.from, to: fix.to, insert: "\\" + preferredTex[fix.name] }));
+  view.dispatch({ changes, userEvent: "input" });
+  view.focus();
+};
+$("#insert-vector").onclick = () => {
+  const form = $("#vector-form");
+  const { from, to } = view.state.selection.main;
+  const symbol = view.state.sliceDoc(from, to) || "v";
+  const delim = inFormula(view.state, from) ? "" : "$";
+  const prefix = delim + "\\" + form.value + "{";
+  view.dispatch({
+    changes: { from, to, insert: prefix + symbol + "}" + delim },
+    selection: EditorSelection.range(from + prefix.length, from + prefix.length + symbol.length),
+    userEvent: "input",
+  });
+  form.value = "boldsymbol";
+  view.focus();
+};
 
 // ============================================================
 // 图片：粘贴或拖进编辑器 → 存进 src/assets/img/<年份>/ → 插入 ![](/assets/img/…)

@@ -96,7 +96,7 @@ $two: 1360px;    // ≥ 这个宽度：双栏纸张（左栏是这一页的导�
 
 // ----- 双栏：纸宽 = 正文宽 + 左栏 -----
 @media (min-width: $two) {
-  body.has-aside {
+  body.page-index.has-aside {
     --paper-w: min(calc(var(--text-w) + 17.5em), calc(100vw - 2 * var(--side)));
   }
 }
