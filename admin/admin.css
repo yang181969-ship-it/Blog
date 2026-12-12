@@ -188,7 +188,25 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 /* ----- 编辑器 ----- */
 .editor { flex: 1; min-height: 0; }
 .math-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 12px; }
-.math-tools select { font-size: 12px; }
+.math-tools select {
+  font-size: 13px; height: 28px; padding: 0 5px; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius);
+}
+#open-writing { margin-left: auto; color: var(--accent); }
+#notation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+#notation-fields select { width: 100%; min-width: 0; }
+#writing-dialog { width: min(480px, 94vw); }
+#writing-dialog fieldset { margin: 16px 0 10px; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); }
+#writing-dialog legend { padding: 0 10px 0 0; font-weight: 600; }
+#writing-dialog fieldset label { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+#writing-dialog input { accent-color: var(--ink); }
+#writing-dialog select:focus-visible { outline: 2px solid var(--accent); }
+#writing-check:not(:empty) { border-top: 1px solid var(--line); padding-top: 7px; margin-top: 7px; }
+#writing-check button { padding: 0; border: none; background: none; color: var(--accent); flex: none; }
+#writing-check button:hover { text-decoration: underline; }
+#writing-check .locate { display: flex; gap: 10px; flex: 1; color: var(--ink); text-align: left; overflow-wrap: anywhere; }
+#writing-check .sum { justify-content: space-between; }
+#writing-check li:hover { background: var(--hover); }
 .editor .cm-editor { height: 100%; background: transparent; }
 .editor .cm-editor.cm-focused { outline: none; }
 .editor .cm-scroller { font: 14.5px/1.75 var(--f-mono); }
@@ -286,7 +304,7 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
 .modal ul.files { max-height: 180px; overflow: auto; margin: 6px 0 12px; padding: 8px 10px; list-style: none; border-radius: var(--radius); background: var(--field); font: 12.5px/1.7 var(--f-mono); }
 .modal ul.files .code { display: inline-block; width: 2.2em; color: var(--muted); }
 .modal label.msg { display: grid; gap: 6px; margin: 10px 0 4px; color: var(--muted); font-size: 13px; }
-.modal label.msg input { height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); outline: none; }
+.modal label.msg input, .modal label.msg select { height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); outline: none; }
 .modal pre { max-height: 220px; overflow: auto; margin: 8px 0; padding: 10px; border-radius: var(--radius); background: var(--field); font: 12.5px/1.6 var(--f-mono); white-space: pre-wrap; word-break: break-all; }
 .modal .bad { color: var(--danger); }
 .modal .good { color: var(--ok); }
@@ -309,5 +327,13 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
 @media (max-width: 960px) {
   .bar { grid-template-columns: 1fr; height: auto; padding: 8px 12px; }
   .bar-half { flex-wrap: wrap; }
-  .desk { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 30%) minmax(490px, 1fr); overflow: auto; }
+  .sheet { overflow: auto; }
+  .meta { padding: 10px 12px; }
+  .row { gap: 6px; }
+  .editor { min-height: 160px; }
+  .issues { flex: none; padding: 8px 12px; }
+  .issues .sum { flex-wrap: wrap; gap: 4px 10px; }
+  .math-tools { gap: 4px; padding: 4px 6px; }
+  .math-tools .btn { padding: 0 6px; }
 }

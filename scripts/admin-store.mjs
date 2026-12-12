@@ -17,6 +17,37 @@ import { parseFrontMatter, isDraft } from "./build.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = path.join(ROOT, "content");
+
+export function createCategory({ name, parent = "", slug = "" }) {
+  if (typeof name !== "string" || typeof parent !== "string" || typeof slug !== "string") {
+    throw new Error("栏目参数无效");
+  }
+  name = name.trim();
+  if (!name || name.length > 40 || /[\\/<>\x00-\x1f]/.test(name)) throw new Error("栏目名请用 1–40 个字符，避开斜杠和尖括号");
+  const file = path.join(CONTENT, "notes", "_categories.json");
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (parent && (!Object.hasOwn(raw, parent) || !/^[\w-]+$/.test(parent))) throw new Error("请选择已有的一级栏目");
+  const key = slug.trim().toLowerCase() || "cat-" + crypto.createHash("sha256").update(name).digest("hex").slice(0, 10);
+  if (!/^[a-z][a-z0-9-]{0,47}$/.test(key) || /^(con|prn|aux|nul|com\d|lpt\d|constructor)$/.test(key)) {
+    throw new Error("网址标识请以英文字母开头，最多 48 位，可含数字和短横线，请避开系统保留名");
+  }
+  const folder = parent ? parent + "/" + key : key;
+  if (folder === "diary" || (!parent && name === "日记")) throw new Error("日记已有独立入口");
+  for (const [pathKey, label] of Object.entries(raw)) {
+    if (pathKey.toLowerCase() === folder) throw new Error("栏目网址已使用，请换一个标识");
+    const group = pathKey.includes("/") ? pathKey.split("/")[0] : "";
+    if (group === parent && label === name) throw new Error("同级已有这个栏目");
+  }
+  raw[folder] = name;
+  const temp = file + "." + crypto.randomUUID() + ".tmp";
+  try {
+    fs.writeFileSync(temp, JSON.stringify(raw, null, 2) + "\n");
+    fs.renameSync(temp, file);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+  return folder;
+}
 const IMAGES = "src/assets/img";   // 文章图片：src/assets/img/<年份>/<名字>-<指纹>.<扩展名>，网址是 /assets/img/…
 const BRANCH = "main";
 const REMOTE = "origin";

@@ -9,7 +9,8 @@
 import { EditorView, basicSetup } from "codemirror";
 import { EditorState, EditorSelection, StateField, StateEffect, Prec } from "@codemirror/state";
 import { keymap, Decoration, MatchDecorator, ViewPlugin } from "@codemirror/view";
-import { indentWithTab } from "@codemirror/commands";
+import { indentWithTab, isolateHistory } from "@codemirror/commands";
+import { notationFields, writingPreferences, symbolTex, preferredCommand, protectedAt, checkWriting } from "./writing.js";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting, ensureSyntaxTree } from "@codemirror/language";
 import { snippetCompletion } from "@codemirror/autocomplete";
@@ -158,7 +159,7 @@ const SYMBOLS = {
   lVert: "‖", rVert: "‖", vert: "|", Vert: "‖", colon: ":", dots: "…", not: "否定（\\not\\in）",
   displaystyle: "按块级大小排版", textstyle: "按行内大小排版", limits: "上下限放在正上下方", nolimits: "上下限放在右侧",
   arg: "", deg: "", dim: "", ker: "", hom: "", Pr: "", arcsin: "", arccos: "", arctan: "", sinh: "", cosh: "", tanh: "",
-  sec: "", csc: "", cot: "", liminf: "下极限", limsup: "上极限", mod: "mod", nabla: "∇",
+  sec: "", csc: "", cot: "", liminf: "下极限", limsup: "上极限", mod: "mod",
 };
 const SNIPPETS = [
   ["frac", "\\frac{#{}}{#{}}", "分数"], ["dfrac", "\\dfrac{#{}}{#{}}", "大分数"], ["tfrac", "\\tfrac{#{}}{#{}}", "小分数"],
@@ -204,12 +205,21 @@ const TEX_OPTIONS = [
 ];
 // 自己的缩写（admin/snippets.json），排在补全列表最前面
 let userOptions = [];
+let snippets = [];
+function refreshSnippets() {
+  userOptions = snippets.map(s => {
+    const label = "\\" + String(s.label).replace(/^\\/, "");
+    const tpl = ["\\dd", "\\dv"].includes(label)
+      ? s.template.replaceAll("\\mathrm{d}", symbolTex("diff", writing)) : s.template;
+    return snippetCompletion(template(tpl), { label, detail: s.detail || "", type: "variable", boost: 10 });
+  });
+}
 async function loadSnippets() {
   try {
     const res = await fetch(BASE + "snippets.json", { cache: "no-store" });
     const json = await res.json();
-    userOptions = (json.snippets || []).filter(s => s && s.label && s.template).map(s =>
-      snippetCompletion(template(s.template), { label: "\\" + String(s.label).replace(/^\\/, ""), detail: s.detail || "", type: "variable", boost: 10 }));
+    snippets = (json.snippets || []).filter(s => s && s.label && s.template);
+    refreshSnippets();
   } catch (err) {
     console.warn("snippets.json 读取失败", err);
     setTimeout(() => updateState("admin/snippets.json 格式有误，自定义缩写没有加载", "error"), 0);
@@ -256,7 +266,11 @@ const errorLines = StateField.define({
   provide: f => EditorView.decorations.from(f),
 });
 
-const preferredTex = { leq: "leqslant", geq: "geqslant", emptyset: "varnothing" };
+const writingKey = "admin-writing-v1";
+let writing = writingPreferences();
+try {
+  writing = writingPreferences(JSON.parse(localStorage.getItem(writingKey)));
+} catch { /* 无法读取本机偏好时使用默认值 */ }
 const mathLanguage = markdown({ base: markdownLanguage, extensions: [texMarkdown] });
 
 function mathAt(tree, pos) {
@@ -267,11 +281,9 @@ function mathAt(tree, pos) {
 
 function inFormula(state, pos) {
   const tree = ensureSyntaxTree(state, pos, 100) || mathLanguage.language.parser.parse(state.doc.toString());
+  if (protectedAt(tree.resolveInner(pos, -1))) return false;
   const node = mathAt(tree, pos);
   if (node && pos < node.to) return true;
-  for (let part = tree.resolveInner(pos, -1); part; part = part.parent) {
-    if (["InlineCode", "FencedCode", "CodeBlock", "URL", "LinkDestination"].includes(part.name)) return false;
-  }
   // While typing an unfinished formula, try its closing delimiter in a private parse.
   const before = state.sliceDoc(0, pos);
   for (const close of ["$", "$$", "\\)", "\\]"]) {
@@ -282,17 +294,19 @@ function inFormula(state, pos) {
 }
 
 const expandTypedTex = EditorState.transactionFilter.of(tr => {
-  if (!tr.isUserEvent("input.type") || tr.isUserEvent("input.type.compose")) return tr;
+  if (!writing.expand || !tr.isUserEvent("input.type") || tr.isUserEvent("input.type.compose")) return tr;
   const changes = [];
   tr.changes.iterChanges((from, to, start, end, inserted) => {
     if (inserted.length !== 1 || /[A-Za-z]/.test(inserted.toString())) return;
     const line = tr.startState.doc.lineAt(from);
-    const match = tr.startState.sliceDoc(line.from, from).match(/(?<!\\)(?:\\\\)*\\(leq|geq|emptyset)$/);
-    if (match && inFormula(tr.startState, from)) {
-      changes.push({ from: start - match[1].length, to: start, insert: preferredTex[match[1]] });
+    const match = tr.startState.sliceDoc(line.from, from).match(/(?<!\\)(?:\\\\)*\\([A-Za-z]+)$/);
+    if (!match) return;
+    const insert = preferredCommand(match[1], writing);
+    if (insert !== match[1] && inFormula(tr.startState, from)) {
+      changes.push({ from: start - match[1].length, to: start, insert });
     }
   });
-  return changes.length ? [tr, { changes, sequential: true }] : tr;
+  return changes.length ? [tr, { changes, sequential: true, annotations: isolateHistory.of("full") }] : tr;
 });
 
 // Keep fixes scoped to pasted text. Positions follow subsequent edits and undo.
@@ -300,28 +314,16 @@ const pastedStyles = StateField.define({
   create: () => [],
   update(previous, tr) {
     if (!tr.docChanged) return previous;
-    const kept = previous.map(fix => ({
-      ...fix, from: tr.changes.mapPos(fix.from, 1), to: tr.changes.mapPos(fix.to, -1),
-    })).filter(fix => fix.from < fix.to && tr.newDoc.sliceString(fix.from, fix.to) === "\\" + fix.name);
+    const kept = previous.map(range => ({
+      from: tr.changes.mapPos(range.from, 1), to: tr.changes.mapPos(range.to, -1),
+    })).filter(range => range.from < range.to);
     if (!tr.isUserEvent("input.paste")) return kept;
-    const tree = mathLanguage.language.parser.parse(tr.newDoc.toString());
     tr.changes.iterChanges((_from, _to, start, end) => {
-      const line = tr.newDoc.lineAt(start);
-      const text = tr.newDoc.sliceString(line.from, Math.min(end + 1, tr.newDoc.length));
-      for (const m of text.matchAll(/(?<!\\)(?:\\\\)*\\(leq|geq|emptyset)(?![a-zA-Z])/g)) {
-        const to = line.from + m.index + m[0].length;
-        const from = to - m[1].length - 1;
-        if (from >= start && to <= end && mathAt(tree, to)) kept.push({ from, to, name: m[1] });
-      }
+      kept.push({ from: start, to: end });
     });
     return kept.sort((a, b) => a.from - b.from);
   },
 });
-
-function selectedPasteFixes(state) {
-  const range = state.selection.main;
-  return state.field(pastedStyles).filter(fix => range.empty || (range.from <= fix.from && fix.to <= range.to));
-}
 
 const extensions = [
   basicSetup,
@@ -356,40 +358,166 @@ const extensions = [
       return true;
     },
   }),
-  EditorView.updateListener.of(u => { if (u.docChanged) changed(); }),
   EditorView.updateListener.of(u => {
-    const count = selectedPasteFixes(u.state).length;
-    const button = $("#normalize-paste");
-    button.hidden = !count;
-    button.textContent = "统一粘贴的符号（" + count + " 处）";
+    if (u.docChanged) {
+      changed();
+      scheduleWritingCheck();
+    } else if (u.selectionSet) updatePasteButton();
   }),
   EditorView.contentAttributes.of({ spellcheck: "false", "aria-label": "正文" }),
 ];
 
 const view = new EditorView({ parent: $("#editor"), state: EditorState.create({ doc: "", extensions }) });
 const body = () => view.state.doc.toString();
-$("#normalize-paste").onclick = () => {
-  const tree = mathLanguage.language.parser.parse(body());
-  const changes = selectedPasteFixes(view.state).filter(fix => mathAt(tree, fix.to) &&
-    !/[a-zA-Z]/.test(view.state.sliceDoc(fix.to, fix.to + 1)) &&
-    !(view.state.sliceDoc(view.state.doc.lineAt(fix.from).from, fix.from).match(/\\*$/)[0].length % 2))
-    .map(fix => ({ from: fix.from, to: fix.to, insert: "\\" + preferredTex[fix.name] }));
-  view.dispatch({ changes, userEvent: "input" });
-  view.focus();
-};
-$("#insert-vector").onclick = () => {
-  const form = $("#vector-form");
+function insertObject(command, fallback) {
   const { from, to } = view.state.selection.main;
-  const symbol = view.state.sliceDoc(from, to) || "v";
+  const symbol = view.state.sliceDoc(from, to) || fallback;
   const delim = inFormula(view.state, from) ? "" : "$";
-  const prefix = delim + "\\" + form.value + "{";
+  const prefix = delim + "\\" + command + "{";
   view.dispatch({
     changes: { from, to, insert: prefix + symbol + "}" + delim },
     selection: EditorSelection.range(from + prefix.length, from + prefix.length + symbol.length),
     userEvent: "input",
   });
-  form.value = "boldsymbol";
   view.focus();
+}
+$("#vector-form").value = writing.vector;
+$("#insert-vector").onclick = () => {
+  insertObject($("#vector-form").value, "v");
+  $("#vector-form").value = writing.vector;
+};
+$("#insert-matrix").onclick = () => insertObject(writing.matrix, "A");
+$("#insert-symbol").onchange = event => {
+  const key = event.target.value;
+  if (!key) return;
+  const delim = inFormula(view.state, view.state.selection.main.from) ? "" : "$";
+  const tex = symbolTex(key, writing);
+  const separator = !delim && /^\\[a-z]+$/.test(tex) ? " " : "";
+  view.dispatch(view.state.replaceSelection(delim + tex + separator + delim));
+  event.target.value = "";
+  view.focus();
+};
+
+const writingDialog = $("#writing-dialog");
+const writingForm = $("#writing-form");
+for (const [key, [label, options]] of Object.entries(notationFields)) {
+  const field = document.createElement("label");
+  field.className = "msg";
+  field.textContent = label;
+  const select = document.createElement("select");
+  select.name = key;
+  for (const [value, title] of Object.entries(options)) select.add(new Option(title, value));
+  field.append(select);
+  $("#notation-fields").append(field);
+}
+function showWritingPrefs(values) {
+  for (const [key, value] of Object.entries(values)) {
+    const field = writingForm.elements.namedItem(key);
+    if (field.type === "checkbox") field.checked = value;
+    else field.value = value;
+  }
+}
+$("#open-writing").onclick = () => {
+  showWritingPrefs(writing);
+  writingForm.querySelector(".bad").textContent = "";
+  writingDialog.showModal();
+};
+$("#writing-reset").onclick = () => showWritingPrefs(writingPreferences());
+$("#writing-cancel").onclick = () => writingDialog.close();
+writingForm.onsubmit = event => {
+  event.preventDefault();
+  const next = Object.fromEntries(new FormData(writingForm));
+  for (const field of writingForm.querySelectorAll("[type=checkbox]")) next[field.name] = field.checked;
+  try {
+    localStorage.setItem(writingKey, JSON.stringify(next));
+  } catch {
+    writingForm.querySelector(".bad").textContent = "浏览器无法保存偏好，请检查本地存储权限。";
+    return;
+  }
+  writing = writingPreferences(next);
+  $("#vector-form").value = writing.vector;
+  refreshSnippets();
+  writingDialog.close();
+  view.focus();
+  runWritingCheck();
+};
+
+let checkedDoc;
+let writingIssues = [];
+let checkTimer;
+const checkBox = $("#writing-check");
+const pasteButton = $("#normalize-paste");
+function scheduleWritingCheck() {
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(runWritingCheck, 220);
+  pasteButton.hidden = true;
+  checkBox.inert = true;
+}
+
+function selectedPasteFixes() {
+  const { state } = view;
+  if (state.doc !== checkedDoc) return [];
+  const range = state.selection.main;
+  const pasted = state.field(pastedStyles);
+  return writingIssues.filter(issue => issue.kind === "symbol" &&
+    (range.empty || (range.from <= issue.from && issue.to <= range.to)) &&
+    pasted.some(span => span.from <= issue.from && issue.to <= span.to));
+}
+
+function updatePasteButton() {
+  const count = selectedPasteFixes().length;
+  pasteButton.hidden = !count;
+  pasteButton.textContent = "统一粘贴的符号（" + count + " 处）";
+}
+
+function runWritingCheck() {
+  clearTimeout(checkTimer);
+  checkedDoc = view.state.doc;
+  const text = checkedDoc.toString();
+  const tree = ensureSyntaxTree(view.state, checkedDoc.length, 50) || mathLanguage.language.parser.parse(text);
+  writingIssues = checkWriting(text, tree, writing);
+  updatePasteButton();
+  checkBox.inert = false;
+  const rows = [];
+  let count = 0;
+  for (const [index, issue] of writingIssues.entries()) {
+    if (!writing.notation && issue.kind !== "text") continue;
+    const fixable = issue.insert !== undefined;
+    if (fixable) count++;
+    const line = checkedDoc.lineAt(issue.from).number;
+    rows.push('<li class="warn"><button type="button" class="locate" data-locate="' + index +
+      '"><span class="ln">第 ' + line + ' 行</span>' + esc(issue.message) + '</button>' +
+      (fixable ? '<button type="button" data-fix="' + index + '">修复</button>' : '') + '</li>');
+  }
+  checkBox.innerHTML = rows.length ? '<div class="sum"><span>写作建议 · ' + rows.length + '</span>' +
+    (count ? '<button type="button" data-fix="all">一键修复 ' + count + ' 处</button>' : '') +
+    '</div><ul>' + rows.join("") + '</ul>' : "";
+}
+
+function applyWritingFixes(fixes) {
+  if (checkedDoc !== view.state.doc || !fixes.length) return;
+  view.dispatch({
+    changes: fixes.map(({ from, to, insert }) => ({ from, to, insert })),
+    annotations: isolateHistory.of("full"),
+    userEvent: "input",
+  });
+  view.focus();
+  runWritingCheck();
+}
+pasteButton.onclick = () => applyWritingFixes(selectedPasteFixes());
+checkBox.onclick = event => {
+  const button = event.target.closest("button");
+  if (!button || checkedDoc !== view.state.doc) return;
+  const { fix, locate } = button.dataset;
+  if (locate !== undefined) {
+    const { from, to } = writingIssues[locate];
+    view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+    view.focus();
+  } else if (fix === "all") {
+    applyWritingFixes(writingIssues.filter(i => i.insert !== undefined && (writing.notation || i.kind === "text")));
+  } else {
+    applyWritingFixes([writingIssues[fix]]);
+  }
 };
 
 // ============================================================
@@ -471,6 +599,42 @@ function fillCategories() {
   }).join("") + `<option value="diary">日记</option>`;
 }
 
+const categoryDialog = $("#category-dialog");
+const categoryForm = $("#category-form");
+const categoryError = categoryForm.querySelector("[role=alert]");
+$("#add-category").onclick = () => {
+  categoryForm.reset();
+  categoryError.textContent = "";
+  const parent = categoryForm.elements.parent;
+  parent.replaceChildren(new Option("无（一级栏目）", ""));
+  for (const [key, label] of Object.entries(categories)) {
+    if (!key.includes("/")) parent.add(new Option(label, key));
+  }
+  categoryDialog.showModal();
+};
+categoryForm.querySelector(".ghost").onclick = () => categoryDialog.close();
+categoryForm.onsubmit = async event => {
+  event.preventDefault();
+  const submit = categoryForm.querySelector("[type=submit]");
+  if (submit.disabled) return;
+  submit.disabled = true;
+  const current = doc;
+  try {
+    const result = await api("categories", Object.fromEntries(new FormData(categoryForm)));
+    const use = categoryDialog.open && doc === current && !doc.published;
+    const selected = F("category").value;
+    categories = result.categories;
+    fillCategories();
+    F("category").value = use ? result.folder : selected;
+    if (use) F("category").dispatchEvent(new Event("input", { bubbles: true }));
+    categoryDialog.close();
+  } catch (err) {
+    categoryError.textContent = err.message;
+  } finally {
+    submit.disabled = false;
+  }
+};
+
 function readForm() {
   const data = { ...doc.data };
   for (const f of FIELDS) data[f] = F(f).value.trim();
@@ -490,6 +654,7 @@ function fillForm() {
   // 已发布：slug 和分类锁住（改了会让已有链接失效）
   F("slug").readOnly = doc.published;
   F("category").disabled = doc.published;
+  $("#add-category").hidden = doc.published;
   F("slug").title = F("category").title = doc.published ? "已发布的文章不能修改（会让已有链接失效）" : "";
   const extra = ["updated", "summary", "written", "place", "related"].some(f => doc.data[f]);
   $("#more").hidden = !extra;
@@ -509,6 +674,7 @@ function setDoc(next, text) {
   doc = next;
   fillForm();
   view.setState(EditorState.create({ doc: text, extensions }));
+  runWritingCheck();
   saved = doc.path ? snapshot() : "";
   frameReady = false;                   // 换了文章：预览整页重新加载，从顶部开始
   history.replaceState(null, "", doc.path ? "#" + encodeURIComponent(doc.path) : location.pathname);
@@ -605,7 +771,7 @@ function showIssues(out) {
     ...out.warnings.map(w => `<li class="warn"><span class="ln">提示</span><span class="msg">${esc(w)}</span></li>`),
   ];
   box.innerHTML = `<div class="sum"><span>${out.words} 字</span>` +
-    (out.errors.length ? `<span class="bad">${out.errors.length} 处公式错误</span>` : `<span class="ok">公式没有问题</span>`) +
+    (out.errors.length ? `<span class="bad">${out.errors.length} 处公式错误</span>` : `<span class="ok">公式渲染正常</span>`) +
     (out.warnings.length ? `<span>${out.warnings.length} 条提示</span>` : "") + `</div>` +
     (items.length ? `<ul>${items.join("")}</ul>` : "");
 }
@@ -1012,6 +1178,11 @@ cleanDlg.addEventListener("click", e => {
 window.addEventListener("keydown", e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
+  if (writingDialog.open || categoryDialog.open) {
+    if (k === "s" || k === "o") e.preventDefault();
+    if (k === "s" && writingDialog.open) writingForm.requestSubmit();
+    return;
+  }
   if (k === "s") { e.preventDefault(); save().catch(() => {}); }
   else if (k === "o") { e.preventDefault(); openDrawer(); }
 });

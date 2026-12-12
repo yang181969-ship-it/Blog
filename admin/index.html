@@ -51,6 +51,7 @@
         <input class="f-title" name="title" placeholder="标题" aria-label="标题">
         <div class="row">
           <label>分类<select name="category"></select></label>
+          <button type="button" class="btn ghost small" id="add-category" aria-haspopup="dialog">＋ 新建栏目</button>
           <label class="grow">网址<span class="slug-wrap"><span class="slug-prefix" id="slug-prefix">/notes/</span><input name="slug" placeholder="英文短网址，如 gosper-algorithm"></span></label>
           <label>日期<input name="date" type="date"></label>
           <label class="check"><input type="checkbox" name="draft">草稿</label>
@@ -71,13 +72,63 @@
           <option value="vec">短箭头</option>
           <option value="overrightarrow">长箭头</option>
         </select>
+        <button type="button" class="btn small" id="insert-matrix">矩阵</button>
+        <select id="insert-symbol" aria-label="插入数学符号">
+          <option value="">符号</option>
+          <option value="diff">微分 d</option>
+          <option value="euler">自然常数 e</option>
+          <option value="imaginary">虚数单位 i</option>
+          <option value="leq">小于等于</option>
+          <option value="geq">大于等于</option>
+          <option value="emptyset">空集</option>
+        </select>
+        <button type="button" class="btn small ghost" id="open-writing" aria-haspopup="dialog">写作偏好</button>
         <button type="button" class="btn small" id="normalize-paste" hidden></button>
       </div>
       <div class="editor" id="editor"></div>
-      <footer class="issues" id="issues"></footer>
+      <footer class="issues">
+        <div id="issues"></div>
+        <div id="writing-check"></div>
+      </footer>
     </section>
   </main>
 
+  <dialog class="modal" id="writing-dialog" aria-labelledby="writing-title">
+    <form id="writing-form">
+      <h2 id="writing-title">写作偏好</h2>
+      <div id="notation-fields"></div>
+      <fieldset>
+        <legend>输入与检查</legend>
+        <label><input type="checkbox" name="expand"> 手打公式时自动展开首选符号</label>
+        <label><input type="checkbox" name="notation"> 检查公式符号与歧义记号</label>
+        <label><input type="checkbox" name="punctuation"> 检查中文标点和标点前的空格</label>
+        <label><input type="checkbox" name="english"> 中文与英文之间留一个空格</label>
+        <label><input type="checkbox" name="spacing"> 中文与行内公式之间留一个空格</label>
+      </fieldset>
+      <p class="muted">偏好保存在当前浏览器。已有文章可在编辑器底部查看建议，确认后再修复。</p>
+      <p class="bad" role="alert"></p>
+      <div class="modal-foot">
+        <button type="button" class="btn ghost" id="writing-reset">恢复默认</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="writing-cancel">取消</button>
+        <button type="submit" class="btn primary">保存偏好</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="modal" id="category-dialog" aria-labelledby="category-title">
+    <form id="category-form">
+      <h2 id="category-title">新建栏目</h2>
+      <label class="msg">栏目名称<input name="name" placeholder="趣题" maxlength="40" required autofocus></label>
+      <label class="msg">上级栏目<select name="parent"></select></label>
+      <label class="msg">网址标识（可选）<input name="slug" placeholder="例如 puzzles，留空自动生成" maxlength="48"></label>
+      <p class="muted">创建后保存到本地。发布第一篇文章后，读者就能在分类中看到它。</p>
+      <p class="bad" role="alert"></p>
+      <div class="modal-foot">
+        <button type="button" class="btn ghost">取消</button>
+        <button type="submit" class="btn primary">创建并选用</button>
+      </div>
+    </form>
+  </dialog>
   <!-- 文章列表 -->
   <dialog class="drawer" id="drawer" aria-label="文章列表">
     <div class="drawer-head">

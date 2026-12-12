@@ -197,6 +197,7 @@ async function publish({ message, force }) {
 // ------------------------------------------------------------
 const API = {
   "GET posts": async () => ({ posts: await store.listPosts(), categories: loadCategories() }),
+  "POST categories": body => ({ folder: store.createCategory(body), categories: loadCategories() }),
   "GET post": async (_body, url) => store.readPost(url.searchParams.get("path") || ""),
   "POST render": async body => {
     try {
