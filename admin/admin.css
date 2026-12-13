@@ -183,6 +183,21 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .slug-wrap input { flex: 1; min-width: 0; height: 28px !important; padding: 0 8px 0 0 !important; border: 0 !important; background: none !important; }
 .slug-prefix { color: var(--muted); }
 .check input { accent-color: var(--ink); }
+#add-taxonomy { width: 28px; padding: 0; font-size: 16px; }
+
+/* 已有标签：点一下加入或去掉；选中的是实心 */
+.tag-picks { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: -4px; }
+.tag-picks:empty { display: none; }
+.tag-picks button {
+  height: 22px; padding: 0 8px;
+  border: 1px solid var(--line-strong); border-radius: 11px;
+  background: none; color: var(--muted); font-size: 12px; cursor: pointer;
+}
+.tag-picks button:hover { color: var(--ink); border-color: var(--ink); }
+.tag-picks button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.seg-choice { display: grid; gap: 4px; margin: 4px 0 6px; }
+.seg-choice label { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.seg-choice input { accent-color: var(--ink); }
 .lock { font-size: 12px; color: var(--muted); }
 
 /* ----- 编辑器 ----- */

@@ -584,91 +584,155 @@ window.addEventListener("drop", e => { if (e.dataTransfer?.types.includes("Files
 // ============================================================
 const form = $("#meta");
 const F = name => form.elements[name];
+// 三种文章：blog 博客（content/notes/<学科>/，学科就是文件夹）、diary 日记、problem 杂题（content/problems/0001.md）
 const FIELDS = ["title", "slug", "date", "updated", "summary", "written", "place", "related"];
-let categories = {};
+const PROBLEM_FIELDS = ["status", "source", "difficulty", "time", "article"];
+const PROBLEM_TEMPLATE = "## 题目\n\n\n\n## 解答\n\n\n\n## 尝试\n\n\n\n## 笔记\n\n";
+let taxonomy = { disciplines: {}, types: {} };
+let statuses = {};
 let posts = [];
-let doc = { path: null, kind: "blog", folder: "", data: {}, published: false, tracked: false };
+let doc = { path: null, kind: "blog", folder: "", data: {}, published: false, tracked: false, initial: "" };
 let saved = "";      // 上次保存时的快照，用来判断有没有未保存的修改
 let saving = false;
 
-function fillCategories() {
-  const keys = Object.keys(categories);
-  F("category").innerHTML = keys.map(k => {
-    const parent = k.includes("/") ? `${categories[k.split("/")[0]] || k.split("/")[0]} · ` : "";
-    return `<option value="${esc(k)}">${esc(parent + categories[k])}</option>`;
-  }).join("") + `<option value="diary">日记</option>`;
+const options = (table, extra = "") => Object.entries(table).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("") + extra;
+const numberOf = path => (path || "").split("/").pop().replace(/\.md$/, "");
+
+// 学科下拉：博客和日记共用（选「日记」就是日记），杂题只能选学科
+// 已发布的博客不能改成日记、已发布的日记不能改成博客（网址会变）；博客换学科可以，网址不变
+function fillSelects() {
+  F("discipline").innerHTML = options(taxonomy.disciplines, doc.kind === "problem" ? "" : `<option value="diary">日记</option>`);
+  F("type").innerHTML = options(taxonomy.types);
+  F("status").innerHTML = options(statuses);
+  F("discipline").disabled = doc.published && doc.kind === "diary";
+  const diaryOption = F("discipline").querySelector('option[value="diary"]');
+  if (diaryOption) diaryOption.disabled = doc.published && doc.kind === "blog";
+}
+// 文件里写的值不在列表里（比如手改过文件）：先加进去，免得被悄悄换掉
+function selectValue(select, value, label = value) {
+  if (value && ![...select.options].some(o => o.value === value)) {
+    select.insertAdjacentHTML("afterbegin", `<option value="${esc(value)}">${esc(label)}（不在列表里）</option>`);
+  }
+  select.value = value;
 }
 
-const categoryDialog = $("#category-dialog");
-const categoryForm = $("#category-form");
-const categoryError = categoryForm.querySelector("[role=alert]");
-$("#add-category").onclick = () => {
-  categoryForm.reset();
-  categoryError.textContent = "";
-  const parent = categoryForm.elements.parent;
-  parent.replaceChildren(new Option("无（一级栏目）", ""));
-  for (const [key, label] of Object.entries(categories)) {
-    if (!key.includes("/")) parent.add(new Option(label, key));
-  }
-  categoryDialog.showModal();
+// ----- 新增学科 / 类型 -----
+const taxonomyDialog = $("#taxonomy-dialog");
+const taxonomyForm = $("#taxonomy-form");
+const taxonomyError = taxonomyForm.querySelector("[role=alert]");
+const taxonomyHint = () => {
+  $("#taxonomy-hint").textContent = taxonomyForm.elements.group.value === "disciplines"
+    ? "学科会成为文件夹 content/notes/<英文标识>/ 和网址 /category/<英文标识>/，之后不要再改。"
+    : "类型写在文章文件头的 type 里，例如 type: essay。";
 };
-categoryForm.querySelector(".ghost").onclick = () => categoryDialog.close();
-categoryForm.onsubmit = async event => {
+$("#add-taxonomy").onclick = () => {
+  taxonomyForm.reset();
+  taxonomyError.textContent = "";
+  taxonomyHint();
+  taxonomyDialog.showModal();
+};
+taxonomyForm.addEventListener("change", taxonomyHint);
+taxonomyForm.querySelector(".ghost").onclick = () => taxonomyDialog.close();
+taxonomyForm.onsubmit = async event => {
   event.preventDefault();
-  const submit = categoryForm.querySelector("[type=submit]");
+  const submit = taxonomyForm.querySelector("[type=submit]");
   if (submit.disabled) return;
   submit.disabled = true;
   const current = doc;
   try {
-    const result = await api("categories", Object.fromEntries(new FormData(categoryForm)));
-    const use = categoryDialog.open && doc === current && !doc.published;
-    const selected = F("category").value;
-    categories = result.categories;
-    fillCategories();
-    F("category").value = use ? result.folder : selected;
-    if (use) F("category").dispatchEvent(new Event("input", { bubbles: true }));
-    categoryDialog.close();
+    const result = await api("taxonomy", Object.fromEntries(new FormData(taxonomyForm)));
+    const keep = { discipline: F("discipline").value, type: F("type").value, status: F("status").value };
+    taxonomy = result.taxonomy;
+    fillSelects();
+    for (const [k, v] of Object.entries(keep)) if (v) selectValue(F(k), v);
+    const field = result.group === "disciplines" ? "discipline" : "type";
+    // 只有还开着同一篇文章时才自动选上新加的那一项（已发布的日记不能改成博客）
+    const use = taxonomyDialog.open && doc === current && !(field === "discipline" && doc.kind === "diary" && doc.published);
+    if (use) F(field).value = result.key;
+    syncKind();
+    changed();
+    taxonomyDialog.close();
   } catch (err) {
-    categoryError.textContent = err.message;
+    taxonomyError.textContent = err.message;
   } finally {
     submit.disabled = false;
   }
 };
 
+// 当前表单是哪种文章：杂题固定；博客 / 日记看学科下拉选的是不是「日记」
+const formKind = () => doc.kind === "problem" ? "problem" : F("discipline").value === "diary" ? "diary" : "blog";
+
 function readForm() {
+  const kind = formKind();
   const data = { ...doc.data };
   for (const f of FIELDS) data[f] = F(f).value.trim();
   data.draft = F("draft").checked ? "true" : "";
-  const cat = F("category").value;
-  return { kind: cat === "diary" ? "diary" : "blog", folder: cat, data };
+  if (kind !== "diary") data.tags = F("tags").value.split(/[,，、]/).map(s => s.trim()).filter(Boolean).join(", ");
+  if (kind === "blog") data.type = F("type").value;
+  if (kind === "problem") {
+    for (const f of PROBLEM_FIELDS) data[f] = F(f).value.trim();
+    data.sourceVerified = F("unverified").checked ? "false" : "";
+    data.discipline = F("discipline").value;
+    delete data.slug;
+  }
+  return { kind, folder: kind === "diary" ? "diary" : F("discipline").value, data };
 }
 
 function fillForm() {
+  fillSelects();
   for (const f of FIELDS) F(f).value = doc.data[f] || "";
+  F("tags").value = (doc.data.tags || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean).join(", ");
+  for (const f of PROBLEM_FIELDS) if (f !== "status") F(f).value = doc.data[f] || "";
   F("draft").checked = /^(true|yes)$/i.test(doc.data.draft || "");
-  const cat = doc.kind === "diary" ? "diary" : doc.folder;
-  if (cat && ![...F("category").options].some(o => o.value === cat)) {
-    F("category").insertAdjacentHTML("afterbegin", `<option value="${esc(cat)}">${esc(cat)}（没有中文名）</option>`);
-  }
-  F("category").value = cat;
-  // 已发布：slug 和分类锁住（改了会让已有链接失效）
-  F("slug").readOnly = doc.published;
-  F("category").disabled = doc.published;
-  $("#add-category").hidden = doc.published;
-  F("slug").title = F("category").title = doc.published ? "已发布的文章不能修改（会让已有链接失效）" : "";
+  F("unverified").checked = /^(false|no)$/i.test(doc.data.sourceVerified || "");
+  selectValue(F("discipline"), doc.kind === "diary" ? "diary" : doc.folder, doc.folder);
+  selectValue(F("type"), doc.data.type || Object.keys(taxonomy.types)[0] || "");
+  selectValue(F("status"), doc.data.status || "unsolved");
+  // 杂题的网址就是编号：新杂题保存时才分到编号
+  if (doc.kind === "problem") F("slug").value = doc.path ? numberOf(doc.path) : "";
+  // 已发布：slug 锁住（改了会让已有链接失效）；杂题的网址就是编号，不能改
+  F("slug").readOnly = doc.published || doc.kind === "problem";
+  F("slug").placeholder = doc.kind === "problem" ? "保存时自动编号" : "英文短网址，如 gosper-algorithm";
+  F("slug").title = doc.published && doc.kind !== "problem" ? "已发布的文章不能改网址（会让已有链接失效）" : "";
   const extra = ["updated", "summary", "written", "place", "related"].some(f => doc.data[f]);
   $("#more").hidden = !extra;
   $("#btn-more").setAttribute("aria-expanded", String(extra));
-  syncSlugPrefix();
+  syncKind();
 }
 
-function syncSlugPrefix() {
-  $("#slug-prefix").textContent = F("category").value === "diary" ? "/diary/" : "/notes/";
+// 跟着文章种类切换：显示哪些字段、网址前缀、日期叫什么
+function syncKind() {
+  const kind = formKind();
+  form.dataset.kind = kind;
+  for (const el of document.querySelectorAll("[data-only]")) el.hidden = !el.dataset.only.split(" ").includes(kind);
+  $("#slug-prefix").textContent = { blog: "/notes/", diary: "/diary/", problem: "/problems/" }[kind];
+  $("#date-label").textContent = kind === "problem" ? "记录于" : "日期";
+  renderTagPicks();
 }
+
+// 已有标签：同一区域（博客 / 杂题）用过的标签按使用次数排，点一下加入或去掉
+function renderTagPicks() {
+  const kind = formKind();
+  const box = $("#tag-picks");
+  if (kind === "diary") { box.innerHTML = ""; return; }
+  const count = new Map();
+  for (const p of posts) if (p.kind === kind && p.path !== doc.path) for (const t of p.tags) count.set(t, (count.get(t) || 0) + 1);
+  const mine = new Set(F("tags").value.split(/[,，、]/).map(s => s.trim()).filter(Boolean));
+  const all = [...new Set([...count.keys(), ...mine])].sort((a, b) => (count.get(b) || 0) - (count.get(a) || 0) || a.localeCompare(b, "zh"));
+  box.innerHTML = all.map(t => `<button type="button" data-tag="${esc(t)}" aria-pressed="${mine.has(t)}">${esc(t)}</button>`).join("");
+}
+$("#tag-picks").addEventListener("click", e => {
+  const b = e.target.closest("[data-tag]");
+  if (!b) return;
+  const list = F("tags").value.split(/[,，、]/).map(s => s.trim()).filter(Boolean);
+  const t = b.dataset.tag;
+  F("tags").value = (list.includes(t) ? list.filter(x => x !== t) : [...list, t]).join(", ");
+  F("tags").dispatchEvent(new Event("input", { bubbles: true }));
+});
 
 const snapshot = () => JSON.stringify({ ...readForm(), body: body() });
-// 新文章（还没有文件）写了标题或正文才算有未保存的内容
-const dirty = () => doc.path ? snapshot() !== saved : !!(body().trim() || F("title").value.trim());
+// 新文章（还没有文件）写了标题、或者正文和起始模板不一样，才算有未保存的内容
+const dirty = () => doc.path ? snapshot() !== saved : !!(body().trim() !== (doc.initial || "").trim() || F("title").value.trim());
 
 function setDoc(next, text) {
   doc = next;
@@ -685,10 +749,12 @@ function setDoc(next, text) {
 }
 
 function updateCrumb() {
-  const { kind, folder } = readForm();
-  const cat = kind === "diary" ? "日记" : [folder.split("/")[0], folder].filter((f, i, a) => a.indexOf(f) === i).map(f => categories[f] || f).join(" · ");
-  const name = doc.path ? doc.path.split("/").pop() : "新文章";
-  $("#crumb").innerHTML = `${kind === "diary" ? "" : "博客 / "}${esc(cat)} / <b>${esc(name)}</b>`;
+  const { kind, folder, data } = readForm();
+  const name = doc.path ? doc.path.split("/").pop() : kind === "problem" ? "新杂题" : "新文章";
+  const where = kind === "diary" ? "日记"
+    : kind === "problem" ? `杂题 / ${taxonomy.disciplines[folder] || folder}`
+    : `博客 / ${taxonomy.disciplines[folder] || folder} · ${taxonomy.types[data.type] || data.type}`;
+  $("#crumb").innerHTML = `${esc(where)} / <b>${esc(name)}</b>`;
 }
 
 function updateState(text, cls) {
@@ -706,7 +772,8 @@ function changed() {
 }
 
 form.addEventListener("input", e => {
-  if (e.target.name === "category") { syncSlugPrefix(); updateCrumb(); }
+  if (e.target.name === "discipline" || e.target.name === "type") { syncKind(); updateCrumb(); }
+  if (e.target.name === "tags") renderTagPicks();
   changed();
 });
 form.addEventListener("submit", e => e.preventDefault());
@@ -883,13 +950,15 @@ async function save() {
   try {
     const out = await api("save", { path: doc.path, kind, folder, data, body: body() });
     doc = { ...doc, path: out.path, kind, folder, data };
+    if (kind === "problem") F("slug").value = numberOf(out.path);   // 新杂题：显示分到的编号
     saved = snapshot();
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
     saving = false;
     updateCrumb();
     updateState();
     render(0);   // 保存时可能自动补了日期 / slug，提示要跟着更新
-    localStorage.setItem("admin-last-folder", folder);
+    if (kind !== "diary") localStorage.setItem("admin-last-folder", folder);
+    if (kind === "blog") localStorage.setItem("admin-last-type", data.type);
     await loadList();
   } catch (err) {
     saving = false;
@@ -907,17 +976,26 @@ const drawer = $("#drawer");
 async function loadList() {
   const out = await api("posts");
   posts = out.posts;
-  const first = !Object.keys(categories).length;
-  categories = out.categories;
-  if (first) fillCategories();
+  statuses = out.statuses;
+  // 学科 / 类型有变化（比如手改了 _taxonomy.json）才重新填下拉，免得打断正在选的值
+  if (JSON.stringify(out.taxonomy) !== JSON.stringify(taxonomy)) {
+    taxonomy = out.taxonomy;
+    const keep = { discipline: F("discipline").value, type: F("type").value, status: F("status").value };
+    fillSelects();
+    for (const [k, v] of Object.entries(keep)) if (v) selectValue(F(k), v);
+  }
   renderList();
+  renderTagPicks();
 }
 
 function renderList() {
   const q = $("#filter").value.trim().toLowerCase();
-  const match = p => !q || p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
+  const match = p => !q || [p.title, p.slug, p.number, ...p.tags].some(s => s.toLowerCase().includes(q));
   const item = p => {
-    const cat = p.kind === "diary" ? "日记" : categories[p.folder] || p.folder;
+    const disc = taxonomy.disciplines[p.folder] || p.folder;
+    const cat = p.kind === "diary" ? "日记"
+      : p.kind === "problem" ? `${p.number} · ${disc} · ${statuses[p.status] || "未填状态"}`
+      : `${disc} · ${taxonomy.types[p.type] || p.type || "未填类型"}`;
     const tags = [
       p.draft && '<span class="tag draft">草稿</span>',
       !p.published && !p.draft && '<span class="tag new">未发布</span>',
@@ -929,7 +1007,8 @@ function renderList() {
   };
   const group = (name, list) => list.length ? `<h3>${name}</h3>${list.map(item).join("")}` : "";
   const shown = posts.filter(match);
-  $("#posts").innerHTML = group("博客", shown.filter(p => p.kind === "blog")) + group("日记", shown.filter(p => p.kind === "diary")) ||
+  const problems = shown.filter(p => p.kind === "problem").sort((a, b) => b.number.localeCompare(a.number));
+  $("#posts").innerHTML = group("博客", shown.filter(p => p.kind === "blog")) + group("杂题", problems) + group("日记", shown.filter(p => p.kind === "diary")) ||
     `<p style="padding: 0 10px; color: var(--muted)">${q ? "没有匹配的文章" : "还没有文章"}</p>`;
 }
 
@@ -940,10 +1019,16 @@ async function openPost(path) {
   setDoc({ path: post.path, kind: post.kind, folder: post.folder, data: post.data, published: post.published, tracked: post.tracked }, post.body);
 }
 
+// 新文章：学科、类型沿用上次保存时选的；新杂题带上「题目 / 解答 / 尝试 / 笔记」四段
 function newPost(kind) {
   const last = localStorage.getItem("admin-last-folder");
-  const folder = kind === "diary" ? "diary" : categories[last] ? last : Object.keys(categories)[0] || "";
-  setDoc({ path: null, kind, folder, data: { date: today() }, published: false }, "");
+  const lastType = localStorage.getItem("admin-last-type");
+  const folder = kind === "diary" ? "diary" : taxonomy.disciplines[last] ? last : Object.keys(taxonomy.disciplines)[0] || "";
+  const data = { date: today() };
+  if (kind === "blog") data.type = taxonomy.types[lastType] ? lastType : Object.keys(taxonomy.types)[0] || "";
+  if (kind === "problem") data.status = "unsolved";
+  const initial = kind === "problem" ? PROBLEM_TEMPLATE : "";
+  setDoc({ path: null, kind, folder, data, published: false, initial }, initial);
   F("title").focus();
 }
 
@@ -995,7 +1080,9 @@ async function openPublish() {
   }
   const titleOf = path => posts.find(p => p.path === path)?.title;
   const mdFiles = s.publish.filter(c => c.path.endsWith(".md"));
-  const message = mdFiles.length === 1 ? `文章：${titleOf(mdFiles[0].path) || mdFiles[0].path.split("/").pop().replace(/\.md$/, "")}`
+  const one = mdFiles[0]?.path || "";
+  const message = mdFiles.length === 1
+    ? `${one.startsWith("content/problems/") ? `杂题 ${numberOf(one)}` : "文章"}：${titleOf(one) || numberOf(one)}`
     : mdFiles.length > 1 ? `文章：更新 ${mdFiles.length} 篇` : "更新图片";
   const fileList = list => `<ul class="files">${list.map(c => `<li><span class="code">${CODE[c.code] || esc(c.code)}</span>${esc(c.path)}</li>`).join("")}</ul>`;
 
@@ -1023,9 +1110,10 @@ async function runPublish(force) {
   try { r = await api("publish", { message, force }); } catch (err) { return showPublishError(err.message); }
   if (r.ok) {
     const live = posts.find(p => p.path === doc.path);
-    const url = doc.kind === "diary" ? `/diary/${readForm().data.slug}/` : `/notes/${readForm().data.slug}/`;
+    const slug = F("slug").value.trim();   // 杂题这里是编号
+    const url = `${$("#slug-prefix").textContent}${slug}/`;
     dlgBody.innerHTML = `<p class="good">已发布</p><pre>${esc(r.log.join("\n"))}</pre>` +
-      (live && !readForm().data.draft && readForm().data.slug ? `<p class="muted">上线后可以在这里看到：<a href="${esc(r.site + url)}" target="_blank" rel="noopener">${esc(r.site + url)}</a></p>` : "");
+      (live && !readForm().data.draft && slug ? `<p class="muted">上线后可以在这里看到：<a href="${esc(r.site + url)}" target="_blank" rel="noopener">${esc(r.site + url)}</a></p>` : "");
     dlgFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
     delete dlg.dataset.message;
     await loadList();
@@ -1049,7 +1137,7 @@ const delDlg = $("#delete");
 function openDelete() {
   const title = F("title").value.trim() || "这篇文章";
   const slug = F("slug").value.trim();
-  const url = `${F("category").value === "diary" ? "/diary/" : "/notes/"}${slug}/`;
+  const url = `${$("#slug-prefix").textContent}${slug}/`;
   let text;
   if (!doc.path) {
     text = `<p>「${esc(title)}」还没有保存过，删除就是放弃现在写的内容。</p>`;
@@ -1178,7 +1266,7 @@ cleanDlg.addEventListener("click", e => {
 window.addEventListener("keydown", e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (writingDialog.open || categoryDialog.open) {
+  if (writingDialog.open || taxonomyDialog.open) {
     if (k === "s" || k === "o") e.preventDefault();
     if (k === "s" && writingDialog.open) writingForm.requestSubmit();
     return;

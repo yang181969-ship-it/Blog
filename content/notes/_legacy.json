@@ -1,0 +1,5 @@
+{
+  "_说明": "旧主站的笔记地址（content/<学科>/<分类>/<文件名>.md）→ 文章 slug。旧地址已经固定，不随文件移动而变；构建时据此生成 redirects.json。",
+  "content/math/combinatorics/Gosper 算法.md": "gosper-algorithm",
+  "content/tools/formula-syntax/网站公式书写语法说明.md": "formula-syntax"
+}

@@ -1,7 +1,8 @@
 /* 博客的全部交互（阅读设置见 prefs.js，已内联在 <head>）：
      浮层：打开 / 关闭 / 锚定 / Esc / 焦点归还
      设置：分段按钮 ↔ blogPrefs
-     文章索引：分类 / 排序 写进地址栏（/category/math/?sort=old），前进后退可用；列表由页内 JSON 重新渲染
+     文章索引：学科在路径里（/category/math/），类型 / 状态、标签、排序是地址参数（?type=topic&tags=数论,高斯和&sort=old），
+    前进后退可用；列表由页内 JSON 重新渲染。标签多选是「同时包含」（AND）
      正文：目录高亮、阅读进度、手机顶栏、按来源返回
      搜索：Ctrl / ⌘ K；全站（/search-index.json）或本文（直接搜正文段落，点击定位并高亮）
    没有 JS 时页面照常可读：列表、分类页、目录都是构建时生成的真实链接。 */
@@ -127,7 +128,7 @@
   // 点击：一个总入口
   // ============================================================
   document.addEventListener("click", function (e) {
-    var t = e.target.closest("[data-open], [data-close], [data-pref] button, [data-reset], [data-cat], [data-sort], [data-toc], [data-back], [data-scope]");
+    var t = e.target.closest("[data-open], [data-close], [data-pref] button, [data-reset], [data-cat], [data-sort], [data-tag], [data-clear], [data-random], [data-toc], [data-back], [data-scope]");
     if (!t) return;
     var plain = !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button);
 
@@ -139,8 +140,11 @@
       window.blogPrefs.set(patch);
     }
     else if (t.matches("[data-reset]")) { window.blogPrefs.reset(); }
-    else if (t.matches("[data-cat]") && isIndex && plain) { e.preventDefault(); setIndex({ cat: t.dataset.cat }, true); closePanel(); }
+    else if (t.matches("[data-cat]") && isIndex && plain) { e.preventDefault(); setIndex({ cat: t.dataset.cat, type: t.dataset.type || "" }, true); closePanel(); }
     else if (t.matches("[data-sort]") && isIndex) { e.preventDefault(); setIndex({ sort: t.dataset.sort }, true); closePanel(); }
+    else if (t.matches("[data-tag]") && isIndex) { e.preventDefault(); toggleTag(t.dataset.tag); }
+    else if (t.matches("[data-clear]") && isIndex && plain) { e.preventDefault(); clearFilter(); }
+    else if (t.matches("[data-random]") && isIndex) { randomItem(); }
     else if (t.matches("[data-toc]") && plain) { gotoHeading(e, t.dataset.toc); }
     else if (t.matches("[data-back]") && plain) { back(e); }
     else if (t.matches("[data-scope]")) { setScope(t.dataset.scope); }
@@ -151,6 +155,7 @@
     var target = document.getElementById(id);
     if (!target) return;
     e.preventDefault();
+    openFold(target);
     if (current) closePanel(true);
     target.scrollIntoView({ behavior: motion() });
     history.replaceState(history.state, "", "#" + encodeURIComponent(id));
@@ -163,40 +168,70 @@
     var ref;
     try { ref = new URL(document.referrer); } catch (err) { return; }
     if (ref.origin !== location.origin || history.length < 2) return;
-    if (!/^\/($|notes\/$|archive\/$|diary\/$|category\/)/.test(ref.pathname)) return;
+    if (!/^\/($|notes\/$|archive\/$|diary\/$|problems\/$|category\/)/.test(ref.pathname)) return;
     e.preventDefault();
     history.back();
   }
 
-  // ============================================================
-  // 文章索引
-  // ============================================================
-  var data = null, state = null;
-  if (isIndex) {
-    data = JSON.parse($("#index-data").textContent);
-    state = readIndexState();
-    if (state.sort !== "new") renderIndex();
-    window.addEventListener("popstate", function () { state = readIndexState(); renderIndex(); });
+  // 杂题的「解答」「尝试」默认折叠：跳到里面的标题（目录、搜索结果、地址里的 #）时先展开
+  function openFold(el) {
+    var fold = el && el.closest("details.fold");
+    if (fold) fold.open = true;
+  }
+  // 打印时全部展开（关着的 <details> 里的内容不会被打印）
+  window.addEventListener("beforeprint", function () { $$("details.fold").forEach(function (d) { d.open = true; }); });
+  if (isPost && location.hash) {
+    try { openFold(document.getElementById(decodeURIComponent(location.hash.slice(1)))); } catch (err) { /* 不是合法的 # */ }
   }
 
+  // ============================================================
+  // 文章索引
+  //   状态 { cat, type, tags, sort }：cat = "" 全部博客 / 学科键 / "problems" 杂题 / "diary" 日记
+  //   type：博客是类型（?type=），杂题是状态（?status=）
+  // ============================================================
+  var data = null, state = null;
+  // 用 function 声明（会被提升）：下面的启动代码在这些函数之前就要调用它们
+  function defaultSort(cat) { return cat === "problems" ? "num" : "new"; }
+  function typeParam(cat) { return cat === "problems" ? "status" : "type"; }
+  function typeTable(cat) { return cat === "problems" ? data.statuses : cat === "diary" ? {} : data.types; }
+  // 「区」：博客（全部 + 各学科）、杂题、日记。标签只在同一区里切换时保留
+  function area(cat) { return cat === "problems" || cat === "diary" ? cat : "blog"; }
+
   function readIndexState() {
-    var p = location.pathname, cat = "";
-    var m = p.match(/^\/category\/(.+?)\/?$/);
+    var p = location.pathname, cat = "", q = new URLSearchParams(location.search);
+    var m = p.match(/^\/category\/([^/]+)\/?$/);
     if (m) cat = decodeURIComponent(m[1]);
     else if (/^\/diary\/?$/.test(p)) cat = "diary";
-    if (cat && cat !== "diary" && !has(data.cats, cat)) cat = "";
-    var sort = new URLSearchParams(location.search).get("sort");
-    return { cat: cat, sort: sort && has(data.sorts, sort) ? sort : "new" };
+    else if (/^\/problems\/?$/.test(p)) cat = "problems";
+    if (cat && cat !== "diary" && cat !== "problems" && !has(data.cats, cat)) cat = "";
+    var type = q.get(typeParam(cat)) || "";
+    if (!has(typeTable(cat), type)) type = "";
+    var tags = cat === "diary" ? [] : (q.get("tags") || "").split(",").map(function (t) { return t.trim(); }).filter(Boolean);
+    var sort = q.get("sort");
+    if (!sort || !has(data.sorts, sort) || (sort === "num" && cat !== "problems")) sort = defaultSort(cat);
+    return { cat: cat, type: type, tags: tags, sort: sort };
   }
 
   function indexUrl(s) {
-    var path = s.cat === "" ? "/" : s.cat === "diary" ? "/diary/" : "/category/" + s.cat + "/";
-    return path + (s.sort === "new" ? "" : "?sort=" + s.sort);
+    var path = s.cat === "" ? "/" : s.cat === "diary" ? "/diary/" : s.cat === "problems" ? "/problems/" : "/category/" + s.cat + "/";
+    var q = [];
+    if (s.type) q.push(typeParam(s.cat) + "=" + encodeURIComponent(s.type));
+    if (s.tags.length) q.push("tags=" + s.tags.map(encodeURIComponent).join(","));
+    if (s.sort !== defaultSort(s.cat)) q.push("sort=" + s.sort);
+    return path + (q.length ? "?" + q.join("&") : "");
   }
 
   function setIndex(patch, push) {
-    var next = { cat: "cat" in patch ? patch.cat : state.cat, sort: patch.sort || state.sort };
-    if (next.cat === state.cat && next.sort === state.sort) return;
+    var cat = "cat" in patch ? patch.cat : state.cat;
+    var sameArea = area(cat) === area(state.cat);
+    var next = {
+      cat: cat,
+      type: "type" in patch ? patch.type : cat === state.cat ? state.type : "",
+      tags: "tags" in patch ? patch.tags : sameArea ? state.tags : [],
+      sort: patch.sort || (sameArea ? state.sort : defaultSort(cat)),
+    };
+    if (next.sort === "num" && cat !== "problems") next.sort = defaultSort(cat);
+    if (indexUrl(next) === indexUrl(state)) return;
     state = next;
     if (push) history.pushState(null, "", indexUrl(state));
     renderIndex();
@@ -204,30 +239,57 @@
     if (list.getBoundingClientRect().top < 0) window.scrollTo({ top: Math.max(0, window.scrollY + list.getBoundingClientRect().top - 120) });
   }
 
-  function catName(cat) { return cat === "diary" ? "日记" : data.cats[cat] || ""; }
+  function toggleTag(tag) {
+    var tags = state.tags.indexOf(tag) < 0 ? state.tags.concat(tag) : state.tags.filter(function (t) { return t !== tag; });
+    setIndex({ tags: tags }, true);
+  }
+
+  // ×：先清掉类型和标签；只剩分类时回到全部博客
+  function clearFilter() {
+    if (state.type || state.tags.length) setIndex({ type: "", tags: [] }, true);
+    else setIndex({ cat: "", type: "", tags: [] }, true);
+  }
 
   function inCat(post, cat) {
     if (cat === "diary") return post.k === "diary";
-    if (post.k !== "blog") return false;
-    return !cat || post.f === cat || post.f.indexOf(cat + "/") === 0;
+    if (cat === "problems") return post.k === "problem";
+    return post.k === "blog" && (!cat || post.f === cat);
+  }
+  function hasTags(post, tags) {
+    return tags.every(function (t) { return (post.g || []).indexOf(t) >= 0; });
+  }
+  function visible(s) {
+    return data.posts.filter(function (p) { return inCat(p, s.cat) && (!s.type || p.ty === s.type) && hasTags(p, s.tags); });
   }
 
+  function catName(cat) { return cat === "diary" ? "日记" : cat === "problems" ? "杂题" : data.cats[cat] || ""; }
+
+  function itemLabel(p, s) {
+    if (p.k === "diary") return "";
+    if (p.k === "problem") return [s.type ? "" : data.statuses[p.ty] || "", data.cats[p.f] || ""].filter(Boolean).join(" · ");
+    if (s.type) return s.cat ? "" : data.cats[p.f] || "";
+    return s.cat ? data.types[p.ty] || "" : (data.cats[p.f] || "") + " · " + (data.types[p.ty] || "");
+  }
+
+  var currentList = [];
   function renderIndex() {
     var s = state;
-    var list = data.posts.filter(function (p) { return inCat(p, s.cat); });
+    var list = visible(s);
     var key = function (p) { return p.up || p.d; };
     list.sort(function (a, b) {
+      if (s.sort === "num") return a.n.localeCompare(b.n);
       if (s.sort === "title") return a.t.localeCompare(b.t, "zh");
       if (s.sort === "old") return a.d.localeCompare(b.d) || a.t.localeCompare(b.t, "zh");
       if (s.sort === "updated") return key(b).localeCompare(key(a)) || a.t.localeCompare(b.t, "zh");
       return b.d.localeCompare(a.d) || a.t.localeCompare(b.t, "zh");
     });
+    currentList = list;
 
     var grouped = s.sort === "new" || s.sort === "old";
     var item = function (p) {
       var date = s.sort === "updated" ? key(p) : p.d;
-      var label = s.cat === p.f || s.cat === "diary" ? "" : data.cats[p.f] || "";
-      return '<li><a class="item" href="' + p.u + '"><span class="t">' + esc(p.t) + "</span>" +
+      var label = itemLabel(p, s);
+      return '<li><a class="item" href="' + p.u + '"><span class="t">' + (p.n ? '<span class="no">' + p.n + "</span>" : "") + esc(p.t) + "</span>" +
         (p.s ? '<span class="s">' + p.s + "</span>" : "") +
         '<span class="d">' + (label ? '<span class="k">' + esc(label) + "</span>" : "") +
         '<time datetime="' + date + '">' + (grouped ? date.slice(5) : date).replace(/-/g, ".") + "</time></span></a></li>";
@@ -235,7 +297,8 @@
 
     var html = "", years = [];
     if (!list.length) {
-      html = '<p class="empty">' + (s.cat === "diary" ? "日记还没有文章。" : "这个分类还没有文章。") + "</p>";
+      html = '<p class="empty">' + (s.tags.length || s.type ? "没有符合筛选条件的" + (s.cat === "problems" ? "杂题" : "文章") + "。"
+        : s.cat === "diary" ? "日记还没有文章。" : s.cat === "problems" ? "还没有杂题。" : "这个分类还没有文章。") + "</p>";
     } else if (grouped) {
       var groups = [];
       list.forEach(function (p) {
@@ -261,26 +324,65 @@
       }).join("");
     }
 
-    // 当前筛选
-    var filter = $("#filter");
-    filter.hidden = !s.cat;
-    $("#filter-name").textContent = catName(s.cat);
+    renderTags(s);
+
+    // 当前筛选：「数学 · 专题 · 数论、高斯和 · 3 篇 ×」
+    var unit = s.cat === "problems" ? "题" : "篇";
+    var parts = [catName(s.cat), s.type ? typeTable(s.cat)[s.type] : "", s.tags.join("、")].filter(Boolean);
+    $("#filter").hidden = !parts.length;
+    $("#filter-name").textContent = parts.join(" · ");
     $("#filter-n").textContent = list.length;
-    $("#count").textContent = "共 " + list.length + " 篇";
+    $("#filter-unit").textContent = unit;
+    $("#count").textContent = "共 " + list.length + " " + unit;
+    var random = $(".random");
+    if (random) random.hidden = !(s.cat === "problems" && list.length > 1);
 
-    // 导航高亮：当前分类 aria-current，祖先展开
+    // 导航高亮：当前分类 / 类型 aria-current，所在分组展开
     $$("[data-cat]").forEach(function (a) {
-      if (a.closest("#filter")) return;
-      if (a.dataset.cat === s.cat) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      var on = a.dataset.cat === s.cat && (a.dataset.type || "") === s.type;
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    $$("[data-folder]").forEach(function (li) {
-      var f = li.dataset.folder;
-      li.classList.toggle("is-open", s.cat === f || s.cat.indexOf(f + "/") === 0);
+    $$("[data-folder]").forEach(function (li) { li.classList.toggle("is-open", s.cat === li.dataset.folder); });
+    $$("[data-sort]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.sort === s.sort));
+      if (b.dataset.sort === "num") b.parentElement.hidden = s.cat !== "problems";
     });
-    $$("[data-sort]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.sort === s.sort)); });
 
-    var name = catName(s.cat);
+    var name = parts.join(" · ");
     document.title = name ? name + " · " + data.site : data.site;
+  }
+
+  // 标签：列出当前分类 + 类型下出现过的标签；数字 = 再加上它之后剩几篇（AND 越选越少），选中的始终显示
+  function renderTags(s) {
+    var base = data.posts.filter(function (p) { return inCat(p, s.cat) && (!s.type || p.ty === s.type); });
+    var counts = {};
+    base.forEach(function (p) {
+      if (!hasTags(p, s.tags)) return;
+      (p.g || []).forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
+    });
+    var tags = Object.keys(counts);
+    s.tags.forEach(function (t) { if (tags.indexOf(t) < 0) tags.push(t); });
+    tags.sort(function (a, b) { return (counts[b] || 0) - (counts[a] || 0) || a.localeCompare(b, "zh"); });
+    var html = tags.map(function (t) {
+      return '<button type="button" class="tag" data-tag="' + esc(t) + '" aria-pressed="' + (s.tags.indexOf(t) >= 0) + '">' +
+        esc(t) + '<span class="n">' + (counts[t] || 0) + "</span></button>";
+    }).join("");
+    $$("[data-tags]").forEach(function (box) { box.innerHTML = html; });
+    $$("[data-tags-group]").forEach(function (g) { g.hidden = !tags.length; });
+  }
+
+  // 随机一题：从当前筛选结果里挑一道（不是当前列表的第一道也没关系，纯随机）
+  function randomItem() {
+    if (!currentList.length) return;
+    location.href = currentList[Math.floor(Math.random() * currentList.length)].u;
+  }
+
+  // 启动：放在索引的函数和变量都定义完之后
+  if (isIndex) {
+    data = JSON.parse($("#index-data").textContent);
+    state = readIndexState();
+    renderIndex();
+    window.addEventListener("popstate", function () { state = readIndexState(); renderIndex(); });
   }
 
   // ============================================================

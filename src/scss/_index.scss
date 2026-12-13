@@ -22,7 +22,7 @@
   margin: -.9em 0 1.4em;
   font: 13px var(--f-ui); color: var(--muted);
   b { color: var(--ink); font-weight: 600; }
-  a {
+  a, button {
     width: 22px; height: 22px; border-radius: 50%;
     display: grid; place-items: center;
     &:hover { background: var(--hover); color: var(--ink); }
@@ -62,6 +62,15 @@
     font-variant-numeric: tabular-nums; white-space: nowrap;
   }
   .k { margin-right: .9em; }
+}
+// 杂题编号：等宽数字，标题前面
+.no { font: 500 .82em var(--f-ui); font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--muted); margin-right: .7em; }
+
+.random { text-align: center; margin: .6em 0 0; }
+.random button {
+  font: 12.5px var(--f-ui); color: var(--muted);
+  text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px;
+  &:hover { color: var(--ink); text-decoration-color: currentColor; }
 }
 .flat .item .d { grid-row: 1; }
 

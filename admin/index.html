@@ -49,13 +49,27 @@
     <section class="sheet" aria-label="编辑">
       <form class="meta" id="meta" autocomplete="off" spellcheck="false">
         <input class="f-title" name="title" placeholder="标题" aria-label="标题">
+        <!-- data-only：只在某几种文章里显示（blog 博客 / diary 日记 / problem 杂题），由 #meta 的 data-kind 决定 -->
         <div class="row">
-          <label>分类<select name="category"></select></label>
-          <button type="button" class="btn ghost small" id="add-category" aria-haspopup="dialog">＋ 新建栏目</button>
+          <label>学科<select name="discipline"></select></label>
+          <label data-only="blog">类型<select name="type"></select></label>
+          <label data-only="problem">状态<select name="status"></select></label>
+          <button type="button" class="btn ghost small" id="add-taxonomy" aria-haspopup="dialog" title="新增学科或类型">＋</button>
           <label class="grow">网址<span class="slug-wrap"><span class="slug-prefix" id="slug-prefix">/notes/</span><input name="slug" placeholder="英文短网址，如 gosper-algorithm"></span></label>
-          <label>日期<input name="date" type="date"></label>
+          <label><span id="date-label">日期</span><input name="date" type="date"></label>
           <label class="check"><input type="checkbox" name="draft">草稿</label>
           <button type="button" class="btn ghost small" id="btn-more" aria-expanded="false">更多</button>
+        </div>
+        <div class="row" data-only="blog problem">
+          <label class="grow">标签<input name="tags" placeholder="用到的知识，逗号分开，如 数论, 高斯和"></label>
+        </div>
+        <div class="tag-picks" id="tag-picks" data-only="blog problem" aria-label="已有标签，点一下加入或去掉"></div>
+        <div class="row" data-only="problem">
+          <label class="grow">来源<input name="source" placeholder="例如 2026 年某联赛模拟、教练出题"></label>
+          <label class="check" title="来源记不清、还没查证"><input type="checkbox" name="unverified">待核实</label>
+          <label>难度<select name="difficulty"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <label>用时<input name="time" placeholder="40 分钟" size="8"></label>
+          <label>成文<input name="article" placeholder="整理成的文章 slug" size="14"></label>
         </div>
         <div class="row more" id="more" hidden>
           <label>修订于<input name="updated" type="date"></label>
@@ -115,17 +129,20 @@
       </div>
     </form>
   </dialog>
-  <dialog class="modal" id="category-dialog" aria-labelledby="category-title">
-    <form id="category-form">
-      <h2 id="category-title">新建栏目</h2>
-      <label class="msg">栏目名称<input name="name" placeholder="趣题" maxlength="40" required autofocus></label>
-      <label class="msg">上级栏目<select name="parent"></select></label>
-      <label class="msg">网址标识（可选）<input name="slug" placeholder="例如 puzzles，留空自动生成" maxlength="48"></label>
-      <p class="muted">创建后保存到本地。发布第一篇文章后，读者就能在分类中看到它。</p>
+  <dialog class="modal" id="taxonomy-dialog" aria-labelledby="taxonomy-title">
+    <form id="taxonomy-form">
+      <h2 id="taxonomy-title">新增学科或类型</h2>
+      <div class="seg-choice" role="radiogroup" aria-label="新增什么">
+        <label><input type="radio" name="group" value="disciplines" checked> 学科（一级，如 数学、物理）</label>
+        <label><input type="radio" name="group" value="types"> 类型（二级，如 探索、专题）</label>
+      </div>
+      <label class="msg">中文名<input name="name" placeholder="随笔" maxlength="20" required autofocus></label>
+      <label class="msg">英文标识<input name="key" placeholder="例如 essay" maxlength="48" required pattern="[a-z][a-z0-9\-]*"></label>
+      <p class="muted" id="taxonomy-hint"></p>
       <p class="bad" role="alert"></p>
       <div class="modal-foot">
         <button type="button" class="btn ghost">取消</button>
-        <button type="submit" class="btn primary">创建并选用</button>
+        <button type="submit" class="btn primary">添加并选用</button>
       </div>
     </form>
   </dialog>
@@ -134,6 +151,7 @@
     <div class="drawer-head">
       <h2>文章</h2>
       <button type="button" class="btn small" data-new="blog">新建博客</button>
+      <button type="button" class="btn small" data-new="problem">新建杂题</button>
       <button type="button" class="btn small" data-new="diary">新建日记</button>
     </div>
     <div class="drawer-tools"><button type="button" class="btn ghost small" id="btn-cleanup" title="找出没有被任何文章用到的图片">清理图片</button></div>

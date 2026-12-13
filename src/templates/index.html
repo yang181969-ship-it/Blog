@@ -12,11 +12,12 @@
             <h1 class="name">Notes &amp; Essays</h1>
             <p class="sub">{{ site.description }}</p>
           </header>
-          <p class="filter" id="filter"{{{ filterHidden }}}><span><b id="filter-name">{{ filterName }}</b> · <span id="filter-n">{{ count }}</span> 篇</span><a href="/" data-cat="" aria-label="清除筛选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a></p>
+          <p class="filter" id="filter"{{{ filterHidden }}}><span><b id="filter-name">{{ filterName }}</b> · <span id="filter-n">{{ count }}</span> <span id="filter-unit">{{ unit }}</span></span><a href="/" data-clear aria-label="清除筛选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a></p>
           <div class="years" id="list">
 {{{ list }}}
           </div>
-          <p class="count" id="count">共 {{ count }} 篇</p>
+          <p class="count" id="count">共 {{ count }} {{ unit }}</p>
+          <p class="random"{{{ randomHidden }}}><button type="button" data-random>随机一题</button></p>
           <p class="colophon">Blog {{ site.version }} · {{ updated }} 更新 · <a href="{{ site.hub }}/?page=activity">网站动态</a></p>
         </div>
         <script type="application/json" id="index-data">{{{ data }}}</script>

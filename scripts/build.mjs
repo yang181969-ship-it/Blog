@@ -8,10 +8,11 @@
 // 做的事情，按顺序：
 //   1. 清空 dist/，复制静态文件和图片；生成两张纸纹小图（PNG）
 //   2. 复制 KaTeX 的样式与字体；编译 SCSS，复制 JS；按文件内容算出版本号（?v=）
-//   3. 读取 content/notes/**/*.md（博客）和 content/diary/*.md（日记）：YAML 文件头 + Markdown 正文
+//   3. 读取 content/notes/<学科>/*.md（博客）、content/diary/*.md（日记）、content/problems/*.md（杂题）：文件头 + Markdown 正文
 //   4. Markdown → HTML，公式在这一步由 KaTeX 渲染好，目录也在这一步生成
 //   5. 套进 src/templates/ 里手写的模板：每篇文章一个页面；文章索引按筛选状态输出多份
-//        /  /notes/  /archive/  全部博客        /category/<文件夹>/  某个分类        /diary/  日记
+//        /  /notes/  /archive/  全部博客    /category/<学科>/  某学科    /problems/  杂题    /diary/  日记
+//        （类型、标签、排序是地址参数 ?type= ?tags= ?sort=，由 app.js 在页内筛选）
 //   6. 网页字体：只复制本站实际用到的字符所在的切片（@fontsource 的 unicode-range 切片）
 //   7. 给机器读的文件：
 //        search-index.json  站内搜索
@@ -273,39 +274,72 @@ function firstParagraph(markdown) {
 }
 
 // ============================================================
-// 读取文章：博客（content/notes/<学科>/<分类>/*.md）和日记（content/diary/*.md）
-//   文件头：title / slug / date 必填；updated / summary / related / written / place 可选
-//   以 _ 开头的文件不发布（_categories.json、日记的 _示例.md）
+// 读取内容：博客（content/notes/<学科>/*.md）、日记（content/diary/*.md）、杂题（content/problems/0001.md）
+//   博客：学科 = 所在文件夹；文件头 title / slug / date / type 必填，tags / updated / summary / related / written / place 可选
+//   杂题：文件名就是编号；文件头 title / discipline / date 必填，tags / status / source / sourceVerified /
+//         difficulty / time / article / updated 可选；正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记 分段
+//   学科、类型的中文名在 content/_taxonomy.json；以 _ 开头的文件不发布（模板、说明）
 //   文件头写了 draft: true 的是草稿：正式构建跳过（也不检查），只在后台里预览
 // ============================================================
-export function loadCategories() {
-  const file = path.join(CONTENT, "notes", "_categories.json");
-  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-  delete raw._说明;
-  return raw;
+export function loadTaxonomy() {
+  const raw = JSON.parse(fs.readFileSync(path.join(CONTENT, "_taxonomy.json"), "utf8"));
+  return { disciplines: raw.disciplines || {}, types: raw.types || {} };
 }
+
+// 杂题状态：只有两种（「后来才解决」看修订记录，不单独设状态）
+export const STATUSES = { solved: "已解决", unsolved: "未解决" };
 
 export const isDraft = data => /^(true|yes)$/i.test(data.draft || "");
 
-// 一篇文章：文件头 + 正文 → 页面需要的全部字段。构建和后台预览共用这一个函数，预览才和线上一致
-//   rel：相对 content/notes/ 或 content/diary/ 的路径；markdown：后台预览传入带行号的实例
-export function parsePost({ data, body, kind, rel, categories, warnings, markdown = md }) {
-  const base = kind === "diary" ? "diary" : "notes";
-  const where = `content/${base}/${rel}`;
-  const folder = kind === "diary" ? "diary" : path.posix.dirname(rel);
-  const subject = folder.split("/")[0];
+const KIND_DIR = { blog: "notes", diary: "diary", problem: "problems" };
+const kindUrl = (kind, slug) => `/${KIND_DIR[kind]}/${slug}/`;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const choices = table => Object.entries(table).map(([k, v]) => `${k}（${v}）`).join("、");
+
+// 标签：逗号分隔，中英文逗号、顿号都行；去掉空白和重复
+export const parseTags = value => [...new Set(String(value || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean))];
+
+// 杂题的「解答」「尝试」两段默认折叠：从这个二级标题到下一个二级标题（或结尾）包进 <details>
+function foldSections(html) {
+  return html.replace(/<h2([^>]*)>((?:解答|尝试)[^<]*)<\/h2>\n?([\s\S]*?)(?=<h2[\s>]|$)/g,
+    (_, attrs, name, rest) => `<details class="fold"><summary><h2${attrs}>${name}</h2></summary>\n${rest}</details>\n`);
+}
+
+// 一篇文章 / 一道杂题：文件头 + 正文 → 页面需要的全部字段。构建和后台预览共用这一个函数，预览才和线上一致
+//   rel：相对 content/notes/、content/diary/ 或 content/problems/ 的路径；markdown：后台预览传入带行号的实例
+export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown = md }) {
+  const where = `content/${KIND_DIR[kind]}/${rel}`;
+  const { disciplines, types } = taxonomy;
 
   if (!data.title) throw new Error(`${where}：文件头缺少 title`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date || "")) throw new Error(`${where}：date 要写成 2026-04-19 这样的格式`);
-  if (data.updated && !/^\d{4}-\d{2}-\d{2}$/.test(data.updated)) throw new Error(`${where}：updated 要写成 2026-04-19 这样的格式`);
-  if (kind === "blog" && !categories[folder]) throw new Error(`${where}：文件夹「${folder}」还没有中文名，请在 content/notes/_categories.json 里补一行`);
-  if (!data.slug) warnings.push(`${where}：没有写 slug，暂时用文件名作网址`);
-  const slug = data.slug || path.basename(rel, ".md");
-  if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
+  if (!DATE.test(data.date || "")) throw new Error(`${where}：date 要写成 2026-04-19 这样的格式`);
+  if (data.updated && !DATE.test(data.updated)) throw new Error(`${where}：updated 要写成 2026-04-19 这样的格式`);
+
+  let slug, discipline = "", type = "";
+  if (kind === "problem") {
+    slug = path.posix.basename(rel, ".md");
+    if (!/^\d{4}$/.test(slug) || rel.includes("/")) throw new Error(`${where}：杂题的文件名要是 4 位编号，例如 content/problems/0001.md`);
+    discipline = data.discipline || "";
+    if (!disciplines[discipline]) throw new Error(`${where}：discipline 要是 content/_taxonomy.json 里的学科之一：${choices(disciplines)}`);
+    if (data.status && !STATUSES[data.status]) throw new Error(`${where}：status 只能是 ${choices(STATUSES)}`);
+    if (data.difficulty && !/^[1-5]$/.test(data.difficulty)) throw new Error(`${where}：difficulty 写 1 到 5 的整数`);
+  } else {
+    if (kind === "blog") {
+      discipline = path.posix.dirname(rel);
+      if (discipline === "." || discipline.includes("/")) throw new Error(`${where}：博客文章要放在 content/notes/<学科>/ 下，只有一层文件夹`);
+      if (!disciplines[discipline]) throw new Error(`${where}：文件夹「${discipline}」不是已有的学科，请在 content/_taxonomy.json 的 disciplines 里补一行（或在写作后台添加）`);
+      type = data.type || "";
+      if (!types[type]) throw new Error(`${where}：文件头的 type 要是 ${choices(types)} 之一`);
+    }
+    if (!data.slug) warnings.push(`${where}：没有写 slug，暂时用文件名作网址`);
+    slug = data.slug || path.posix.basename(rel, ".md");
+    if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
+  }
 
   const env = { headings: [], warnings: [], errors: [] };
-  const html = markdown.render(body, env);
-  const summarySource = data.summary || firstParagraph(body);
+  let html = markdown.render(body, env);
+  if (kind === "problem") html = foldSections(html);
+  const summarySource = data.summary || firstParagraph(kind === "problem" ? body.replace(/^\s*##\s*题目\s*\n/, "") : body);
   const text = plainText(body);
   env.warnings.forEach(w => warnings.push(`${where}：${w}`));
 
@@ -313,13 +347,22 @@ export function parsePost({ data, body, kind, rel, categories, warnings, markdow
     kind,
     title: data.title,
     slug,
+    number: kind === "problem" ? slug : "",
     date: data.date,
     updated: data.updated || "",
-    url: kind === "diary" ? `/diary/${slug}/` : `/notes/${slug}/`,
-    folder,
-    subject,
-    subjectName: kind === "diary" ? "日记" : categories[subject] || subject,
-    categoryName: kind === "diary" ? "日记" : categories[folder],
+    url: kindUrl(kind, slug),
+    discipline,
+    disciplineName: disciplines[discipline] || "",
+    type,
+    typeName: types[type] || "",
+    tags: kind === "diary" ? [] : parseTags(data.tags),
+    status: data.status || "",
+    statusName: STATUSES[data.status] || "",
+    source: data.source || "",
+    sourceVerified: !/^(false|no)$/i.test(data.sourceVerified || ""),
+    difficulty: Number(data.difficulty) || 0,
+    time: data.time || "",
+    article: data.article || "",
     related: (data.related || "").split(/[,，]/).map(s => s.trim()).filter(Boolean),
     written: data.written || "",
     place: data.place || "",
@@ -331,20 +374,21 @@ export function parsePost({ data, body, kind, rel, categories, warnings, markdow
     text,
     words: countWords(text),
     where,
-    // 旧站地址：content/<学科>/<分类>/<文件名>.md（只有博客有）
-    legacyPath: kind === "blog" ? `content/${rel}` : "",
   };
 }
 
-function loadPosts(kind, categories, warnings) {
-  const base = kind === "diary" ? "diary" : "notes";
+// 索引、搜索里显示的归属：博客「数学 · 专题」，杂题「杂题 · 0001」，日记「日记」
+export const placeLabel = p => p.kind === "diary" ? "日记" : p.kind === "problem" ? `杂题 · ${p.number}` : `${p.disciplineName} · ${p.typeName}`;
+
+function loadPosts(kind, taxonomy, warnings) {
+  const base = KIND_DIR[kind];
   const dir = path.join(CONTENT, base);
   const posts = walk(dir, ".md")
     .filter(file => !path.basename(file).startsWith("_"))
     .map(file => {
       const rel = toPosix(path.relative(dir, file));
       const { data, body } = parseFrontMatter(fs.readFileSync(file, "utf8"), `content/${base}/${rel}`);
-      return isDraft(data) ? null : parsePost({ data, body, kind, rel, categories, warnings });
+      return isDraft(data) ? null : parsePost({ data, body, kind, rel, taxonomy, warnings });
     })
     .filter(Boolean);
 
@@ -441,36 +485,56 @@ function page({ title, description, path: pagePath, canonical, noindex = false, 
 // 文章索引：分类导航、排序、年份、列表
 // 构建时按「最新在前」输出完整列表；换分类 / 排序时由 app.js 用页内 JSON 重新渲染（同样的结构）
 // ============================================================
-const SORTS = { new: "最新在前", old: "最早在前", updated: "最近修订", title: "按标题" };
-const catUrl = cat => cat === "" ? "/" : cat === "diary" ? "/diary/" : `/category/${cat}/`;
+const SORTS = { new: "最新在前", old: "最早在前", updated: "最近修订", title: "按标题", num: "按编号" };
+const defaultSort = cat => cat === "problems" ? "num" : "new";
+// 二级筛选：博客是类型（?type=），杂题是状态（?status=）
+const typeParam = cat => cat === "problems" ? "status" : "type";
+const typeOf = p => p.kind === "problem" ? p.status : p.type;
+const catUrl = cat => cat === "" ? "/" : cat === "diary" ? "/diary/" : cat === "problems" ? "/problems/" : `/category/${cat}/`;
 const inCat = (post, cat) => cat === "diary" ? post.kind === "diary"
-  : post.kind === "blog" && (!cat || post.folder === cat || post.folder.startsWith(cat + "/"));
+  : cat === "problems" ? post.kind === "problem"
+  : post.kind === "blog" && (!cat || post.discipline === cat);
+const byNumber = (a, b) => a.number.localeCompare(b.number);
 
-function catNav(categories, posts, cat) {
-  const count = c => posts.filter(p => inCat(p, c)).length;
-  const link = (c, label) => `<a class="nav-link" href="${catUrl(c)}" data-cat="${escapeHtml(c)}"${c === cat ? ' aria-current="page"' : ""}><span>${escapeHtml(label)}</span><span class="n">${count(c)}</span></a>`;
-  const open = f => cat === f || cat.startsWith(f + "/");
-  const subjects = Object.keys(categories).filter(k => !k.includes("/") && count(k));
-  const children = s => Object.keys(categories).filter(k => k.startsWith(s + "/") && count(k));
-  const subjectItems = subjects.map(s => {
-    const kids = children(s);
-    return `<li data-folder="${escapeHtml(s)}"${open(s) ? ' class="is-open"' : ""}>${link(s, categories[s])}` +
-      (kids.length ? `<ul class="nav-list nav-sub">${kids.map(k => `<li>${link(k, categories[k])}</li>`).join("")}</ul>` : "") + "</li>";
-  }).join("");
+// 左栏 / 分类面板：全部博客 → 学科 → 类型；杂题 → 状态；日记。没有内容的学科、类型、状态不显示
+function catNav({ disciplines, types }, posts, cat) {
+  const count = (c, t = "") => posts.filter(p => inCat(p, c) && (!t || typeOf(p) === t)).length;
+  const link = (c, t, label) => {
+    const href = catUrl(c) + (t ? `?${typeParam(c)}=${t}` : "");
+    return `<a class="nav-link" href="${escapeHtml(href)}" data-cat="${escapeHtml(c)}"${t ? ` data-type="${escapeHtml(t)}"` : ""}` +
+      `${c === cat && !t ? ' aria-current="page"' : ""}><span>${escapeHtml(label)}</span><span class="n">${count(c, t)}</span></a>`;
+  };
+  const sub = (c, table) => {
+    const items = Object.entries(table).filter(([t]) => count(c, t));
+    return items.length ? `<ul class="nav-list nav-sub">${items.map(([t, label]) => `<li>${link(c, t, label)}</li>`).join("")}</ul>` : "";
+  };
+  const group = (c, label, table) => `<li data-folder="${escapeHtml(c)}"${cat === c ? ' class="is-open"' : ""}>${link(c, "", label)}${sub(c, table)}</li>`;
+  const subjects = Object.keys(disciplines).filter(d => count(d)).map(d => group(d, disciplines[d], types)).join("");
   return `<nav class="nav-group" aria-label="分类"><h2 class="nav-title">分类</h2><ul class="nav-list">
-  <li>${link("", "全部博客")}<ul class="nav-list">${subjectItems}</ul></li>
-  <li>${link("diary", "日记")}</li>
-</ul></nav>`;
+  <li>${link("", "", "全部博客")}<ul class="nav-list">${subjects}</ul></li>
+  ${count("problems") ? group("problems", "杂题", STATUSES) : ""}
+  <li>${link("diary", "", "日记")}</li>
+</ul></nav>
+<nav class="nav-group" aria-label="标签" data-tags-group hidden><h2 class="nav-title">标签</h2><div class="tag-cloud" data-tags></div></nav>`;
 }
 
-function sortNav(sort = "new") {
+function sortNav(cat) {
+  const sort = defaultSort(cat);
   return `<nav class="nav-group" aria-label="排序"><h2 class="nav-title">排序</h2><ul class="nav-list">${Object.entries(SORTS).map(([key, label]) =>
-    `<li><button type="button" class="nav-link" data-sort="${key}" aria-pressed="${key === sort}">${label}</button></li>`).join("")}</ul></nav>`;
+    `<li${key === "num" && cat !== "problems" ? " hidden" : ""}><button type="button" class="nav-link" data-sort="${key}" aria-pressed="${key === sort}">${label}</button></li>`).join("")}</ul></nav>`;
+}
+
+// 列表右侧的小字：当前视图里没体现出来的归属（全部博客里显示「数学 · 专题」，学科页只显示类型）
+function itemLabel(post, cat) {
+  if (post.kind === "diary") return "";
+  if (post.kind === "problem") return [post.statusName, post.disciplineName].filter(Boolean).join(" · ");
+  return cat ? post.typeName : `${post.disciplineName} · ${post.typeName}`;
 }
 
 function listItem(post, cat) {
-  const label = cat === post.folder || cat === "diary" ? "" : post.categoryName;
-  return `<li><a class="item" href="${post.url}"><span class="t">${escapeHtml(post.title)}</span>` +
+  const label = itemLabel(post, cat);
+  const title = post.kind === "problem" ? `<span class="no">${post.number}</span>${escapeHtml(post.title)}` : escapeHtml(post.title);
+  return `<li><a class="item" href="${post.url}"><span class="t">${title}</span>` +
     (post.summaryHtml ? `<span class="s">${post.summaryHtml}</span>` : "") +
     `<span class="d">${label ? `<span class="k">${escapeHtml(label)}</span>` : ""}<time datetime="${post.date}">${formatDate(post.date.slice(5))}</time></span></a></li>`;
 }
@@ -485,30 +549,41 @@ function yearGroups(list) {
   return groups;
 }
 
-function indexPage({ categories, posts, cat, pagePath, canonical, ctx }) {
-  const list = posts.filter(p => inCat(p, cat)).sort(byNewest);
+// 一个索引页面，四种视图：全部博客 / 某学科 / 杂题 / 日记。类型、标签、排序由 app.js 按地址参数在页内筛选
+function indexPage({ taxonomy, posts, cat, pagePath, canonical, ctx }) {
+  const problems = cat === "problems";
+  const list = posts.filter(p => inCat(p, cat)).sort(problems ? byNumber : byNewest);
   const groups = yearGroups(list);
-  const name = cat === "diary" ? "日记" : categories[cat] || "";
-  const nav = catNav(categories, posts, cat);
-  const listHtml = list.length
-    ? groups.map(g => `<section class="year"><h2 class="y" id="y${g.y}">${g.y}</h2><ul class="list">${g.items.map(p => listItem(p, cat)).join("")}</ul></section>`).join("\n")
-    : `<p class="empty">${cat === "diary" ? "日记还没有文章。" : "这个分类还没有文章。"}</p>`;
+  const name = cat === "diary" ? "日记" : problems ? "杂题" : taxonomy.disciplines[cat] || "";
+  const nav = catNav(taxonomy, posts, cat);
+  const unit = problems ? "题" : "篇";
+  const empty = cat === "diary" ? "日记还没有文章。" : problems ? "还没有杂题。" : "这个分类还没有文章。";
+  const listHtml = !list.length ? `<p class="empty">${empty}</p>`
+    : problems ? `<ul class="list flat">${list.map(p => listItem(p, cat)).join("")}</ul>`
+    : groups.map(g => `<section class="year"><h2 class="y" id="y${g.y}">${g.y}</h2><ul class="list">${g.items.map(p => listItem(p, cat)).join("")}</ul></section>`).join("\n");
   const data = {
     site: SITE.title,
-    cats: categories,
+    cats: taxonomy.disciplines,
+    types: taxonomy.types,
+    statuses: STATUSES,
     sorts: SORTS,
-    posts: posts.map(p => ({ t: p.title, u: p.url, d: p.date, up: p.updated || undefined, s: p.summaryHtml, f: p.folder, k: p.kind })),
+    posts: posts.map(p => ({
+      t: p.title, u: p.url, d: p.date, up: p.updated || undefined, s: p.summaryHtml, k: p.kind,
+      f: p.discipline || undefined, ty: typeOf(p) || undefined, g: p.tags.length ? p.tags : undefined, n: p.number || undefined,
+    })),
   };
 
   const content = render("index", {
     site: SITE,
-    nav: nav + "\n" + sortNav(),
-    years: groups.map(g => `<li><a class="nav-link" href="#y${g.y}"><span>${g.y}</span><span class="n">${g.items.length}</span></a></li>`).join(""),
+    nav: nav + "\n" + sortNav(cat),
+    years: problems ? "" : groups.map(g => `<li><a class="nav-link" href="#y${g.y}"><span>${g.y}</span><span class="n">${g.items.length}</span></a></li>`).join(""),
     icons: headIcons("cats"),
     filterHidden: cat ? "" : " hidden",
-    yearsHidden: groups.length ? "" : " hidden",
+    yearsHidden: groups.length && !problems ? "" : " hidden",
     filterName: name,
     count: list.length,
+    unit,
+    randomHidden: problems && list.length ? "" : " hidden",
     updated: formatDate(SITE.updated),
     list: listHtml,
     data: JSON.stringify(data).replace(/</g, "\\u003c"),
@@ -517,7 +592,7 @@ function indexPage({ categories, posts, cat, pagePath, canonical, ctx }) {
   return page({
     ctx,
     title: name,
-    description: cat === "diary" ? "Ethan Xu 的日记。" : name ? `${name}：${SITE.description}` : SITE.description,
+    description: cat === "diary" ? "Ethan Xu 的日记。" : problems ? "Ethan Xu 的杂题档案：做过、遇到过、值得回顾的题目。" : name ? `${name}：${SITE.description}` : SITE.description,
     path: pagePath,
     canonical,
     content,
@@ -525,7 +600,7 @@ function indexPage({ categories, posts, cat, pagePath, canonical, ctx }) {
     head: '<meta property="og:type" content="website">',
     mbar: `<a class="mt" href="/">${escapeHtml(SITE.title)}</a>${headIcons("cats").replace(" data-aside-dup", "")}`,
     utils: utilsHtml({ href: SITE.hub, icon: "home", label: "回到主站 yang181969.com" }),
-    pagePanels: `<div class="panel" id="panel-cats" role="dialog" aria-modal="false" aria-label="分类与排序" hidden>\n${nav}\n<hr class="sep">\n${sortNav()}\n</div>`,
+    pagePanels: `<div class="panel" id="panel-cats" role="dialog" aria-modal="false" aria-label="分类、标签与排序" hidden>\n${nav}\n<hr class="sep">\n${sortNav(cat)}\n</div>`,
   });
 }
 
@@ -540,53 +615,81 @@ function tocNav(headings) {
 }
 
 export function postPage(post, ctx) {
-  const { categories, bySlug, warnings } = ctx;
+  const { bySlug, warnings, problems = [] } = ctx;
   const toc = tocNav(post.headings);
-  const backUrl = post.kind === "diary" ? "/diary/" : "/";
+  const isProblem = post.kind === "problem";
+  const backUrl = post.kind === "diary" ? "/diary/" : isProblem ? "/problems/" : "/";
 
-  const catLine = post.kind === "diary"
-    ? `<a href="/diary/">日记</a>`
-    : [post.subject, post.folder].filter((f, i, a) => a.indexOf(f) === i)
-      .map(f => `<a href="${catUrl(f)}">${escapeHtml(categories[f])}</a>`).join(" · ");
-  const dateLine = `发布于 <time datetime="${post.date}">${formatDate(post.date)}</time>` +
+  const catLine = post.kind === "diary" ? `<a href="/diary/">日记</a>`
+    : isProblem ? `<a href="/problems/">杂题</a> · <span class="no">${post.number}</span>`
+    : `<a href="${catUrl(post.discipline)}">${escapeHtml(post.disciplineName)}</a> · ` +
+      `<a href="${escapeHtml(`${catUrl(post.discipline)}?type=${post.type}`)}">${escapeHtml(post.typeName)}</a>`;
+  const verb = isProblem ? "记录于" : "发布于";
+  const dateLine = `${verb} <time datetime="${post.date}">${formatDate(post.date)}</time>` +
     (post.updated ? ` · 修订于 <time datetime="${post.updated}">${formatDate(post.updated)}</time>` : "");
+  // 标签：点了回到对应索引并按这个标签筛选
+  const tagBase = isProblem ? "/problems/" : "/";
+  const tagLine = post.tags.length
+    ? `<p class="post-tags">${post.tags.map(t => `<a href="${escapeHtml(`${tagBase}?tags=${encodeURIComponent(t)}`)}">${escapeHtml(t)}</a>`).join("")}</p>`
+    : "";
 
-  // 落款：署名；文件头写了 written（写于）/ place（地点）才显示第二行
+  // 杂题的档案信息：学科、状态、难度、用时、来源、整理成的文章；没填的不显示
+  let problemMeta = "";
+  if (isProblem) {
+    const article = post.article && bySlug.get(post.article);
+    if (post.article && !article) warnings.push(`${post.where}：article 里的「${post.article}」找不到对应文章`);
+    const rows = [
+      ["学科", escapeHtml(post.disciplineName)],
+      ["状态", escapeHtml(post.statusName)],
+      ["难度", post.difficulty ? `<span class="stars" aria-label="${post.difficulty} / 5">${"★".repeat(post.difficulty)}${"☆".repeat(5 - post.difficulty)}</span>` : ""],
+      ["用时", escapeHtml(post.time)],
+      ["来源", post.source ? escapeHtml(post.source) + (post.sourceVerified ? "" : ' <span class="unverified">待核实</span>') : ""],
+      ["成文", article ? `<a href="${article.url}">${escapeHtml(article.title)}</a>` : ""],
+    ].filter(([, v]) => v);
+    problemMeta = `<dl class="problem-meta">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+  }
+
+  // 落款：署名；文件头写了 written（写于）/ place（地点）才显示第二行。杂题是档案，不落款
   const signLine = [post.place, post.written && formatDate(post.written)].filter(Boolean).map(escapeHtml).join(" · ");
-  const sign = `<div class="sign"><div class="name">${escapeHtml(SITE.name)}</div>${signLine ? `<div>${signLine}</div>` : ""}</div>`;
+  const sign = isProblem ? "" : `<div class="sign"><div class="name">${escapeHtml(SITE.name)}</div>${signLine ? `<div>${signLine}</div>` : ""}</div>`;
 
-  // 延伸阅读：文件头 related: slug1, slug2
+  // 延伸阅读：文件头 related: slug1, slug2；相关杂题：哪些杂题的 article 指向这篇
   const related = post.related.map(slug => {
     const target = bySlug.get(slug);
     if (!target) warnings.push(`${post.where}：related 里的「${slug}」找不到对应文章`);
     return target;
   }).filter(Boolean);
-  const after = related.length
-    ? `<section class="after" aria-label="延伸阅读"><h2>延伸阅读</h2><ul>${related.map(r => `<li><a href="${r.url}">${escapeHtml(r.title)}</a></li>`).join("")}</ul></section>`
-    : "";
+  const fromProblems = isProblem ? [] : problems.filter(p => p.article === post.slug);
+  const section = (title, items) => items.length
+    ? `<section class="after" aria-label="${title}"><h2>${title}</h2><ul>${items.join("")}</ul></section>` : "";
+  const after = section("延伸阅读", related.map(r => `<li><a href="${r.url}">${escapeHtml(r.title)}</a></li>`)) +
+    section("相关杂题", fromProblems.map(p => `<li><a href="${p.url}"><span class="no">${p.number}</span>${escapeHtml(p.title)}</a></li>`));
 
   const content = render("post", {
     note: post,
     backUrl,
+    backText: isProblem ? "杂题索引" : "文章索引",
     tocNav: toc,
     icons: headIcons(toc ? "toc" : ""),
     catLine,
     dateLine,
+    tagLine,
+    problemMeta,
     sign,
     after,
   });
 
   return page({
     ctx,
-    title: post.title,
+    title: isProblem ? `${post.number} ${post.title}` : post.title,
     description: post.summaryText.slice(0, 120),
     path: post.url,
     content,
-    bodyClass: `page-post${toc ? " has-aside" : ""}`,
+    bodyClass: `page-post${isProblem ? " page-problem" : ""}${toc ? " has-aside" : ""}`,
     head: `<meta property="og:type" content="article">\n  <meta property="article:published_time" content="${post.date}">`,
     progress: '<div class="progress" aria-hidden="true"><i id="progress"></i></div>',
     mbar: `<a class="back" href="${backUrl}" data-back>${backSvg}索引</a>${headIcons(toc ? "toc" : "").replace(" data-aside-dup", "")}`,
-    utils: utilsHtml({ href: backUrl, data: true, icon: "back", label: "返回文章索引" }),
+    utils: utilsHtml({ href: backUrl, data: true, icon: "back", label: isProblem ? "返回杂题索引" : "返回文章索引" }),
     pagePanels: toc ? `<div class="panel" id="panel-toc" role="dialog" aria-modal="false" aria-label="目录" hidden>\n${toc}\n</div>` : "",
   });
 }
@@ -785,28 +888,31 @@ export async function build({ quiet = false } = {}) {
   fs.mkdirSync(DIST, { recursive: true });
 
   const { assets, prefsScript } = siteAssets();
-  const categories = loadCategories();
-  const notes = loadPosts("blog", categories, warnings).sort(byNewest);
-  const diary = loadPosts("diary", categories, warnings).sort(byNewest);
-  const posts = [...notes, ...diary].sort(byNewest);
+  const taxonomy = loadTaxonomy();
+  const notes = loadPosts("blog", taxonomy, warnings).sort(byNewest);
+  const diary = loadPosts("diary", taxonomy, warnings).sort(byNewest);
+  const problems = loadPosts("problem", taxonomy, warnings).sort(byNumber);
+  const posts = [...notes, ...diary].sort(byNewest);   // 文章：博客 + 日记（杂题另算）
+  const all = [...posts, ...problems];
   const bySlug = new Map(posts.map(p => [p.slug, p]));
-  const ctx = { assets, prefsScript, categories, bySlug, warnings };
+  const ctx = { assets, prefsScript, taxonomy, bySlug, problems, warnings };
 
   // 先在内存里生成全部页面，最后统计用到的字、挑好字体切片再写出
   const pages = [];
   const out = (rel, html) => pages.push([rel, html]);
 
-  // ----- 文章 -----
-  for (const post of posts) out(`${post.url.slice(1)}index.html`, postPage(post, ctx));
+  // ----- 文章与杂题 -----
+  for (const post of all) out(`${post.url.slice(1)}index.html`, postPage(post, ctx));
 
-  // ----- 文章索引：同一个页面，不同的筛选状态 -----
-  const index = (cat, pagePath, canonical) => indexPage({ categories, posts, cat, pagePath, canonical, ctx });
+  // ----- 索引：同一个页面，不同的筛选状态 -----
+  const index = (cat, pagePath, canonical) => indexPage({ taxonomy, posts: all, cat, pagePath, canonical, ctx });
   out("index.html", index("", "/"));
   out("notes/index.html", index("", "/notes/", "/"));
   out("archive/index.html", index("", "/archive/", "/"));
   out("diary/index.html", index("diary", "/diary/"));
-  const categoryPages = Object.keys(categories).filter(folder => notes.some(n => inCat(n, folder)));
-  for (const folder of categoryPages) out(`category/${folder}/index.html`, index(folder, `/category/${folder}/`));
+  out("problems/index.html", index("problems", "/problems/"));
+  const categoryPages = Object.keys(taxonomy.disciplines).filter(d => notes.some(n => n.discipline === d));
+  for (const d of categoryPages) out(`category/${d}/index.html`, index(d, `/category/${d}/`));
 
   // ----- 404 -----
   out("404.html", page({
@@ -820,9 +926,10 @@ export async function build({ quiet = false } = {}) {
   for (const [rel, html] of pages) write(rel, html.replace("__FONTS_CSS__", fonts.href));
 
   // ----- 给机器读的文件 -----
-  write("search-index.json", JSON.stringify(posts.map(p => ({
+  write("search-index.json", JSON.stringify(all.map(p => ({
     title: p.title, url: p.url, date: p.date, kind: p.kind,
-    category: p.kind === "diary" ? "日记" : p.subject === p.folder ? p.subjectName : `${p.subjectName} · ${p.categoryName}`,
+    category: placeLabel(p),
+    tags: p.tags,
     summary: p.summaryText,
     headings: p.headings.map(h => ({ id: h.id, text: h.html.replace(/<[^>]+>/g, "") })),
     text: p.text,
@@ -835,19 +942,25 @@ export async function build({ quiet = false } = {}) {
     url: SITE.url,
     generatedAt: new Date().toISOString(),
     updated: posts[0]?.date || null,
-    counts: { notes: notes.length, diary: diary.length, words: words(posts) },
+    counts: { notes: notes.length, diary: diary.length, problems: problems.length, words: words(posts) },
     latest: posts.slice(0, 5).map(p => ({ title: p.title, url: SITE.url + p.url, date: p.date, kind: p.kind })),
     changelog: [],
   }, null, 2));
 
-  write("redirects.json", JSON.stringify(Object.fromEntries(notes.map(n => [n.legacyPath, n.url])), null, 2));
+  // 旧主站地址 → 新地址：旧路径冻结在 content/notes/_legacy.json（不随文件移动而变）
+  const legacy = JSON.parse(fs.readFileSync(path.join(CONTENT, "notes", "_legacy.json"), "utf8"));
+  delete legacy._说明;
+  write("redirects.json", JSON.stringify(Object.fromEntries(Object.entries(legacy).map(([old, slug]) => {
+    if (!bySlug.has(slug)) warnings.push(`content/notes/_legacy.json：「${slug}」找不到对应文章`);
+    return [old, bySlug.get(slug)?.url || "/"];
+  })), null, 2));
 
   const rssItems = posts.slice(0, 20).map(p => `<item>
   <title>${escapeHtml(p.title)}</title>
   <link>${SITE.url}${p.url}</link>
   <guid>${SITE.url}${p.url}</guid>
   <pubDate>${new Date(p.date + "T00:00:00+08:00").toUTCString()}</pubDate>
-  <category>${escapeHtml(p.categoryName)}</category>
+  <category>${escapeHtml(placeLabel(p))}</category>
   <description>${escapeHtml(p.summaryText)}</description>
 </item>`).join("\n");
   write("feed.xml", `<?xml version="1.0" encoding="UTF-8"?>
@@ -860,7 +973,7 @@ ${rssItems}
 </channel></rss>
 `);
 
-  const urls = ["/", "/diary/", ...categoryPages.map(catUrl), ...posts.map(p => p.url)];
+  const urls = ["/", "/diary/", ...(problems.length ? ["/problems/"] : []), ...categoryPages.map(catUrl), ...all.map(p => p.url)];
   // 主站动态页跨域读取这个文件显示「各站版本」（_headers 里允许跨域）
   write("version.json", JSON.stringify({ version: SITE.version, date: SITE.updated }) + "\n");
   write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
@@ -871,10 +984,10 @@ ${urls.map(u => `<url><loc>${SITE.url}${u}</loc></url>`).join("\n")}
 
   if (!quiet || warnings.length) {
     warnings.forEach(w => console.warn(`  ⚠ ${w}`));
-    console.log(`✓ 构建完成：${notes.length} 篇博客，${diary.length} 篇日记；字体 ${fonts.files} 个切片 ${(fonts.bytes / 1024).toFixed(0)} KB；用时 ${Date.now() - started} ms`);
+    console.log(`✓ 构建完成：${notes.length} 篇博客，${diary.length} 篇日记，${problems.length} 道杂题；字体 ${fonts.files} 个切片 ${(fonts.bytes / 1024).toFixed(0)} KB；用时 ${Date.now() - started} ms`);
   }
   // ctx 给后台预览复用（资源地址、内联的 prefs.js、分类）
-  return { notes, diary, warnings, ctx };
+  return { notes, diary, problems, warnings, ctx };
 }
 
 // 直接运行（npm run build）时执行；被 dev.mjs 引入时不执行

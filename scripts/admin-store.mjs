@@ -5,7 +5,8 @@
 // 以后如果要把后台搬到线上，只需要换掉这一个文件（比如改成通过 GitHub API 读写和提交），
 // 页面和编辑器都不用动。
 //
-// 路径约定：对外一律用相对仓库根目录的 posix 路径，例如 content/notes/math/combinatorics/Gosper 算法.md
+// 路径约定：对外一律用相对仓库根目录的 posix 路径，例如 content/notes/math/Gosper 算法.md
+//   博客 content/notes/<学科>/*.md（文件夹就是学科）；日记 content/diary/*.md；杂题 content/problems/0001.md（学科写在文件头）
 // ============================================================
 
 import fs from "node:fs";
@@ -13,41 +14,52 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseFrontMatter, isDraft } from "./build.mjs";
+import { parseFrontMatter, isDraft, loadTaxonomy, parseTags } from "./build.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = path.join(ROOT, "content");
 
-export function createCategory({ name, parent = "", slug = "" }) {
-  if (typeof name !== "string" || typeof parent !== "string" || typeof slug !== "string") {
-    throw new Error("栏目参数无效");
-  }
+// ------------------------------------------------------------
+// 学科 / 类型：写进 content/_taxonomy.json（发布时随文章一起提交）
+//   key 是英文标识：学科的 key 同时是文件夹名和网址 /category/<key>/，类型的 key 写在文章的 type 里
+// ------------------------------------------------------------
+const TAXONOMY_FILE = path.join(CONTENT, "_taxonomy.json");
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d|constructor|prototype|diary|problems|notes|category|archive|assets|fonts|css|js)$/;
+
+export function addTaxonomy({ group, name, key }) {
+  const label = { disciplines: "学科", types: "类型" }[group];
+  if (!label || typeof name !== "string" || typeof key !== "string") throw new Error("参数无效");
   name = name.trim();
-  if (!name || name.length > 40 || /[\\/<>\x00-\x1f]/.test(name)) throw new Error("栏目名请用 1–40 个字符，避开斜杠和尖括号");
-  const file = path.join(CONTENT, "notes", "_categories.json");
-  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (parent && (!Object.hasOwn(raw, parent) || !/^[\w-]+$/.test(parent))) throw new Error("请选择已有的一级栏目");
-  const key = slug.trim().toLowerCase() || "cat-" + crypto.createHash("sha256").update(name).digest("hex").slice(0, 10);
-  if (!/^[a-z][a-z0-9-]{0,47}$/.test(key) || /^(con|prn|aux|nul|com\d|lpt\d|constructor)$/.test(key)) {
-    throw new Error("网址标识请以英文字母开头，最多 48 位，可含数字和短横线，请避开系统保留名");
+  key = key.trim().toLowerCase();
+  if (!name || name.length > 20 || /[\\/<>,，、\x00-\x1f]/.test(name)) throw new Error(`${label}名请用 1–20 个字符，避开斜杠、尖括号和逗号`);
+  if (!/^[a-z][a-z0-9-]{0,47}$/.test(key) || RESERVED.test(key)) {
+    throw new Error("英文标识请以小写字母开头，最多 48 位，可含数字和短横线，并避开网站已用的名字（diary、problems 等）");
   }
-  const folder = parent ? parent + "/" + key : key;
-  if (folder === "diary" || (!parent && name === "日记")) throw new Error("日记已有独立入口");
-  for (const [pathKey, label] of Object.entries(raw)) {
-    if (pathKey.toLowerCase() === folder) throw new Error("栏目网址已使用，请换一个标识");
-    const group = pathKey.includes("/") ? pathKey.split("/")[0] : "";
-    if (group === parent && label === name) throw new Error("同级已有这个栏目");
-  }
-  raw[folder] = name;
-  const temp = file + "." + crypto.randomUUID() + ".tmp";
+  if (name === "日记" || name === "杂题") throw new Error(`「${name}」已有独立入口`);
+  const raw = JSON.parse(fs.readFileSync(TAXONOMY_FILE, "utf8"));
+  const table = raw[group] ||= {};
+  if (Object.hasOwn(table, key)) throw new Error(`英文标识「${key}」已经用过了`);
+  if (Object.values(table).includes(name)) throw new Error(`已经有「${name}」这个${label}了`);
+  table[key] = name;
+  const temp = TAXONOMY_FILE + "." + crypto.randomUUID() + ".tmp";
   try {
     fs.writeFileSync(temp, JSON.stringify(raw, null, 2) + "\n");
-    fs.renameSync(temp, file);
+    fs.renameSync(temp, TAXONOMY_FILE);
   } finally {
     fs.rmSync(temp, { force: true });
   }
-  return folder;
+  return { group, key };
 }
+
+// 杂题编号：content/problems/ 里已有的最大编号 + 1（草稿也算，编号不重复使用）
+export function nextProblemNumber() {
+  const dir = path.join(CONTENT, "problems");
+  const used = !fs.existsSync(dir) ? [] : fs.readdirSync(dir).map(f => /^(\d{4})\.md$/.exec(f)?.[1]).filter(Boolean).map(Number);
+  const next = Math.max(0, ...used) + 1;
+  if (next > 9999) throw new Error("杂题编号已经用完了（最多 9999）");
+  return String(next).padStart(4, "0");
+}
+
 const IMAGES = "src/assets/img";   // 文章图片：src/assets/img/<年份>/<名字>-<指纹>.<扩展名>，网址是 /assets/img/…
 const BRANCH = "main";
 const REMOTE = "origin";
@@ -59,7 +71,11 @@ const isPublishable = rel => PUBLISHABLE.some(p => rel.startsWith(p));
 const toPosix = p => p.split(path.sep).join("/");
 
 // 文件头字段的固定顺序；没列出来的字段保持原样，排在后面
-const FIELD_ORDER = ["title", "slug", "date", "updated", "summary", "written", "place", "related", "draft"];
+const FIELD_ORDER = [
+  "title", "slug", "date", "updated", "type", "tags",
+  "discipline", "status", "source", "sourceVerified", "difficulty", "time", "article",   // 杂题
+  "summary", "written", "place", "related", "draft",
+];
 
 // ------------------------------------------------------------
 // git
@@ -110,31 +126,38 @@ export function serialize(data, body) {
 
 function describe(rel, source) {
   const { data, body } = looseParse(source, rel);
-  const kind = rel.startsWith("content/diary/") ? "diary" : "blog";
-  const folder = kind === "diary" ? "diary" : path.posix.dirname(rel.slice("content/notes/".length));
+  const kind = rel.startsWith("content/diary/") ? "diary" : rel.startsWith("content/problems/") ? "problem" : "blog";
+  // folder：博客是学科文件夹；杂题是文件头里的学科；日记固定 diary
+  const folder = kind === "diary" ? "diary" : kind === "problem" ? data.discipline || "" : path.posix.dirname(rel.slice("content/notes/".length));
   // 文件头后面的空行不放进编辑器（保存时 serialize 会补回一个空行）
   return { path: rel, kind, folder, data, body: body.replace(/^\n+/, "") };
 }
 
 // ------------------------------------------------------------
-// 已发布：远端 main 上存在、而且不是草稿的文章。已发布的文章锁住 slug 和分类
-// （改 slug 会让网址失效；改分类会改文件路径，让旧站链接的跳转失效）
+// 已发布：远端 main 上存在、而且不是草稿的文章。已发布的文章锁住 slug，也不能在博客和日记之间转换
+// （网址会变）；换学科可以：只是挪文件夹，网址 /notes/<slug>/ 不变
 // ------------------------------------------------------------
-async function publishedPaths() {
+//   判断依据有两个：文件路径在远端存在，或者同一种文章里有同一个网址（slug / 杂题编号）已经发布。
+//   第二条是为了文件挪过位置（比如换了学科文件夹）还没推送时，仍然认得出它已经发布
+const urlKey = (rel, data) => {
+  const kind = rel.startsWith("content/diary/") ? "diary" : rel.startsWith("content/problems/") ? "problem" : "blog";
+  return `${kind}:${kind === "problem" ? path.posix.basename(rel, ".md") : data.slug || path.posix.basename(rel, ".md")}`;
+};
+async function publishedIndex() {
   let list;
+  const paths = new Set(), urls = new Set();
   try {
     list = (await git(["ls-tree", "-r", "-z", "--name-only", `${REMOTE}/${BRANCH}`, "--", "content"])).split("\0").filter(f => f.endsWith(".md"));
   } catch {
-    return new Set();   // 还没有远端分支
+    list = [];   // 还没有远端分支
   }
-  const published = new Set();
   await Promise.all(list.map(async rel => {
     try {
       const { data } = looseParse(await git(["show", `${REMOTE}/${BRANCH}:${rel}`]), rel);
-      if (!isDraft(data) && !path.posix.basename(rel).startsWith("_")) published.add(rel);
+      if (!isDraft(data) && !path.posix.basename(rel).startsWith("_")) { paths.add(rel); urls.add(urlKey(rel, data)); }
     } catch { /* 读不到就当没发布 */ }
   }));
-  return published;
+  return { has: (rel, data) => paths.has(rel) || urls.has(urlKey(rel, data)) };
 }
 
 // git status：改动过的文件（相对仓库根目录）
@@ -155,9 +178,9 @@ async function changedFiles() {
 // 对外接口
 // ------------------------------------------------------------
 
-// 文章列表：博客 + 日记（不含 _ 开头的模板），带上草稿 / 已发布 / 有未发布改动的标记
+// 文章列表：博客 + 日记 + 杂题（不含 _ 开头的模板），带上草稿 / 已发布 / 有未发布改动的标记
 export async function listPosts() {
-  const [published, changed] = await Promise.all([publishedPaths(), changedFiles().catch(() => [])]);
+  const [published, changed] = await Promise.all([publishedIndex(), changedFiles().catch(() => [])]);
   const changedSet = new Set(changed.map(c => c.path));
   const walk = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
     e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith(".md") ? [path.join(dir, e.name)] : []);
@@ -169,10 +192,14 @@ export async function listPosts() {
       return {
         path: rel, kind, folder,
         title: data.title || path.basename(rel, ".md"),
-        slug: data.slug || "",
+        slug: kind === "problem" ? "" : data.slug || "",
+        number: kind === "problem" ? path.posix.basename(rel, ".md") : "",
+        type: data.type || "",
+        status: data.status || "",
+        tags: kind === "diary" ? [] : parseTags(data.tags),
         date: data.date || "",
         draft: isDraft(data),
-        published: published.has(rel),
+        published: published.has(rel, data),
         changed: changedSet.has(rel),
       };
     })
@@ -182,7 +209,7 @@ export async function listPosts() {
 export async function readPost(rel) {
   const file = resolvePost(rel);
   const post = describe(rel, fs.readFileSync(file, "utf8"));
-  post.published = (await publishedPaths()).has(rel);
+  post.published = (await publishedIndex()).has(rel, post.data);
   post.tracked = await isTracked(rel);
   return post;
 }
@@ -192,7 +219,7 @@ async function isTracked(rel) {
   try { return (await git(["ls-files", "--", rel])).trim() !== ""; } catch { return false; }
 }
 
-// 删掉一篇文章后，它所在的分类文件夹空了就一起删掉（content/notes、content/diary 本身保留）
+// 删掉一篇文章后，它所在的学科文件夹空了就一起删掉（content/notes、content/diary、content/problems 本身保留）
 function removeFile(rel) {
   const file = resolvePost(rel);
   fs.rmSync(file);
@@ -207,25 +234,36 @@ export async function deletePost({ path: rel }) {
   return { path: rel };
 }
 
-// 保存：新文章按分类放进对应文件夹，文件名用标题；已有文章换了分类就移动文件（已发布的不允许）
+// 保存：新博客放进学科文件夹，文件名用标题；新杂题取下一个编号；博客换了学科就移动文件
 export async function savePost({ path: rel, kind, folder, data, body }) {
-  if (kind !== "blog" && kind !== "diary") throw new Error("kind 只能是 blog 或 diary");
-  const dir = kind === "diary" ? "content/diary" : `content/notes/${folder}`;
-  if (kind === "blog" && (!folder || folder.split("/").some(s => !/^[\w-]+$/.test(s)))) throw new Error(`分类文件夹不对：${folder}`);
+  if (!["blog", "diary", "problem"].includes(kind)) throw new Error("kind 只能是 blog、diary 或 problem");
+  if (kind !== "diary" && !Object.hasOwn(loadTaxonomy().disciplines, folder)) throw new Error(`没有这个学科：${folder || "（未选）"}`);
+  if (kind === "problem") {
+    data = { ...data, discipline: folder };   // 杂题的学科写在文件头，编号就是文件名，不写 slug
+    delete data.slug;
+  }
+  const dir = kind === "diary" ? "content/diary" : kind === "problem" ? "content/problems" : `content/notes/${folder}`;
   const source = serialize(data, body);
 
   let target;
   if (rel) {
-    const current = describe(rel, "");
-    const moved = current.kind !== kind || current.folder !== folder;
-    if (moved && (await publishedPaths()).has(rel)) throw new Error("已发布的文章不能换分类（会让旧链接的跳转失效）");
+    const file = resolvePost(rel);
+    const current = describe(rel, fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+    if ((current.kind === "problem") !== (kind === "problem")) throw new Error("杂题和文章之间不能互相转换");
+    const kindChanged = current.kind !== kind;
+    if ((await publishedIndex()).has(rel, current.data)) {
+      if (kindChanged) throw new Error("已发布的文章不能在博客和日记之间转换（网址会变）");
+      if (kind !== "problem" && (data.slug || "") !== (current.data.slug || "")) throw new Error("已发布的文章不能改网址（slug）");
+    }
+    const moved = kindChanged || (kind === "blog" && current.folder !== folder);
     target = moved ? uniquePath(dir, path.posix.basename(rel, ".md")) : rel;
     resolvePost(target);
     fs.mkdirSync(path.dirname(path.join(ROOT, target)), { recursive: true });
     fs.writeFileSync(path.join(ROOT, target), source);
     if (moved) removeFile(rel);
   } else {
-    target = uniquePath(dir, safeName(data.title || "") || safeName(data.slug || "") || "未命名");
+    target = kind === "problem" ? `${dir}/${nextProblemNumber()}.md`
+      : uniquePath(dir, safeName(data.title || "") || safeName(data.slug || "") || "未命名");
     resolvePost(target);
     fs.mkdirSync(path.dirname(path.join(ROOT, target)), { recursive: true });
     fs.writeFileSync(path.join(ROOT, target), source);

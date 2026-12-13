@@ -103,6 +103,19 @@
   .n { font-variant-numeric: tabular-nums; opacity: .75; }
   .katex { font-size: 1em; }
 }
+
+// 标签：多选，选中的加深。数字 = 再选上它之后还剩几篇
+.tag-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag {
+  display: inline-flex; align-items: baseline; gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--line); border-radius: 999px;
+  font: 12.5px/1.6 var(--f-ui); color: var(--muted);
+  transition: color var(--t-fast), border-color var(--t-fast), background-color var(--t-fast);
+  &:hover { color: var(--ink); border-color: var(--line-strong); }
+  &[aria-pressed="true"] { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 55%, transparent); background: var(--hover); }
+  .n { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .7; }
+}
 .nav-list .nav-list .nav-link { padding-left: 24px; }
 .nav-list .nav-list .nav-list .nav-link { padding-left: 36px; }
 .nav-list .lv2 > .nav-link { padding-left: 24px; }

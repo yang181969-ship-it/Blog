@@ -40,8 +40,13 @@ yang181969.com 正在拆成一组「数字人生」网站，全部署名 **Ethan
 ## 4. 目录与约定
 
 ```
-content/notes/<学科>/<分类>/*.md   博客，YAML 文件头：title / slug / date / updated / summary / related / written / place
-content/notes/_categories.json    文件夹 → 中文分类名
+content/_taxonomy.json            学科（disciplines）和类型（types）：英文键 → 中文名，顺序就是网页上的顺序
+content/notes/<学科>/*.md          博客，只有一层文件夹，文件夹名就是学科。YAML 文件头：
+                                  title / slug / date / updated / type（必填）/ tags / summary / related / written / place
+content/notes/_legacy.json        旧站笔记路径 → slug，用来生成 redirects.json（主站读）
+content/problems/0001.md          杂题，文件名是 4 位编号（就是网址）。文件头：title / date / discipline / status（solved | unsolved）
+                                  / tags / source / sourceVerified: false（待核实）/ difficulty（1–5）/ time / article（成文的 slug）
+                                  正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记；「解答」「尝试」在网页上默认折叠
 content/diary/*.md                日记（同样的文件头；_示例.md 是模板）
 src/templates/                    页面模板：{{ x }} 转义、{{{ x }}} 原样、{{> partial }}
 src/scss/                         样式，入口 main.scss
@@ -57,8 +62,14 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   读写文件和 git 只放在 `admin-store.mjs` 里。发布只提交 `content/` 和 `src/assets/`。
 - 文件头 `draft: true` = 草稿：正式构建跳过。
 
-- 网址：`/`、`/notes/`、`/notes/<slug>/`、`/category/<文件夹>/`、`/archive/`、`/diary/`、`/diary/<slug>/`。
-  `/`、`/notes/`、`/archive/` 是同一个文章索引（canonical 指向 `/`）；分类和排序写在地址里（`/category/math/?sort=old`）。
+- 分类：一级是学科（文件夹），二级是类型（文件头 type），用到的知识写成标签（tags）。
+  学科和类型只在 `_taxonomy.json` 里登记一次，写作后台可以新增；没有文章的学科、类型不在前台显示。
+  杂题是独立的档案，不属于博客的学科 / 类型；一道题整理成文章后，杂题写 `article`，两边互相显示链接。
+- 网址：`/`、`/notes/`、`/notes/<slug>/`、`/category/<学科>/`、`/problems/`、`/problems/<编号>/`、`/archive/`、`/diary/`、`/diary/<slug>/`。
+  `/`、`/notes/`、`/archive/` 是同一个文章索引（canonical 指向 `/`）；类型、标签、排序写在地址里
+  （`/category/math/?type=topic&tags=数论,高斯和&sort=old`，多个标签是「同时包含」；杂题用 `?status=`）。
+  旧的二级分类地址在 `src/static/_redirects` 里 301 到学科页。
+- 写作后台换学科只挪文件夹，网址不变，已发布的也可以；已发布的不能改 slug，也不能在博客和日记之间转换。
 - 页面整体滚动（不再像旧站那样套内部滚动容器）。
 - 外观：纸张（棉纸 / 坐标纸）、明暗（默认跟随系统）、字号、阅读宽度，保存在 localStorage「blog-prefs」。不再有主题色。
 - 断点：手机 ≤ 699px（工具并入纸张顶部一行，浮层变成底部抽屉）；双栏 ≥ 1360px。
@@ -82,6 +93,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 ## 6. 待办
 
 1. 关于页
-2. 第二阶段：反馈、搜索 LaTeX、修订历史、定理 / 证明的 Markdown 写法、音乐播放器（音源须有合法授权）
-3. 分页浏览（暂时只做连续滚动）
-4. 之后做主站
+2. 语义块（`:::` 围栏，见 `../博客新ui/内容结构与语义块需求.md` 第 B 步）
+3. 第二阶段：反馈、搜索 LaTeX、修订历史、音乐播放器（音源须有合法授权）
+4. 分页浏览（暂时只做连续滚动）
+5. 之后做主站

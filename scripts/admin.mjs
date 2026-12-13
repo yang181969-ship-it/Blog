@@ -21,8 +21,8 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import {
-  build, siteAssets, createMarkdown, parsePost, postPage, loadCategories,
-  parseFrontMatter, fontFaces, SITE,
+  build, siteAssets, createMarkdown, parsePost, postPage, loadTaxonomy, STATUSES,
+  parseFrontMatter, isDraft, fontFaces, SITE,
 } from "./build.mjs";
 import * as store from "./admin-store.mjs";
 
@@ -126,23 +126,35 @@ const fonts = fontFaces(null, `${BASE}fonts/`);   // 全部字体切片：新字
 const previewMd = createMarkdown({ lines: true });
 let latestPreview = "";
 
-// related（延伸阅读）要用到其他文章的标题和网址：只读文件头，不渲染
+// related（延伸阅读）、杂题的 article（成文）要用到其他文章的标题和网址；
+// 文章页的「相关杂题」要知道哪些杂题指向它。都只读文件头，不渲染
+const walkMd = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+  e.isDirectory() ? walkMd(path.join(dir, e.name)) : e.name.endsWith(".md") && !e.name.startsWith("_") ? [path.join(dir, e.name)] : []);
+const readHead = file => {
+  try { return parseFrontMatter(fs.readFileSync(file, "utf8"), file).data; } catch { return null; }   // 写了一半的文件跳过
+};
 function slugIndex() {
   const map = new Map();
-  const walk = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
-    e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith(".md") && !e.name.startsWith("_") ? [path.join(dir, e.name)] : []);
   for (const [kind, dir] of [["blog", "notes"], ["diary", "diary"]]) {
-    for (const file of walk(path.join(ROOT, "content", dir))) {
-      try {
-        const { data } = parseFrontMatter(fs.readFileSync(file, "utf8"), file);
-        const slug = data.slug || path.basename(file, ".md");
-        map.set(slug, { slug, title: data.title || slug, url: kind === "diary" ? `/diary/${slug}/` : `/notes/${slug}/` });
-      } catch { /* 写了一半的文件跳过 */ }
+    for (const file of walkMd(path.join(ROOT, "content", dir))) {
+      const data = readHead(file);
+      if (!data) continue;
+      const slug = data.slug || path.basename(file, ".md");
+      map.set(slug, { slug, title: data.title || slug, url: kind === "diary" ? `/diary/${slug}/` : `/notes/${slug}/` });
     }
   }
   return map;
 }
+function problemIndex() {
+  return walkMd(path.join(ROOT, "content", "problems")).map(file => {
+    const data = readHead(file);
+    const number = path.basename(file, ".md");
+    return data && !isDraft(data) && data.article ? { number, title: data.title || number, article: data.article, url: `/problems/${number}/` } : null;
+  }).filter(Boolean).sort((a, b) => a.number.localeCompare(b.number));
+}
 let bySlug = slugIndex();
+let problems = problemIndex();
+const refreshIndexes = () => { bySlug = slugIndex(); problems = problemIndex(); };
 
 const today = () => {
   const d = new Date();
@@ -152,13 +164,20 @@ const today = () => {
 // 预览：和构建走同一条路，只是 Markdown 带行号、字体用全量切片
 function renderPreview({ path: rel, kind, folder, data, body }) {
   const warnings = [];
-  const categories = loadCategories();
-  const name = rel ? path.posix.basename(rel) : "preview.md";
-  const postRel = kind === "diary" ? name : `${folder}/${name}`;
+  const taxonomy = loadTaxonomy();
   const fields = { ...data, title: data.title || "（未命名）" };
   if (!fields.date) fields.date = today();
-  const post = parsePost({ data: fields, body, kind, rel: postRel, categories, warnings, markdown: previewMd });
-  const ctx = { ...base, categories, bySlug, warnings, assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
+  let postRel;
+  if (kind === "problem") {
+    // 新杂题还没有文件：用保存时会分到的编号预览
+    postRel = rel ? path.posix.basename(rel) : `${store.nextProblemNumber()}.md`;
+    fields.discipline = folder;
+  } else {
+    const name = rel ? path.posix.basename(rel) : "preview.md";
+    postRel = kind === "diary" ? name : `${folder}/${name}`;
+  }
+  const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown: previewMd });
+  const ctx = { ...base, taxonomy, bySlug, problems, warnings, assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
   const html = postPage(post, ctx);
   // 构建警告以「content/…/xxx.md：」开头，后台里去掉文件名
   const clean = w => w.replace(/^content\/[^：]*：/, "");
@@ -182,7 +201,7 @@ async function publish({ message, force }) {
   } catch (err) {
     return { ok: false, stage: "build", error: err.message };
   } finally {
-    bySlug = slugIndex();
+    refreshIndexes();
   }
   if (result.warnings.length && !force) return { ok: false, stage: "warnings", warnings: result.warnings };
   try {
@@ -196,8 +215,9 @@ async function publish({ message, force }) {
 // HTTP
 // ------------------------------------------------------------
 const API = {
-  "GET posts": async () => ({ posts: await store.listPosts(), categories: loadCategories() }),
-  "POST categories": body => ({ folder: store.createCategory(body), categories: loadCategories() }),
+  "GET posts": async () => ({ posts: await store.listPosts(), taxonomy: loadTaxonomy(), statuses: STATUSES }),
+  // 新增学科或类型：{ group: "disciplines" | "types", name: "数学", key: "math" }
+  "POST taxonomy": body => ({ ...store.addTaxonomy(body), taxonomy: loadTaxonomy() }),
   "GET post": async (_body, url) => store.readPost(url.searchParams.get("path") || ""),
   "POST render": async body => {
     try {
@@ -211,12 +231,12 @@ const API = {
   },
   "POST save": async body => {
     const out = await store.savePost(body);
-    bySlug = slugIndex();
+    refreshIndexes();
     return out;
   },
   "POST delete": async body => {
     const out = await store.deletePost(body);
-    bySlug = slugIndex();
+    refreshIndexes();
     return out;
   },
   // 无用图片：texts 是后台里还没保存的编辑内容，里面引用的图片不算无用
