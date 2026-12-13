@@ -70,6 +70,18 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   （`/category/math/?type=topic&tags=数论,高斯和&sort=old`，多个标签是「同时包含」；杂题用 `?status=`）。
   旧的二级分类地址在 `src/static/_redirects` 里 301 到学科页。
 - 写作后台换学科只挪文件夹，网址不变，已发布的也可以；已发布的不能改 slug，也不能在博客和日记之间转换。
+- 语义块（定义、引理、定理、证明），写在正文里，可选：
+  ```
+  ::: theorem 名称 {#id}
+  正文（普通 Markdown）
+  :::
+  ```
+  类型用英文：definition / lemma / theorem / proof；全文一个编号（定义 1、引理 2、定理 3），证明不编号。
+  证明结尾自动加 □；`::: proof {status=sketch | attempt | heuristic}` 是「证明概要 / 证明尝试 / 直觉解释」，不加 □。
+  块不能嵌套。正文里引用写 `[引理 2](#id)`（手写编号，跨引用以后再做）。
+  样式：定义、引理、定理是浅底色块，标题「定理 3 · 名称」；证明是左边一条细线（概要等是虚线）。
+  解析在 `build.mjs` 的 `semanticBlocks`，加新类型改 `BLOCK_TYPES`；样式在 `_reader.scss`。
+  不认识的类型、没有结尾、多余的 `:::`、嵌套都会进构建警告（后台问题栏里也能看到）。后台工具栏「插入块」可以插入或把选中的行包成块。
 - 页面整体滚动（不再像旧站那样套内部滚动容器）。
 - 外观：纸张（棉纸 / 坐标纸）、明暗（默认跟随系统）、字号、阅读宽度，保存在 localStorage「blog-prefs」。不再有主题色。
 - 断点：手机 ≤ 699px（工具并入纸张顶部一行，浮层变成底部抽屉）；双栏 ≥ 1360px。
@@ -93,7 +105,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 ## 6. 待办
 
 1. 关于页
-2. 语义块（`:::` 围栏，见 `../博客新ui/内容结构与语义块需求.md` 第 B 步）
+2. 语义块之后：图（figure）、跨位置引用（自动编号的「引理 2」链接 + 预览）
 3. 第二阶段：反馈、搜索 LaTeX、修订历史、音乐播放器（音源须有合法授权）
 4. 分页浏览（暂时只做连续滚动）
 5. 之后做主站

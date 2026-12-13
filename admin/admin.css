@@ -242,6 +242,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .editor .cm-panels { background: var(--paper); color: var(--ink); border-color: var(--line); }
 .editor .cm-errline { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .editor .cm-texcmd, .editor .cm-texcmd * { color: var(--accent); }
+/* 语义块的 ::: 行 */
+.editor .cm-sbfence { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.editor .cm-sbfence, .editor .cm-sbfence * { color: var(--accent); font-weight: 600; }
 
 /* ----- 问题列表（编辑纸底部） ----- */
 .issues {

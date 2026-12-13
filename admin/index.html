@@ -96,6 +96,16 @@
           <option value="geq">大于等于</option>
           <option value="emptyset">空集</option>
         </select>
+        <select id="insert-block" aria-label="插入语义块" title="插入语义块；选中几行文字时，把它们包成块">
+          <option value="">插入块</option>
+          <option value="definition">定义</option>
+          <option value="lemma">引理</option>
+          <option value="theorem">定理</option>
+          <option value="proof">证明</option>
+          <option value="proof {status=sketch}">证明概要</option>
+          <option value="proof {status=attempt}">证明尝试</option>
+          <option value="proof {status=heuristic}">直觉解释</option>
+        </select>
         <button type="button" class="btn small ghost" id="open-writing" aria-haspopup="dialog">写作偏好</button>
         <button type="button" class="btn small" id="normalize-paste" hidden></button>
       </div>

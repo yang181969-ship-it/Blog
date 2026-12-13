@@ -116,6 +116,61 @@
   .katex-display > .katex { padding-right: .5em; }
 }
 
+// ----- 语义块（build.mjs 的 semanticBlocks 生成）-----
+//   定义、引理、定理：整块铺一层很淡的底色，标题「定理 3 · 名称」单独一行
+//   证明：左边一条细线，「证明」加粗接正文，完整的证明结尾 □；概要 / 尝试 / 直觉解释是虚线、灰色标题、不加 □
+.prose {
+  .sb { margin: 1.6em 0; scroll-margin-top: 80px; }
+  .sb > :last-child { margin-bottom: 0; }
+  .sb .formula:last-child { margin-bottom: 0; }
+  .sb-label, .sb-name { font-family: var(--f-title); }
+
+  .sb:not(.sb-proof) {
+    padding: .9em 1.2em 1em;
+    background: color-mix(in srgb, var(--ink) 4.5%, transparent);
+    border-radius: 4px;
+    .sb-head { display: block; margin: 0 0 .35em; font-size: .94em; line-height: 1.6; }
+    .sb-label { font-weight: 700; }
+    .sb-name { font-weight: 600; }
+    .sb-sep { margin: 0 .2em; color: var(--muted); }
+    .sb-alone { margin: 0; }
+  }
+
+  .sb-proof {
+    padding: .15em 0 .15em 1.15em;
+    border-left: 2px solid var(--line-strong);
+    .sb-head { margin-right: .6em; }
+    .sb-label { font-weight: 600; font-family: var(--f-title); }
+    .sb-alone { margin-bottom: .2em; }
+  }
+  .sb-sketch, .sb-attempt, .sb-heuristic {
+    border-left-style: dashed;
+    .sb-label { color: var(--muted); font-weight: 500; }
+  }
+
+  // □ 用边框画（各字体里的 □ 大小不一）；字符本身留在 HTML 里，复制、读屏都还是「□」
+  .sb-qed {
+    float: right; margin: .38em 0 0 1em;
+    width: .7em; height: .7em; box-sizing: border-box;
+    border: 1.3px solid currentColor;
+    overflow: hidden; text-indent: 2em; white-space: nowrap;
+  }
+  .sb-qed-line { text-align: right; margin-top: -.6em; line-height: 1; }
+  .sb-qed-line .sb-qed { float: none; display: inline-block; margin: 0; }
+
+  // 从正文里的 [引理 2](#id) 跳过来：短暂标出目标块
+  .sb:target { animation: sb-flash 2s ease; }
+}
+@keyframes sb-flash { 0%, 45% { box-shadow: 0 0 0 5px var(--mark); } 100% { box-shadow: 0 0 0 5px transparent; } }
+@media (max-width: $phone) {
+  .prose .sb:not(.sb-proof) { padding: .75em .85em .85em; }
+  .prose .sb-proof { padding-left: .85em; }
+}
+// 打印：底色多半不会印出来，改成细边框
+@media print {
+  .prose .sb:not(.sb-proof) { background: none; border: 1px solid #999; break-inside: avoid; }
+}
+
 // 搜索定位后的短暂高亮
 .flash { animation: flash 1.6s ease; border-radius: 2px; }
 @keyframes flash { 0%, 40% { background: var(--mark); } 100% { background: transparent; } }

@@ -189,10 +189,17 @@ export function createMarkdown({ lines = false } = {}) {
     }
   });
 
+  semanticBlocks(md);
+
   if (lines) {
+    // 顶层的块和语义块里的第一层都带行号（后台同步滚动用）
     md.core.ruler.push("source_lines", state => {
+      let inBlock = 0;
       for (const token of state.tokens) {
-        if (token.map && token.level === 0 && token.nesting !== -1 && token.type !== "inline") {
+        if (token.type === "semantic_open") inBlock++;
+        if (token.type === "semantic_close") inBlock--;
+        const top = token.level === 0 || (inBlock && token.level === 1);
+        if (token.map && top && token.nesting !== -1 && token.type !== "inline") {
           token.attrSet("data-line", String(token.map[0]));
         }
       }
@@ -240,11 +247,164 @@ export function createMarkdown({ lines = false } = {}) {
   return md;
 }
 
+// ============================================================
+// 语义块：定义、引理、定理、证明
+//
+//   ::: theorem 名称 {#id}
+//   正文（普通 Markdown，可以有公式、列表）
+//   :::
+//
+//   类型用英文；编号全文一个计数器，定义、引理、定理共用（定义 1、引理 2、定理 3）
+//   证明不编号，结尾自动加 □；{status=sketch | attempt | heuristic} 换成「证明概要 / 证明尝试 / 直觉解释」，不加 □
+//   {#id} 是锚点（正文里写 [引理 2](#id) 跳过去）；不写时有编号的块用 theorem-3 这样的锚点
+//   块不能嵌套。不认识的类型、没有结尾的 :::、写错的 status 都记进构建警告
+//   以后加类型（命题、推论、例、注……）只要在 BLOCK_TYPES 里加一行，再在 _reader.scss 里给它样式
+// ============================================================
+export const BLOCK_TYPES = {
+  definition: { label: "定义", numbered: true },
+  lemma: { label: "引理", numbered: true },
+  theorem: { label: "定理", numbered: true },
+  proof: { label: "证明", numbered: false, qed: true },
+};
+export const PROOF_STATUS = { sketch: "证明概要", attempt: "证明尝试", heuristic: "直觉解释" };
+
+const BLOCK_OPEN = /^:::[ \t]*([A-Za-z]+)(.*)$/;
+const BLOCK_CLOSE = /^:::[ \t]*$/;
+
+// 开头一行 ::: 类型 之后的部分：「名称 {#id key=value}」
+function parseBlockInfo(rest) {
+  const m = /\{([^}]*)\}\s*$/.exec(rest);
+  const name = (m ? rest.slice(0, m.index) : rest).trim();
+  const attrs = {};
+  for (const part of (m ? m[1] : "").trim().split(/\s+/).filter(Boolean)) {
+    if (part.startsWith("#")) attrs.id = part.slice(1);
+    else if (part.includes("=")) {
+      const [key, value] = part.split("=");
+      attrs[key] = value.replace(/^["']|["']$/g, "");
+    }
+  }
+  return { name, attrs };
+}
+
+function semanticBlocks(md) {
+  md.block.ruler.before("fence", "semantic_block", (state, startLine, endLine, silent) => {
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    const lineText = n => state.src.slice(state.bMarks[n] + state.tShift[n], state.eMarks[n]);
+    const m = BLOCK_OPEN.exec(lineText(startLine));
+    if (!m || state.parentType === "semantic_block") return false;   // 不嵌套：块里的 ::: 当普通文字
+    if (silent) return true;
+
+    let close = startLine + 1;
+    while (close < endLine && !(BLOCK_CLOSE.test(lineText(close)) && state.sCount[close] <= state.blkIndent)) close++;
+    const closed = close < endLine;
+
+    const { name, attrs } = parseBlockInfo(m[2]);
+    const open = state.push("semantic_open", "section", 1);
+    open.block = true;
+    open.map = [startLine, closed ? close + 1 : close];
+    open.meta = { type: m[1].toLowerCase(), name, attrs, closed };
+
+    const oldParent = state.parentType, oldMax = state.lineMax;
+    state.parentType = "semantic_block";
+    state.lineMax = close;
+    state.md.block.tokenize(state, startLine + 1, close);
+    state.parentType = oldParent;
+    state.lineMax = oldMax;
+
+    state.push("semantic_close", "section", -1).block = true;
+    state.line = closed ? close + 1 : close;
+    return true;
+  }, { alt: ["paragraph", "reference", "blockquote", "list"] });
+
+  // 解析完以后统一编号，把标题放进块的第一段，给完整的证明加 □
+  md.core.ruler.push("semantic_blocks", state => {
+    const tokens = state.tokens;
+    const warnings = state.env.warnings || [];
+    // 没被当成块的 ::: 行会原样显示成文字：块里又写了块（不能嵌套），或者多了一行结尾
+    for (const token of tokens) {
+      if (token.type !== "inline" || !token.map) continue;
+      if (/^:::[ \t]*[A-Za-z]/m.test(token.content)) warnings.push(`第 ${token.map[0] + 1} 行附近：语义块不能嵌套（也可能是上一个块少了结尾的 :::）`);
+      else if (/^:::/m.test(token.content)) warnings.push(`第 ${token.map[0] + 1} 行附近：多了一行 :::，它不是任何语义块的开头或结尾`);
+    }
+    const ids = new Set();
+    let counter = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i].type !== "semantic_open") continue;
+      const meta = tokens[i].meta;
+      const def = BLOCK_TYPES[meta.type];
+      const where = `第 ${tokens[i].map[0] + 1} 行`;
+      if (!def) warnings.push(`${where}：不认识的块类型「${meta.type}」，可用的有 ${Object.keys(BLOCK_TYPES).join("、")}`);
+      if (!meta.closed) warnings.push(`${where}：::: ${meta.type} 没有结尾的 :::，一直延续到了文末`);
+      if (meta.attrs.status && (meta.type !== "proof" || !PROOF_STATUS[meta.attrs.status])) {
+        warnings.push(`${where}：status 只能用在 proof 上，取值 ${Object.keys(PROOF_STATUS).join("、")}`);
+      }
+      const status = meta.type === "proof" && PROOF_STATUS[meta.attrs.status] ? meta.attrs.status : "";
+      if (def?.numbered) meta.number = ++counter;
+      meta.status = status;
+      meta.label = status ? PROOF_STATUS[status] : (def?.label || meta.type) + (meta.number ? ` ${meta.number}` : "");
+      meta.qed = !!def?.qed && !status;
+      meta.id = meta.attrs.id || (meta.number ? `${meta.type}-${meta.number}` : "");
+      if (meta.id && ids.has(meta.id)) warnings.push(`${where}：锚点 #${meta.id} 重复了`);
+      ids.add(meta.id);
+
+      let j = i + 1;
+      while (tokens[j].type !== "semantic_close") j++;
+
+      // 标题放在第一段开头；第一块不是段落（比如公式）就单独成一段
+      const head = new state.Token("semantic_head", "", 0);
+      head.meta = meta;
+      if (tokens[i + 1]?.type === "paragraph_open" && tokens[i + 2]?.type === "inline") {
+        tokens[i + 2].children.unshift(head);
+      } else {
+        const inline = new state.Token("inline", "", 0);
+        inline.children = [head];
+        inline.content = "";
+        const p = new state.Token("paragraph_open", "p", 1);
+        p.attrSet("class", "sb-alone");
+        tokens.splice(i + 1, 0, p, inline, new state.Token("paragraph_close", "p", -1));
+        j += 3;
+      }
+      // □：最后一块是段落就放在这段的行尾，否则（公式、列表结尾）单独一行靠右
+      if (meta.qed) {
+        if (tokens[j - 1].type === "paragraph_close" && tokens[j - 2].type === "inline") {
+          tokens[j - 2].children.push(new state.Token("semantic_qed", "", 0));
+        } else {
+          const line = new state.Token("semantic_qed_line", "", 0);
+          line.block = true;
+          tokens.splice(j, 0, line);
+        }
+      }
+      i = j;
+    }
+  });
+
+  const attr = s => escapeHtml(String(s));
+  md.renderer.rules.semantic_open = (tokens, idx) => {
+    const { type, id, status } = tokens[idx].meta;
+    const line = tokens[idx].attrGet("data-line");
+    const cls = ["sb", `sb-${type}`, status && `sb-${status}`].filter(Boolean).map(attr).join(" ");
+    return `<section class="${cls}"${id ? ` id="${attr(id)}"` : ""}${line === null ? "" : ` data-line="${line}"`}>\n`;
+  };
+  md.renderer.rules.semantic_close = () => "</section>\n";
+  // 标题：定义、引理、定理「定理 3 · 名称」单独一行；证明「证明（名称）」接在正文前面
+  md.renderer.rules.semantic_head = (tokens, idx, _options, env) => {
+    const { type, label, name } = tokens[idx].meta;
+    const nameHtml = !name ? ""
+      : type === "proof" ? `（${md.renderInline(name, env)}）`
+      : `<span class="sb-sep"> · </span><span class="sb-name">${md.renderInline(name, env)}</span>`;
+    return `<span class="sb-head"><span class="sb-label">${attr(label)}</span>${nameHtml}</span>`;
+  };
+  const qed = '<span class="sb-qed" role="img" aria-label="证毕">□</span>';
+  md.renderer.rules.semantic_qed = () => qed;
+  md.renderer.rules.semantic_qed_line = () => `<p class="sb-qed-line">${qed}</p>\n`;
+}
+
 const md = createMarkdown();
 
-// 纯文字（给摘要、搜索、字数统计用）：去掉公式、代码和 Markdown 符号
+// 纯文字（给摘要、搜索、字数统计用）：去掉公式、代码、语义块的 ::: 行和 Markdown 符号
 function plainText(markdown) {
   return markdown
+    .replace(/^:::.*$/gm, " ")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " ")
     .replace(/\$[^$\n]*\$|\\\([\s\S]*?\\\)/g, " ")
@@ -266,7 +426,7 @@ function countWords(text) {
 // 摘要：文件头写了 summary 就用它，否则取正文第一段（保留行内公式）
 function firstParagraph(markdown) {
   for (const block of markdown.split(/\n\s*\n/)) {
-    const t = block.trim();
+    const t = block.replace(/^:::.*$/gm, "").trim();   // 文章以语义块开头：去掉 ::: 行，取块里的第一段
     if (!t || /^(#|\$\$|\\\[|```|\||>|-\s|\d+\.\s|!\[)/.test(t)) continue;
     return t;
   }

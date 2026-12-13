@@ -7,7 +7,7 @@
    所有接口地址都从 window.ADMIN_BASE 出发
    ============================================================ */
 import { EditorView, basicSetup } from "codemirror";
-import { EditorState, EditorSelection, StateField, StateEffect, Prec } from "@codemirror/state";
+import { EditorState, EditorSelection, StateField, StateEffect, Prec, RangeSetBuilder } from "@codemirror/state";
 import { keymap, Decoration, MatchDecorator, ViewPlugin } from "@codemirror/view";
 import { indentWithTab, isolateHistory } from "@codemirror/commands";
 import { notationFields, writingPreferences, symbolTex, preferredCommand, protectedAt, checkWriting } from "./writing.js";
@@ -130,6 +130,24 @@ const texCommands = ViewPlugin.fromClass(class {
   update(u) { this.decorations = TEX_CMD.updateDeco(u, this.decorations); }
 }, { decorations: v => v.decorations });
 const TEX_CMD = new MatchDecorator({ regexp: /\\[A-Za-z]+/g, decoration: Decoration.mark({ class: "cm-texcmd" }) });
+
+// 语义块的 ::: 行整行上色，一眼看出块从哪里开始、到哪里结束
+const FENCE_LINE = Decoration.line({ class: "cm-sbfence" });
+const blockFences = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = this.build(view); }
+  update(u) { if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view); }
+  build(view) {
+    const builder = new RangeSetBuilder();
+    for (const { from, to } of view.visibleRanges) {
+      for (let pos = from; pos <= to;) {
+        const line = view.state.doc.lineAt(pos);
+        if (/^:::/.test(line.text)) builder.add(line.from, line.from, FENCE_LINE);
+        pos = line.to + 1;
+      }
+    }
+    return builder.finish();
+  }
+}, { decorations: v => v.decorations });
 
 // ============================================================
 // LaTeX 补全：输入 \ 后出现；带参数的命令是片段，Tab 在空位之间跳
@@ -333,6 +351,7 @@ const extensions = [
   pastedStyles,
   syntaxHighlighting(highlight),
   texCommands,
+  blockFences,
   errorLines,
   // Leave dollar delimiters to the author or the formula shortcuts.
   EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } }]),
@@ -387,6 +406,38 @@ $("#insert-vector").onclick = () => {
   $("#vector-form").value = writing.vector;
 };
 $("#insert-matrix").onclick = () => insertObject(writing.matrix, "A");
+// 插入语义块：选中了文字就把选中的那几行包成块；没选就在当前行（空行）或下一行放一个空块，
+// 光标停在类型后面，可以接着写名称
+$("#insert-block").onchange = event => {
+  const open = event.target.value;
+  event.target.value = "";
+  if (!open) return;
+  const { state } = view;
+  const sel = state.selection.main;
+  let changes, cursor;
+  if (!sel.empty) {
+    const first = state.doc.lineAt(sel.from), last = state.doc.lineAt(sel.to);
+    const inner = state.sliceDoc(first.from, last.to);
+    changes = { from: first.from, to: last.to, insert: `::: ${open}\n${inner}\n:::` };
+    cursor = first.from + 4 + open.length;
+  } else {
+    const line = state.doc.lineAt(sel.head);
+    const at = line.text.trim() ? line.to : line.from;
+    const before = line.text.trim() ? "\n\n" : "";
+    changes = { from: at, to: line.text.trim() ? at : line.to, insert: `${before}::: ${open}\n\n:::` };
+    cursor = at + before.length + 4 + open.length;
+  }
+  // 类型后面留一个空格、光标停在空格后写名称；带 {status=…} 的证明一般不写名称，光标跳到下一行
+  // （两种情况都是 cursor + 1：一个是空格之后，一个是换行之后）
+  const named = !open.includes("{");
+  const text = changes.insert.replace(`::: ${open}\n`, `::: ${open}${named ? " " : ""}\n`);
+  view.dispatch({
+    changes: { ...changes, insert: text },
+    selection: { anchor: cursor + 1 },
+    userEvent: "input",
+  });
+  view.focus();
+};
 $("#insert-symbol").onchange = event => {
   const key = event.target.value;
   if (!key) return;
