@@ -65,7 +65,19 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 字体只复制本站用到的 @fontsource 切片；纸纹 PNG 由构建脚本生成。
 - 验证改动：`npm run build` 无警告，`npm run dev` 在桌面和手机宽度下都看一遍。
 
-## 5. 待办
+## 5. 版本号
+
+- 本站当前版本在根目录 `version.json` 的 `version` 字段（大版本.小版本，例如 2.8）。
+  小版本 = 本大版本以来改动网站本身的提交数；只改 `ignore` 里路径的提交（文章和文章图片）不算，合并提交不算。
+- **不要手改 version.json。** 每次 `git commit` 时 `.githooks/pre-commit` 会自动算好并一起提交
+  （`npm install` 时会设置 `core.hooksPath`；新克隆没装依赖时手动运行 `node scripts/version.mjs --install`）。
+  所以不要用 `--no-verify` 跳过钩子。
+- 开新大版本由用户决定；用户说开时运行 `npm run release:major`，下一次提交就是 N.0。
+- 合并冲突或 `--amend` 之后版本可能差 1：运行 `node scripts/version.mjs --sync` 重算（不管它，下次提交也会自动纠正）。
+- `package.json` 里的 `version` 不是网站版本，不用管。
+- `scripts/version.mjs` 在 Home、Blog、X-UI 三个仓库里是同一份，改的时候三处一起改。
+
+## 6. 待办
 
 1. 关于页
 2. 第二阶段：反馈、搜索 LaTeX、修订历史、定理 / 证明的 Markdown 写法、音乐播放器（音源须有合法授权）
