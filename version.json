@@ -1,5 +1,6 @@
 {
-  "version": "2.9",
+  "version": "2.10",
+  "date": "2026-12-13",
   "major": 2,
   "after": "fe195c6e1567f84922bb2702a0826947709e0494",
   "ignore": [

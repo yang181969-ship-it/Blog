@@ -37,12 +37,17 @@ const DIST = path.join(ROOT, "dist");
 const CONTENT = path.join(ROOT, "content");
 const SRC = path.join(ROOT, "src");
 
+// 版本号由 git 钩子维护（见 scripts/version.mjs），这里只读
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "version.json"), "utf8"));
+
 export const SITE = {
   name: "Ethan Xu",
   title: "Notes & Essays",
   description: "关于数学、科学与思想的记录。",
   url: "https://blog.yang181969.com",
   hub: "https://yang181969.com",
+  version: VERSION.version,
+  updated: VERSION.date,
 };
 
 // ============================================================
@@ -504,6 +509,7 @@ function indexPage({ categories, posts, cat, pagePath, canonical, ctx }) {
     yearsHidden: groups.length ? "" : " hidden",
     filterName: name,
     count: list.length,
+    updated: formatDate(SITE.updated),
     list: listHtml,
     data: JSON.stringify(data).replace(/</g, "\\u003c"),
   });
@@ -855,6 +861,8 @@ ${rssItems}
 `);
 
   const urls = ["/", "/diary/", ...categoryPages.map(catUrl), ...posts.map(p => p.url)];
+  // 主站动态页跨域读取这个文件显示「各站版本」（_headers 里允许跨域）
+  write("version.json", JSON.stringify({ version: SITE.version, date: SITE.updated }) + "\n");
   write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(u => `<url><loc>${SITE.url}${u}</loc></url>`).join("\n")}

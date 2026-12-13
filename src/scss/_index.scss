@@ -68,6 +68,15 @@
 .empty, .count { font: 13px var(--f-ui); color: var(--muted); text-align: center; margin: 2.4em 0 0; }
 .empty { margin: 2.4em 0; }
 
+// 落款：版本、更新日期、主站动态
+.colophon {
+  font: 12px var(--f-ui); color: var(--muted); opacity: .8;
+  text-align: center; margin: .7em 0 0;
+  font-variant-numeric: tabular-nums;
+  a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  a:hover { color: var(--ink); text-decoration-color: currentColor; }
+}
+
 // 双栏：年份在左栏导航里有了，列表里改成每组上方的小标题
 @media (min-width: $two) {
   body.has-aside {
