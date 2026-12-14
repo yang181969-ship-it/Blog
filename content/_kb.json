@@ -25,6 +25,47 @@
       "body": "设 $p$ 为奇素数，$\\zeta = e^{i\\frac{2\\pi}{p}}$ 为 $p$ 次[[单位根]]，称\n\n$$\ng(p) = \\sum_{k=0}^{p-1} \\zeta^{k^2}\n$$\n\n为模 $p$ 的二次 Gauss 和。其值为\n\n$$\ng(p) =\n\\begin{cases}\n\\sqrt{p}, & p \\equiv 1 \\pmod 4, \\\\\ni\\sqrt{p}, & p \\equiv 3 \\pmod 4.\n\\end{cases}\n$$\n\n由于 $k^2 \\equiv (p - k)^2 \\pmod p$，也可以写成 $g(p) = 1 + 2\\sum_{r} \\zeta^{r}$，其中 $r$ 取遍模 $p$ 的二次剩余（$1 \\leqslant r \\leqslant p - 1$）。\n\n::: proof {status=sketch}\n记 $\\left(\\frac{a}{p}\\right)$ 为 Legendre 符号。同余方程 $k^2 \\equiv a \\pmod p$ 恰有 $1 + \\left(\\frac{a}{p}\\right)$ 个解，又 $\\sum_{a=0}^{p-1} \\zeta^a = 0$，所以\n\n$$\ng(p) = \\sum_{a=0}^{p-1} \\left(1 + \\left(\\frac{a}{p}\\right)\\right) \\zeta^a = \\sum_{a=1}^{p-1} \\left(\\frac{a}{p}\\right) \\zeta^a.\n$$\n\n平方后令 $b = at$：\n\n$$\n\\begin{aligned}\ng(p)^2 &= \\sum_{t=1}^{p-1} \\left(\\frac{t}{p}\\right) \\sum_{a=1}^{p-1} \\zeta^{a(1+t)} \\\\\n&= \\left(\\frac{-1}{p}\\right)(p - 1) - \\sum_{t \\neq p-1} \\left(\\frac{t}{p}\\right) = \\left(\\frac{-1}{p}\\right) p,\n\\end{aligned}\n$$\n\n即 $g(p)^2 = (-1)^{\\frac{p-1}{2}} p$，这就确定了 $g(p)$ 的值，只差一个正负号。符号的确定是难点：Gauss 为此花了四年。\n:::\n"
     },
     {
+      "id": "quadratic-residue",
+      "discipline": "math",
+      "title": "二次剩余",
+      "en": "quadratic residue",
+      "aliases": [
+        "平方剩余",
+        "二次非剩余"
+      ],
+      "kind": "definition",
+      "tags": [
+        "数论"
+      ],
+      "see": [
+        "gauss-sum"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Quadratic_residue"
+      ],
+      "body": "设 $p$ 为奇素数，$p \\nmid a$。若同余方程\n\n$$\nx^2 \\equiv a \\pmod{p}\n$$\n\n有解，则称 $a$ 为模 $p$ 的二次剩余，否则称 $a$ 为模 $p$ 的二次非剩余。\n\n在 $1, 2, \\ldots, p - 1$ 中，二次剩余和二次非剩余各有 $\\frac{p-1}{2}$ 个，二次剩余就是 $1^2, 2^2, \\ldots, \\left(\\frac{p-1}{2}\\right)^2$ 模 $p$ 的余数。例如模 $17$ 的二次剩余是\n\n$$\n1, 2, 4, 8, 9, 13, 15, 16.\n$$\n\n二次剩余对乘法封闭：两个二次剩余之积是二次剩余，二次剩余与二次非剩余之积是二次非剩余，两个二次非剩余之积是二次剩余。\n\n$-1$ 是模 $p$ 的二次剩余，当且仅当 $p \\equiv 1 \\pmod{4}$。\n\n::: proof {status=sketch}\n若 $x^2 \\equiv y^2 \\pmod{p}$，则 $p \\mid (x - y)(x + y)$，所以 $y \\equiv \\pm x$。于是 $1^2, 2^2, \\ldots, \\left(\\frac{p-1}{2}\\right)^2$ 两两不同余，且 $k^2 \\equiv (p - k)^2$，二次剩余恰有 $\\frac{p-1}{2}$ 个。乘法的性质由 $x^2 y^2 = (xy)^2$ 与计数得到；最后一条由 Euler 判别法 $a^{\\frac{p-1}{2}} \\equiv \\pm 1 \\pmod{p}$ 得到。\n:::\n"
+    },
+    {
+      "id": "right-triangle-altitude",
+      "discipline": "math",
+      "title": "射影定理",
+      "en": "geometric mean theorem",
+      "aliases": [
+        "直角三角形射影定理",
+        "欧几里得定理"
+      ],
+      "kind": "theorem",
+      "tags": [
+        "平面几何",
+        "三角形"
+      ],
+      "see": [],
+      "links": [
+        "https://en.wikipedia.org/wiki/Geometric_mean_theorem"
+      ],
+      "body": "在 $\\triangle ABC$ 中，$\\angle ACB = 90^\\circ$，$CD$ 是斜边 $AB$ 上的高，则\n\n$$\nCD^2 = AD \\cdot DB, \\qquad AC^2 = AD \\cdot AB, \\qquad BC^2 = BD \\cdot BA.\n$$\n\n也就是说，斜边上的高是两直角边在斜边上的射影的比例中项；每条直角边是它在斜边上的射影与斜边的比例中项。\n\n第一式给出了用尺规作 $\\sqrt{a}$ 的方法：在直线上依次截取 $AD = a$、$DB = 1$，以 $AB$ 为直径作圆，过 $D$ 作 $AB$ 的垂线交圆于 $C$，则 $CD = \\sqrt{a}$。\n\n::: proof\n$\\angle ACD$ 与 $\\angle CBD$ 都与 $\\angle A$ 互余，所以 $\\angle ACD = \\angle CBD$，从而 $\\triangle ADC \\sim \\triangle CDB$，得 $\\dfrac{AD}{CD} = \\dfrac{CD}{DB}$，即 $CD^2 = AD \\cdot DB$。同理由 $\\triangle ACD \\sim \\triangle ABC$、$\\triangle CBD \\sim \\triangle ABC$ 得另外两式。\n:::\n"
+    },
+    {
       "id": "root-of-unity",
       "discipline": "math",
       "title": "单位根",
@@ -45,6 +86,27 @@
         "https://en.wikipedia.org/wiki/Root_of_unity"
       ],
       "body": "满足 $z^n = 1$ 的复数 $z$ 称为 $n$ 次单位根（$n \\in \\mathbb{N}_{>0}$）。记 $\\omega = e^{i\\frac{2\\pi}{n}}$，则 $n$ 次单位根恰有 $n$ 个：\n\n$$\n\\omega^k = e^{i\\frac{2k\\pi}{n}} = \\cos\\frac{2k\\pi}{n} + i\\sin\\frac{2k\\pi}{n}, \\quad k = 0, 1, \\ldots, n - 1.\n$$\n\n若 $z^n = 1$，且对任意 $1 \\leqslant m < n$ 都有 $z^m \\neq 1$，则称 $z$ 为 $n$ 次本原单位根。$\\omega^k$ 是本原单位根当且仅当 $\\gcd(k, n) = 1$。\n\n$n \\geqslant 2$ 时，全体 $n$ 次单位根之和为零：\n\n$$\n\\sum_{k=0}^{n-1} \\omega^k = \\frac{\\omega^n - 1}{\\omega - 1} = 0.\n$$\n"
+    },
+    {
+      "id": "vieta-formulas",
+      "discipline": "math",
+      "title": "Vieta 定理",
+      "en": "Vieta's formulas",
+      "aliases": [
+        "韦达定理",
+        "根与系数的关系",
+        "Vieta 公式"
+      ],
+      "kind": "theorem",
+      "tags": [
+        "代数",
+        "多项式"
+      ],
+      "see": [],
+      "links": [
+        "https://en.wikipedia.org/wiki/Vieta%27s_formulas"
+      ],
+      "body": "若一元二次方程 $ax^2 + bx + c = 0$（$a \\neq 0$）的两根为 $x_1, x_2$，则\n\n$$\nx_1 + x_2 = -\\frac{b}{a}, \\qquad x_1 x_2 = \\frac{c}{a}.\n$$\n\n反过来，若已知两数之和 $s$ 与积 $p$，这两个数就是方程\n\n$$\nx^2 - sx + p = 0\n$$\n\n的两根，即 $\\dfrac{s \\pm \\sqrt{s^2 - 4p}}{2}$。只要 $s$、$p$ 能用四则运算和二次根号表示，这两个数也能。\n\n一般地，$n$ 次多项式 $a_n x^n + a_{n-1} x^{n-1} + \\cdots + a_0$ 的 $n$ 个根 $x_1, \\ldots, x_n$ 满足\n\n$$\n\\sum_{1 \\leqslant i_1 < \\cdots < i_k \\leqslant n} x_{i_1} x_{i_2} \\cdots x_{i_k} = (-1)^k \\frac{a_{n-k}}{a_n}, \\qquad k = 1, 2, \\ldots, n.\n$$\n\n::: proof\n由 $a_n x^n + \\cdots + a_0 = a_n (x - x_1)(x - x_2) \\cdots (x - x_n)$，展开右边，比较 $x^{n-k}$ 的系数即得。\n:::\n"
     }
   ],
   "titles": {}

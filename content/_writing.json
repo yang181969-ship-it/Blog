@@ -1,0 +1,20 @@
+{
+  "_说明": "写作后台的写作偏好（首选符号、检查开关），在后台「写作偏好」里修改。",
+  "prefs": {
+    "leq": "leqslant",
+    "geq": "geqslant",
+    "emptyset": "varnothing",
+    "vector": "boldsymbol",
+    "matrix": "boldsymbol",
+    "diff": "italic",
+    "euler": "italic",
+    "imaginary": "italic",
+    "expand": true,
+    "autocorrect": true,
+    "normalize": true,
+    "notation": true,
+    "punctuation": true,
+    "english": true,
+    "spacing": true
+  }
+}
