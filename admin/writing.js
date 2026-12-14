@@ -90,8 +90,6 @@ const isLetter = ch => !!ch && /[A-Za-z]/.test(ch);
 const punctuation = { ",": "，", ".": "。", ";": "；", ":": "：", "!": "！", "?": "？" };
 const HALF_PUNCT = { "，": ",", "、": ",", "；": ";", "：": ":", "！": "!", "？": "?", "。": ".", "（": "(", "）": ")" };
 const FULL_PUNCT = "，。；：！？、）》」』”’（《「『“‘";
-// 英文缩写和人名首字母后面的点不是句号
-const ABBREVIATION = /(?:^|[^A-Za-z])(?:e\.g|i\.e|etc|vs|cf|al|Fig|Eq|No|Vol|pp|Mr|Mrs|Dr|St|Jr|[A-Z])$/;
 
 // ---- 公式里的规则用到的表 ----
 // 必须写成命令的运算符（长的放前面）
@@ -252,14 +250,9 @@ export function checkWriting(text, tree, prefs) {
         report(m.index, at, "英文段落用英文标点「" + half + "」", half + (/[A-Za-z0-9$(*_]/.test(text[at] || "") ? " " : ""));
       }
     }
-    // 半角标点 → 中文标点（前或后是中文时）
-    for (const m of proseMatches(/(?<=[\p{Script=Han}A-Za-z0-9])( *)([,.;:!?])(?![.\d])(?:( *)(?=[\p{Script=Han}$“「（])|(?=\r?\n|$))/gu)) {
+    // 半角标点 → 中文标点：只在紧跟中文时。字母、数字、公式后面用英文标点（作者的习惯：「则有 $OB=a+b$.」「点 A.」）
+    for (const m of proseMatches(/(?<=\p{Script=Han})( *)([,.;:!?])(?![.\d])(?:( *)(?=[\p{Script=Han}$“「（])|(?=\r?\n|$))/gu)) {
       const from = m.index, to = from + m[0].length;
-      if (!isHan(text[from - 1]) && !isHan(text[to])) continue;
-      if (m[2] === ".") {
-        const before = text.slice(lineStartOf(from), from);
-        if (/^[ \t]*(?:#{1,6}[ \t]+)?\d+(?:\.\d+)*$/.test(before) || ABBREVIATION.test(before)) continue;
-      }
       const full = punctuation[m[2]];
       report(from, to, "中文标点改为「" + full + "」", full);
     }
@@ -319,20 +312,7 @@ export function checkWriting(text, tree, prefs) {
       if (left && left[1] !== " ") report(from - left[1].length, from, "行内公式前留一个空格", " ");
       if (right && right[1] !== " ") report(to, to + right[1].length, "行内公式后留一个空格", " ");
     }
-    // 行内公式后面紧跟的半角标点：中文句子里改成中文标点
-    if (inline && !display && prefs.punctuation) {
-      const m = text.slice(to).match(/^( *)([,.;:!?])(?![.\w])( *)/);
-      if (m && inProse(to, to + m[0].length)) {
-        const end = to + m[0].length, next = text[end];
-        const leftHan = /\p{Script=Han}[ *_]*$/u.test(text.slice(lineStartOf(from), from));
-        const full = punctuation[m[2]];
-        if (isHan(next) || ((next === undefined || next === "\n" || next === "\r") && leftHan)) {
-          report(to, end, "中文标点改为「" + full + "」", full);
-        } else if (next === "$" && leftHan && m[2] === ",") {
-          report(to, end, "两个公式之间用中文标点「，」或「、」", "，", "text", { batch: false });
-        }
-      }
-    }
+    // 行内公式后面紧跟的半角标点不改：公式后用英文标点（作者的习惯）
 
     const open = /^(\$\$|\$|\\\(|\\\[)/.exec(formula)?.[0] || "";
     const close = { "$$": "$$", "$": "$", "\\(": "\\)", "\\[": "\\]" }[open] || "";

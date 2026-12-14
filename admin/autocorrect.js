@@ -40,8 +40,7 @@ export function inFormula(state, pos) {
 // ============================================================
 // 打字时自动纠正（写作偏好「输入时自动转换标点」可以关）
 //   正文：紧跟在中文后面打的 , . ; : ! ? ( ) " 换成中文标点；「。」后再打 . 变成「……」
-//         行内公式后面接的标点，公式前面是中文时也换（设 $x$, → 设 $x$，）
-//         中文后面的一个英文单词后面打的 , ; : ! ? 也换（用到 Gauss, → 用到 Gauss，）；. 不换（Fig. 这类缩写）
+//         字母、数字、行内公式后面打的标点不换（作者的习惯：公式、字母后面用英文标点）
 //         英文段落（到这里为止没有汉字）里输入法打出的 ，。；：！？（） 换成英文标点，句末标点后带一个空格
 //   漏掉的由「保存时自动规范」兜底（admin.js 用 writing.js 的 normalizeText）
 //   公式：输入法打出的全角符号换成半角（，→ ,  ……→ ^  ——→ _  、→ \ 等，见 IME_IN_MATH）
@@ -52,8 +51,6 @@ export function inFormula(state, pos) {
 const isHan = ch => !!ch && /\p{Script=Han}/u.test(ch);
 const FULL_PUNCT = { ",": "，", ".": "。", ";": "；", ":": "：", "!": "！", "?": "？" };
 const HALF_PUNCT = { "，": ", ", "、": ", ", "；": "; ", "：": ": ", "！": "! ", "？": "? ", "。": ". ", "（": "(", "）": ")" };
-// 一个英文单词，前面（隔着最多一个空格）是中文或中文标点
-const WORD_AFTER_CHINESE = /[\p{Script=Han}，。；：！？、“（”）][ ]?[A-Za-z][A-Za-z'-]*$/u;
 
 // 光标所在段落从开头到 pos 的正文（去掉行内公式和代码）：有没有汉字、有没有英文单词
 function paragraphBefore(state, pos) {
@@ -105,15 +102,6 @@ function revertAutoFix(view) {
 // 越过已经存在的右括号 / 右引号（不再多插一个）
 function skipOver(view, from, to) {
   view.dispatch({ changes: { from, to }, selection: { anchor: from + 1 }, userEvent: "input.autofix" });
-}
-
-// pos 前面刚好是一个行内公式的结尾 $，而公式前面是中文
-function afterChineseFormula(state, pos) {
-  if (state.sliceDoc(pos - 1, pos) !== "$") return false;
-  const tree = ensureSyntaxTree(state, pos, 50);
-  const node = tree && mathAt(tree, pos);
-  if (!node || node.to !== pos || node.name !== "InlineMath") return false;
-  return /\p{Script=Han}[ *_]*$/u.test(state.sliceDoc(state.doc.lineAt(node.from).from, node.from));
 }
 
 // 公式里的关系符号：前面补一个空格（紧跟着 { ( & 时不补），后面留一个空格
@@ -178,8 +166,7 @@ function correctTyping(view, from, text, prev) {
   if (text === "." && prev && prev.at === from && (prev.text === "。" || prev.text === "……")) {
     return autoFix(view, prev.from, to, "……", { original: prev.text === "。" ? ".." : "..." });
   }
-  if (FULL_PUNCT[text] && (chinese || afterChineseFormula(state, from))) return autoFix(view, from, to, FULL_PUNCT[text]);
-  if (FULL_PUNCT[text] && text !== "." && WORD_AFTER_CHINESE.test(lineBefore)) return autoFix(view, from, to, FULL_PUNCT[text]);
+  if (FULL_PUNCT[text] && chinese) return autoFix(view, from, to, FULL_PUNCT[text]);
   // 括号：closeBrackets 打 ( 时会插入一对 ()
   if ((text === "(" || text === "()") && (chinese || /[，。；：！？、“（]/.test(before))) {
     return text === "()" ? autoFix(view, from, to, "（）", { cursor: from + 1, back: 1 }) : autoFix(view, from, to, "（");

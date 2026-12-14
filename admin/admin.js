@@ -856,6 +856,25 @@ function updateState(text, cls) {
 function changed() {
   updateState();
   render();
+  scheduleAutosave();
+}
+
+// ----- 自动保存：已经存成文件的文章 / 条目，停笔 3 秒就存（一直在写也最多 30 秒存一次）-----
+//   只写本地文件，不发布；不做「保存时自动规范」（免得改动正在写的字），规范留给手动保存和发布
+//   新文章、新条目还没有文件名，等第一次手动保存
+const AUTOSAVE_IDLE = 3000, AUTOSAVE_MAX = 30000;
+let autosaveTimer = 0, dirtySince = 0;
+function scheduleAutosave() {
+  clearTimeout(autosaveTimer);
+  if (!doc.path || doc.returnTo || !dirty()) { dirtySince = 0; return; }
+  if (!dirtySince) dirtySince = Date.now();
+  const wait = Math.max(0, Math.min(AUTOSAVE_IDLE, dirtySince + AUTOSAVE_MAX - Date.now()));
+  autosaveTimer = setTimeout(autosave, wait);
+}
+async function autosave() {
+  if (saving) { autosaveTimer = setTimeout(autosave, 1000); return; }
+  if (!doc.path || doc.returnTo || !dirty()) return;
+  try { await save({ auto: true }); } catch { /* 状态栏已经显示「自动保存失败」，下次改动再试 */ }
 }
 
 form.addEventListener("input", e => {
@@ -1108,9 +1127,11 @@ for (const [id, key] of [["#seg-paper", "paper"], ["#seg-mode", "mode"], ["#seg-
 // ============================================================
 // 保存
 // ============================================================
-async function save() {
+async function save({ auto = false } = {}) {
   if (saving) return;
-  if (doc.kind === "entry") return saveEntry();
+  clearTimeout(autosaveTimer);
+  dirtySince = 0;
+  if (doc.kind === "entry") return saveEntry({ auto });
   const { kind, folder, data } = readForm();
   if (!data.date) { data.date = today(); F("date").value = data.date; }
   // 日记没写 slug：用日期（同一天第二篇加 -2）
@@ -1121,34 +1142,38 @@ async function save() {
     data.slug = slug;
     F("slug").value = slug;
   }
-  const normalized = normalizeOnSave();
+  const normalized = auto ? 0 : normalizeOnSave();
+  const sent = body();
   saving = true;
   updateState();
   try {
-    const out = await api("save", { path: doc.path, kind, folder, data, body: body() });
+    const out = await api("save", { path: doc.path, kind, folder, data, body: sent });
     doc = { ...doc, path: out.path, kind, folder, data };
     if (kind === "problem") F("slug").value = numberOf(out.path);   // 新杂题：显示分到的编号
-    saved = snapshot();
+    saved = JSON.stringify({ ...readForm(), body: sent });
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
     saving = false;
     updateCrumb();
-    updateState(normalized ? `已保存，自动规范了 ${normalized} 处（Ctrl Z 可撤销）` : "");
-    render(0);   // 保存时可能自动补了日期 / slug，提示要跟着更新
+    updateState(auto ? (dirty() ? "" : `已自动保存 ${clock()}`) : normalized ? `已保存，自动规范了 ${normalized} 处（Ctrl Z 可撤销）` : "");
+    if (auto) scheduleAutosave();
+    else render(0);   // 保存时可能自动补了日期 / slug，提示要跟着更新
     if (kind !== "diary") localStorage.setItem("admin-last-folder", folder);
     if (kind === "blog") localStorage.setItem("admin-last-type", data.type);
     await loadList();
   } catch (err) {
     saving = false;
-    updateState(`保存失败：${err.message}`, "error");
+    updateState(`${auto ? "自动" : ""}保存失败：${err.message}`, "error");
     throw err;
   }
 }
+const clock = () => new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 $("#btn-save").addEventListener("click", () => save().catch(() => {}));
 
 // 保存条目：写进 Knowledge/entries/<学科>/<id>.md；改了 id 时服务器同时改掉所有 [[旧 id]]
 //   从文章的「新建条目」过来的：保存后回到那篇文章原来的位置
-async function saveEntry() {
+async function saveEntry({ auto = false } = {}) {
   const form0 = readForm();
+  if (auto && form0.id !== doc.id) return;   // 正在改 id：等手动保存
   const id = form0.id || idFrom(form0.data.en);
   if (!id) {
     updateState("请写条目 id（小写英文和连字符，如 gauss-sum），或者先填英文名", "error");
@@ -1156,15 +1181,16 @@ async function saveEntry() {
     throw new Error("没有条目 id");
   }
   F("kbid").value = id;
-  const normalized = normalizeOnSave();
+  const normalized = auto ? 0 : normalizeOnSave();
   const { folder, data } = readForm();
+  const sent = body();
   saving = true;
   updateState();
   try {
-    const out = await api("kb-save", { path: doc.path, id, discipline: folder, data, body: body() });
+    const out = await api("kb-save", { path: doc.path, id, discipline: folder, data, body: sent });
     const back = doc.returnTo;
     doc = { ...doc, path: out.path, id: out.id, folder, data, returnTo: null };
-    saved = snapshot();
+    saved = JSON.stringify({ ...readForm(), body: sent });
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
     saving = false;
     updateCrumb();
@@ -1177,12 +1203,17 @@ async function saveEntry() {
       updateState(`已保存条目「${data.title}」，回到了原来的位置`);
       return;
     }
+    if (auto) {
+      updateState(dirty() ? "" : `已自动保存 ${clock()}`);
+      scheduleAutosave();
+      return;
+    }
     const notes = [normalized && `自动规范了 ${normalized} 处`, out.rewritten && `改 id 时更新了 ${out.rewritten} 个文件里的引用`].filter(Boolean);
     updateState(notes.length ? `已保存，${notes.join("，")}` : "");
     render(0);
   } catch (err) {
     saving = false;
-    updateState(`保存失败：${err.message}`, "error");
+    updateState(`${auto ? "自动" : ""}保存失败：${err.message}`, "error");
     throw err;
   }
 }
@@ -1376,9 +1407,8 @@ const dlgFoot = $("#publish-foot");
 const CODE = { "??": "新", A: "新", M: "改", D: "删", R: "移", AM: "新", MM: "改" };
 
 async function openPublish() {
-  if (!doc.path || dirty()) {
-    try { await save(); } catch { return; }
-  }
+  // 总是先保存一次：自动保存不做「保存时自动规范」，发布前补上
+  try { await save(); } catch { return; }
   dlgBody.innerHTML = `<p class="muted">正在检查改动…</p>`;
   dlgFoot.innerHTML = "";
   dlg.showModal();

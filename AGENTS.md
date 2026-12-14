@@ -69,6 +69,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   每次纠正单独进撤销记录，紧接着按退格恢复原样；改了以后跑 `npm run test:autocorrect`（无头浏览器里真实输入）。
   保存时自动规范（偏好 `normalize`，默认开）：用 `normalizeText` 把「一键修复」反复做到没有可改的，正文合成一步可撤销的修改，
   标题、摘要、来源、用时也处理；只做 `batchFixable` 的修改，可能改变含义的（batch: false）永远不自动做。
+  标点约定：只有紧跟中文的半角标点才改成中文标点；字母、数字、行内公式后面用英文标点（「则有 $OB=a+b$.」），检查、输入、规范都不改。
+  自动保存：已经有文件的文章 / 条目停笔 3 秒就存（一直写最多 30 秒存一次），只写本地文件，不做自动规范、不改条目 id；
+  手动保存（Ctrl S）和发布前的保存才做自动规范。新文章要先手动保存一次。
   内置命令表在 `admin/latex-commands.js`；缩写表页面 `/cheatsheet/` 由 `scripts/admin-cheatsheet.mjs` 生成，改了要重启后台。
 
 - 分类：一级是学科（文件夹），二级是类型（文件头 type），用到的知识写成标签（tags）。
