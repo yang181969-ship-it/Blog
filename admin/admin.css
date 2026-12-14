@@ -154,13 +154,29 @@ a.btn { color: inherit; text-decoration: none; }
 
 /* ----- 文件头表单 ----- */
 .meta {
+  position: relative;
   display: grid; gap: 10px;
   padding: 18px 22px 14px;
   border-bottom: 1px solid var(--line);
 }
+.meta-fold { position: absolute; top: 14px; right: 14px; color: var(--muted); }
+/* 收起：表单整个藏起来，只留一行摘要 */
+.sheet.is-folded .meta { display: none; }
+.meta-sum {
+  display: flex; align-items: baseline; gap: 12px;
+  width: 100%; padding: 9px 22px; min-width: 0;
+  border: 0; border-bottom: 1px solid var(--line); background: none;
+  color: var(--ink); text-align: left; cursor: pointer; font: inherit;
+}
+.meta-sum[hidden] { display: none; }
+.meta-sum:hover { background: var(--hover); }
+.ms-title { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/1.4 var(--f-title); }
+.ms-title.is-empty { color: var(--muted); font-weight: 400; }
+.ms-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+.ms-open { flex: none; color: var(--accent); font-size: 12.5px; }
 .f-title {
   width: 100%;
-  padding: 2px 0;
+  padding: 2px 56px 2px 0;
   border: 0; background: none; outline: none;
   font: 600 24px/1.3 var(--f-title);
 }
@@ -361,6 +377,8 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
   .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 30%) minmax(490px, 1fr); overflow: auto; }
   .sheet { overflow: auto; }
   .meta { padding: 10px 12px; }
+  .meta-fold { top: 6px; right: 6px; }
+  .meta-sum { padding: 8px 12px; }
   .row { gap: 6px; }
   .editor { min-height: 160px; }
   .issues { flex: none; padding: 8px 12px; }

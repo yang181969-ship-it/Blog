@@ -47,7 +47,12 @@
 
     <!-- 右边的纸：文件头 + 编辑器 + 问题列表 -->
     <section class="sheet" aria-label="编辑">
+      <!-- 文件头收起时只留这一行：标题 · 学科 · 网址，点一下展开 -->
+      <button type="button" class="meta-sum" id="meta-sum" aria-controls="meta" aria-expanded="false" title="展开文件头" hidden>
+        <span class="ms-title"></span><span class="ms-info"></span><span class="ms-open">展开</span>
+      </button>
       <form class="meta" id="meta" autocomplete="off" spellcheck="false">
+        <button type="button" class="btn ghost small meta-fold" id="meta-fold" aria-controls="meta" aria-expanded="true" title="收起文件头，让编辑区更大">收起</button>
         <input class="f-title" name="title" placeholder="标题" aria-label="标题">
         <!-- data-only：只在某几种文章里显示（blog 博客 / diary 日记 / problem 杂题），由 #meta 的 data-kind 决定 -->
         <div class="row">

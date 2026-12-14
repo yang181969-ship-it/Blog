@@ -21,6 +21,7 @@ import { tags as t } from "@lezer/highlight";
 const BASE = window.ADMIN_BASE || "/";
 const ORIGIN = location.origin;
 const $ = s => document.querySelector(s);
+let lastEdit = 0;   // 最近一次改正文的时间（同步滚动用）
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const today = () => {
   const d = new Date();
@@ -352,6 +353,7 @@ const extensions = [
   }),
   EditorView.updateListener.of(u => {
     if (u.docChanged) {
+      lastEdit = Date.now();
       changed();
       scheduleWritingCheck();
     } else if (u.selectionSet) updatePasteButton();
@@ -786,6 +788,7 @@ function syncKind() {
   F("title").placeholder = kind === "entry" ? "条目名称，如 二次 Gauss 和" : "标题";
   $("#date-label").textContent = kind === "problem" ? "记录于" : "日期";
   renderTagPicks();
+  metaSummary();
 }
 
 // 已有标签：同一区域（博客 / 杂题）用过的标签按使用次数排，点一下加入或去掉
@@ -861,6 +864,43 @@ form.addEventListener("input", e => {
   changed();
 });
 form.addEventListener("submit", e => e.preventDefault());
+
+// ----- 文件头折叠：收起后只留一行摘要，编辑区和预览一样高；状态记在本机 -----
+const FOLD_KEY = "admin-meta-folded";
+function metaSummary() {
+  const title = F("title").value.trim();
+  const t = $("#meta-sum .ms-title");
+  t.textContent = title || "（无标题）";
+  t.classList.toggle("is-empty", !title);
+  const kind = formKind();
+  const pick = name => { const sel = F(name); const o = sel && sel.selectedOptions[0]; return o && o.value ? o.textContent.trim() : ""; };
+  const parts = [];
+  if (kind === "entry") parts.push(pick("discipline"), pick("kbkind"), F("kbid").value.trim() || F("kbid").placeholder);
+  else {
+    parts.push(pick("discipline"));
+    if (kind === "blog") parts.push(pick("type"));
+    if (kind === "problem") parts.push(pick("status"));
+    const slug = F("slug").value.trim();
+    if (slug) parts.push($("#slug-prefix").textContent + slug);
+    if (F("date").value) parts.push(F("date").value);
+    if (F("draft").checked) parts.push("草稿");
+  }
+  $("#meta-sum .ms-info").textContent = parts.filter(Boolean).join(" · ");
+}
+function setFolded(folded, focus) {
+  $(".sheet").classList.toggle("is-folded", folded);
+  $("#meta-sum").hidden = !folded;
+  $("#meta-sum").setAttribute("aria-expanded", String(!folded));
+  $("#meta-fold").setAttribute("aria-expanded", String(!folded));
+  localStorage.setItem(FOLD_KEY, folded ? "1" : "");
+  if (folded) metaSummary();
+  view.requestMeasure();
+  if (focus) (folded ? $("#meta-sum") : F("title")).focus();
+}
+$("#meta-fold").addEventListener("click", () => setFolded(true, true));
+$("#meta-sum").addEventListener("click", () => setFolded(false, true));
+form.addEventListener("input", () => { if ($(".sheet").classList.contains("is-folded")) metaSummary(); });
+setFolded(localStorage.getItem(FOLD_KEY) === "1", false);
 $("#btn-more").addEventListener("click", e => {
   const more = $("#more");
   more.hidden = !more.hidden;
@@ -997,7 +1037,10 @@ window.addEventListener("message", e => {
     frameReady = true;
     sendPrefs();
     if (lastHtml) frame.contentWindow.postMessage({ type: "update", html: lastHtml }, ORIGIN);
-  } else if (m.type === "preview:scroll") scrollEditorTo(m.line);
+  } else if (m.type === "preview:scroll") {
+    // 刚打过字时，预览重排、重载带来的滚动不是用户在翻页，不要拿来拽编辑器
+    if (Date.now() - lastEdit > 1500) scrollEditorTo(m.line);
+  }
   else if (m.type === "preview:goto") gotoLine(m.line);
   else if (m.type === "preview:figmove") figMove(m);
 });

@@ -129,9 +129,22 @@
     return cur.line + (l1 - cur.line) * Math.min(1, (y - y0) / Math.max(1, y1 - y0));
   }
 
+  // 只有用户自己滚（滚轮、触摸、键盘、拖滚动条）才回传。内容变高变矮、出错重排、
+  // 重新加载时浏览器自己调的滚动位置不算，否则编辑器会被带着跳（比如跳回顶部）。
+  var userUntil = 0, held = false;
+  function byUser() { userUntil = Date.now() + 700; }
+  window.addEventListener("wheel", byUser, { passive: true });
+  window.addEventListener("touchmove", byUser, { passive: true });
+  window.addEventListener("keydown", function (e) {
+    if (/^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End| )$/.test(e.key)) byUser();
+  });
+  window.addEventListener("mousedown", function () { held = true; });
+  window.addEventListener("mouseup", function () { held = false; byUser(); });
+
   var ticking = false;
   window.addEventListener("scroll", function () {
     if (Date.now() < driven || ticking) return;
+    if (!held && Date.now() > userUntil) return;
     ticking = true;
     requestAnimationFrame(function () { ticking = false; post({ type: "preview:scroll", line: lineAtTop() }); });
   }, { passive: true });
