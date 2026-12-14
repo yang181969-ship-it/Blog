@@ -2,10 +2,10 @@
 // 插图（scripts/figure.mjs 生成；动画播放器、线宽换算在 app.js 的「插图」一节）
 //   .fig           一张图：.fig-stage 里是 SVG（线、圆、点）+ .fig-labels（KaTeX 标签，HTML 叠在上面）
 //   --fig-k        SVG 单位 / 屏幕像素，app.js 按显示宽度设置：线宽、点的大小都按屏幕像素算，图缩小了线不变细
-//   --fig-w        size 60% 写的宽度
+//   --fig-w        size 60% 写的宽度；--fig-s 是同一个数的小数（0.6），标签字号用它换算回整栏宽
 //   颜色           {red blue green orange purple yellow gray}：.fc-* 设 --fig-c，明暗两套
 //   .fig-anim      作图动画：app.js 加控制条 .fig-ctl 和每一步的说明 .fig-cap；还没画到的东西 .fig-off
-//   ::: figure     不铺底色，「图 1 · 名称」放在图下面
+//   ::: figure     和定理块一样的淡底色，「图 1 · 名称」在左上角
 // ============================================================
 
 :root {
@@ -30,7 +30,7 @@
 // width: 100%：放在 ::: figure（弹性布局）里时不会缩成内容宽度
 .prose .fig { --fig-k: 1; width: 100%; margin: 1.8em auto; max-width: var(--fig-w, 100%); }
 .prose .sb-figure .fig { margin: 0 auto; }
-// 标签字号跟着图的宽度走（cqw）：整栏宽的图和正文一样大，侧栏、手机上的小图跟着缩小，最小 11px
+// 标签字号跟着整栏宽度走（图宽 cqw ÷ size）：size 写小了字不跟着变小；侧栏、手机上整栏变窄时跟着缩小，最小 11px
 .fig-stage { position: relative; width: 100%; container-type: inline-size; }
 .fig-svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
@@ -55,6 +55,7 @@
 .f-dotted { stroke-dasharray: 0 calc(4px * var(--fig-k)); }
 .f-faint { stroke: var(--fig-c, var(--muted)); stroke-opacity: .5; stroke-width: calc(.9px * var(--fig-k)); }
 .fe-mark { stroke: var(--fig-c, var(--muted)); stroke-width: calc(1px * var(--fig-k)); }
+.fe-dim { stroke: var(--fig-c, var(--muted)); stroke-width: calc(.85px * var(--fig-k)); }
 .fe-pt { stroke-width: calc(5.4px * var(--fig-k)); stroke-opacity: 1; }
 .fe-pt.f-faint { stroke-width: calc(3.6px * var(--fig-k)); }
 .fe-axis, .fe-tick { stroke: var(--muted); stroke-width: calc(1px * var(--fig-k)); }
@@ -64,11 +65,11 @@
   position: absolute;
   white-space: nowrap;
   line-height: 1;
-  font-size: clamp(11px, 2.5cqw, .9em);
+  font-size: clamp(11px, calc(2.5cqw / var(--fig-s, 1)), .9em);
   color: var(--fig-c, var(--fig-ink));
 }
 .fig-lb .katex { font-size: 1.08em; }
-.fig-tick { font-family: var(--f-ui); font-size: clamp(9px, 1.9cqw, .68em); color: var(--muted); }
+.fig-tick { font-family: var(--f-ui); font-size: clamp(9px, calc(1.9cqw / var(--fig-s, 1)), .68em); color: var(--muted); }
 .fig-off { visibility: hidden; }
 
 .fig-err {
@@ -77,17 +78,10 @@
   color: #B8453A; background: color-mix(in srgb, #B8453A 8%, transparent); border-radius: 4px;
 }
 
-// ::: figure：不要底色，「图 1 · 名称」放在图下面居中
-.prose .sb.sb-figure {
-  display: flex; flex-direction: column;
-  padding: 0; background: none;
-  margin: 2em 0;
-}
-.prose .sb-figure > .sb-alone { order: 2; margin: .7em 0 0; text-align: center; }
-.prose .sb.sb-figure .sb-head { display: inline; margin: 0; font-size: .88em; }
-.prose .sb-figure .sb-label { font-weight: 600; }
-.prose .sb-figure .sb-name { font-weight: 400; color: var(--muted); }
-.prose .sb-figure > p:not(.sb-alone) { order: 3; margin: .5em 0 0; font-size: .92em; }
+// ::: figure：和定理块一样的淡底色（_reader.scss 的 .sb），「图 1 · 名称」在左上角；块里其他文字排在图下面
+.prose .sb.sb-figure { display: flex; flex-direction: column; margin: 1.8em 0; }
+.prose .sb.sb-figure:not(.sb-proof) > .sb-alone { order: 0; margin: 0 0 .7em; }
+.prose .sb-figure > p:not(.sb-alone) { order: 3; margin: .6em 0 0; font-size: .92em; }
 
 // 作图动画的控制条：重来、上一步、播放 / 暂停、下一步、每一步一格（可以直接点）
 .fig-ctl {

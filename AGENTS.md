@@ -108,16 +108,18 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   ```
   :::
   ````
-  图题「图 1 · 名称」在图下面，可以 `[[#id]]` 引用（侧栏里的图也能播放）。一行一步，写作法而不是坐标：
+  整块和定理块一样铺淡底色，「图 1 · 名称」在左上角，可以 `[[#id]]` 引用（侧栏里的图也能播放）。一行一步，写作法而不是坐标：
   点 `(x, y)`、`polar(r, θ)`、`mid`、`intersect(a, b, 1|2)`（直线和圆按直线方向排、两圆从第一个圆心看左边的是 1）、
   `other(a, b, P)`（不是 P 的那个交点）、`foot`、`rotate(P, O, θ)`、`reflect(P, l)`、`incenter` / `circumcenter` / `orthocenter` / `centroid`；
   线 `line` / `seg` / `ray`、`perp(P, l)`、`parallel`、`bisector(A, B, C)`（∠ABC）、`perpbisector`；
   圆 `circle(O, P | r)`、`circle(A, B, C)`、`arc(O, A, B)`、`mark(O, P)`（圆规截取留下的一小段弧）；
-  `polygon`、`plot(式子, a, b)`（关于 x）、`lsystem(公理, "F=…", 角, 次数)`（分形）、`text(P, "$…$")`、坐标轴 `axes {ticks=1}`。
+  `polygon`、`plot(式子, a, b)`（关于 x）、`lsystem(公理, "F=…", 角, 次数)`（分形）、`text(P, "$…$")`、坐标轴 `axes {ticks=1}`；
+  尺寸线 `dim(A, B, d, "$a$")`（标 AB 的长度：平移 d，正数在 A→B 左边、负数在右边，两端短竖线，标签在外侧）。
   角用弧度（`2pi/17`、`60deg`），数字后面紧跟名字是乘法。名字大写开头或是希腊字母（`eta_0`）自动加标签，小写的（辅助对象）不加。
   样式写在行末 `{…}`：颜色 red / blue / green / orange / purple / yellow / gray，dashed、dotted、thin、thick、faint（辅助线）、
   `fill=green/0.2`、hide（只计算不画）、nolabel、`label="$\zeta^{k}$"`（循环里 `{k}` 换成当前值）、`pos=ne|n|e|…`、`away=O`（标签朝远离 O 的方向）。
-  标签位置默认在 8 个方向里自动挑离线最远的。线宽按屏幕像素（`--fig-k`），颜色、明暗跟着纸张走。
+  标签位置默认在 8 个方向里自动挑离线最远的。线宽按屏幕像素（`--fig-k`），颜色、明暗跟着纸张走；
+  标签字号按整栏宽度算（`size` 写小了字不变小，`--fig-s`）。同一篇里的图尽量同一个比例（每单位约 150px：size ≈ 宽度单位数 × 150 ÷ 694）。
   代码写错：那一行进构建警告，后台问题栏和编辑器里标出是第几行，其余照常画。
   后台预览里拖动自由点会改写编辑器里的坐标（一次拖动是一步撤销）；图没写 view 时第一次拖动先加一行 view，免得画面跟着缩放。
   改了跑 `npm run test:figure`。试样在 `博客新ui/插图试样/`（旧的独立副本，以 Blog 里的为准）。

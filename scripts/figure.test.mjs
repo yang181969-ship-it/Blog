@@ -157,3 +157,17 @@ test("函数图像和 L 系统", () => {
   assert.equal(items[1].obj.closed, true);          // Koch 雪花是闭合的
   assert.equal(items[1].obj.parts[0].length, 3 * 16 + 1);
 });
+
+test("尺寸线 dim：平移到旁边、标签在外侧；size 换算标签字号", () => {
+  const { items, errors } = evaluate('O = (0, 0)\nA = (2, 0)\ndim(O, A, -0.4, "$a$") {blue}\ndim(O, A, 0.5, "$b$")');
+  assert.deepEqual(errors, []);
+  const [down, up] = items.filter(i => i.obj.t === "dim").map(i => i.obj);
+  assert.deepEqual([down.a.y, down.b.y, down.side], [-0.4, -0.4, -1]);   // 负数在 O→A 的右边（下方）
+  assert.deepEqual([up.a.y, up.side], [0.5, 1]);
+  const { html } = renderFigure('size 60%\nO = (0, 0)\nA = (2, 0)\ndim(O, A, -0.4, "$a$") {blue}', { katex });
+  assert.match(html, /class="fe fe-dim fc-blue"/);
+  assert.match(html, /--fig-w:60%;--fig-s:0.6/);
+  // 标签朝下：translate 的纵向是 0%（标签顶边贴着尺寸线下方）
+  assert.match(html, /class="fig-lb fc-blue" style="[^"]*translate\(calc\(-50% \+ 0em\),calc\(0% \+ 0\.28em\)\)/);
+  assert.equal(evaluate("dim((0, 0), (0, 0), 1)").errors.length, 1);
+});

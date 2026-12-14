@@ -284,6 +284,14 @@ const FUNCS = {
   },
   lsystem: (axiom, rules, angle, n) => lsystem(String(axiom), rules, needNum(angle), needNum(n)),
   text: (P, s) => ({ t: "text", p: needPt(P), s: String(s) }),
+  // dim(A, B, d, "$a$")：标注 AB 的长度。尺寸线平移到 AB 旁边 d（正数在 A→B 的左边，负数在右边），两端带短竖线，标签在外侧
+  dim(A, B, d, s = "") {
+    needPt(A); needPt(B);
+    if (typeof d === "string") { s = d; d = 0; }
+    if (dist(A, B) < 1e-9) fail("dim 的两个点重合了");
+    const n = rot(unit(sub(B, A)), Math.PI / 2), off = needNum(d);
+    return { t: "dim", a: pt(A.x + n.x * off, A.y + n.y * off), b: pt(B.x + n.x * off, B.y + n.y * off), n, side: off < 0 ? -1 : 1, s: String(s) };
+  },
 };
 
 export function evaluate(src) {
@@ -494,6 +502,7 @@ function bounds(items) {
     else if (o.t === "poly") o.pts.forEach(take);
     else if (o.t === "curve") o.parts.forEach(q => q.forEach(take));
     else if (o.t === "text") take(o.p);
+    else if (o.t === "dim") { take(o.a); take(o.b); }
   }
   if (!Number.isFinite(x0)) return [-1, 1, -1, 1];
   const span = Math.max(x1 - x0, y1 - y0, 1e-6), pad = span * 0.08;
@@ -610,6 +619,16 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
     } else if (o.t === "text") {
       labels.push({ it, x: X(o.p.x), y: Y(o.p.y), text: o.s, st: { pos: "c", ...st }, free: true });
       continue;
+    } else if (o.t === "dim") {
+      // 尺寸线：两端的短竖线按屏幕像素算（±5px），标签放在尺寸线外侧
+      const t = 5 / s, tk = c => `M${P(pt(c.x - o.n.x * t, c.y - o.n.y * t))}L${P(pt(c.x + o.n.x * t, c.y + o.n.y * t))}`;
+      d = `M${P(o.a)}L${P(o.b)}${tk(o.a)}${tk(o.b)}`;
+      L = dist(o.a, o.b) * s + 20;
+      geom.push({ t: "seg", a: [X(o.a.x), Y(o.a.y)], b: [X(o.b.x), Y(o.b.y)] });
+      if (o.s) {
+        const v = [o.n.x * o.side, -o.n.y * o.side], m = Math.max(Math.abs(v[0]), Math.abs(v[1]));
+        labels.push({ it, x: X((o.a.x + o.b.x) / 2), y: Y((o.a.y + o.b.y) / 2), text: o.s, st, dir: [v[0] / m, v[1] / m] });
+      }
     }
     if (d) shapes.push({ it, html: `<path class="${cls(st, kind)}" d="${d}" data-len="${f2(L)}" ${itemAttrs(it)}${fillStyle(st)}/>`, fill: !!st.fill });
   }
@@ -650,8 +669,8 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
   const placed = [];
   const lblHtml = [];
   for (const lb of labels) {
-    let dir;
-    if (lb.st.away) {
+    let dir = lb.dir;
+    if (!dir && lb.st.away) {
       const O = (() => { try { return evaluateRef(lb.st.away); } catch { return null; } })();
       if (O) { const v = [lb.x - X(O.x), lb.y - Y(O.y)], m = Math.max(Math.abs(v[0]), Math.abs(v[1])) || 1; dir = [v[0] / m, v[1] / m]; }
     }
@@ -704,7 +723,7 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
   // 没写 size、又高又窄的图：按比例缩窄，高度不超过正文宽度
   const size = opts.size || (H > W ? Math.round(100 * W / H) : null);
   const edit = editable ? ` data-code-line="${line}"${opts.view ? " data-fixed" : ""}` : "";
-  const html = `<div class="fig${captions.length ? " fig-anim" : ""}"${attrs}${size ? ` style="--fig-w:${size}%"` : ""} ${data}${edit} data-steps="${captions.length}">` +
+  const html = `<div class="fig${captions.length ? " fig-anim" : ""}"${attrs}${size ? ` style="--fig-w:${size}%;--fig-s:${size / 100}"` : ""} ${data}${edit} data-steps="${captions.length}">` +
     `<div class="fig-stage" style="aspect-ratio:${W}/${H}">${svg}<div class="fig-labels">${lblHtml.join("")}</div></div>${steps}${errHtml}</div>`;
   return { html, errors, free };
 }
