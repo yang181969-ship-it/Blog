@@ -198,7 +198,7 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
     }),
     warnings: warnings.filter(w => !w.includes("公式有误")).map(clean),
     ...refHints(post.xrefs, kb, ext),
-    targets: [...post.targets].map(([id, t]) => ({ id, kind: t.kind, label: t.label })),
+    targets: [...post.targets].map(([id, t]) => ({ id, kind: t.kind, label: t.label, explicit: !!t.explicit })),
   };
 }
 
