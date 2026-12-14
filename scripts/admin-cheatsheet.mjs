@@ -93,6 +93,7 @@ export function cheatsheetPage({ snippets, prefs, katexCss, base }) {
     [",  ;  :  !  ?", "，；：！？", "中文句子里紧跟在一个英文单词后面（用到 Gauss, → 用到 Gauss，）；. 不换，免得 Fig. 这类缩写出错"],
     ["，。；：！？", ",  .  ;  :  !  ?", "英文段落里（这一段到光标为止没有汉字），后面自动带一个空格；紧接着再打的空格不重复"],
     ["（  ）", "(  )", "英文段落里；跟在单词后面的「(」前面自动补空格"],
+    ["【【  】】  ｜", "[[  ]]  |", "写引用 [[#id]]、[[名称|文字]] 时，中文输入法打出的方括号和竖线"],
   ].map(([typed, out, when]) => row({ render: `<span class="plain">${esc(out)}</span>`,
     cells: [`<code class="key">${esc(typed)}</code>`, esc(out), esc(when)], search: typed + " " + out + " " + when }));
   const prose = section("正文里自动转换标点", "代码、链接、网址里不转换。转换后紧接着按退格或 Ctrl Z 恢复原样。" +

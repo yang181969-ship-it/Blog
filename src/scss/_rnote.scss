@@ -1,0 +1,199 @@
+// ============================================================
+// 右侧栏：注解与引用（交互在 app.js 的「右侧栏」一节；需求见 博客新ui/知识库与右侧栏需求.md）
+//   <html data-rn-mode>：shift 让位 / drawer 抽屉 / sheet 手机底部卡片（app.js 按窗口宽度决定）
+//   html.rn-open    侧栏打开
+//   html.rn-railed  打开时左边放不下完整目录，目录换成竖线 .rn-rail
+//   --rn-w 侧栏宽 · --rn-left 侧栏左边缘 · --rn-shift 纸张左移距离 · --rn-rail-x 竖线的横坐标（都由 app.js 算好）
+// ============================================================
+@use 'tokens' as *;
+
+// ----- 正文里的引用 -----
+.xref {
+  color: inherit; cursor: pointer; border-radius: 2px;
+  transition: background-color var(--t-fast), text-decoration-color var(--t-fast);
+}
+.prose a.xref, .rnote a.xref {
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  text-decoration-color: var(--line-strong);
+}
+.xref--missing {
+  text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  text-decoration-color: var(--line);
+}
+.xref:hover { text-decoration-color: currentColor; }
+.xref:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
+.xref.is-viewing { background: var(--mark); }
+.xref--gl { margin-left: .25em; }
+.xref--gr { margin-right: .25em; }
+
+// ----- 侧栏本身 -----
+.rnote {
+  position: fixed; z-index: 14;
+  display: flex; flex-direction: column;
+  font-size: calc(var(--fs) * .95);
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  isolation: isolate;
+  opacity: 0; visibility: hidden;
+  &.is-open { opacity: 1; visibility: visible; }
+}
+.rnote-top {
+  flex: none;
+  display: flex; align-items: center; gap: 8px;
+  min-height: 52px; padding: 0 8px 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+.rnote-crumbs {
+  flex: 1; min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0;
+  font: 12.5px/1.6 var(--f-ui); color: var(--muted);
+  button { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  button:hover { color: var(--ink); }
+  .here { color: var(--ink); }
+  .sep { margin: 0 .45em; opacity: .6; }
+}
+.rnote-close { margin-left: auto; }
+.rnote-body {
+  flex: 1; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 18px 22px 24px;
+  scrollbar-width: thin;
+}
+.rnote-kind { font: 500 11px/1.6 var(--f-ui); letter-spacing: .16em; color: var(--muted); }
+.rnote-title { font: 600 1.04em/1.5 var(--f-title); margin: 0 0 .6em; }
+.rnote-empty { font: 13px/1.8 var(--f-ui); color: var(--muted); margin: 0; }
+.rnote-notice { font: 12.5px/1.6 var(--f-ui); color: var(--muted); background: var(--hover); padding: .5em .7em; border-radius: 3px; margin: 0 0 1em; }
+
+// 从正文复制过来的内容沿用正文排版，只是小一号、行距紧一点
+.rnote-prose {
+  font-size: .96em; line-height: 1.85;
+  .sb { margin: 0; }
+  .formula { margin: .7em 0; }
+  h2, h3, h4 { margin-top: 0; }
+  > :last-child { margin-bottom: 0; }
+}
+.rnote-actions {
+  display: flex; flex-wrap: wrap; gap: 6px 16px;
+  margin-top: 1.3em; padding-top: .9em; border-top: 1px solid var(--line);
+  button { font: 13px/1.4 var(--f-ui); color: var(--muted); }
+  button:hover { color: var(--ink); }
+}
+
+// ----- 让位：侧栏在纸张右边，纸张按需左移 -----
+:root[data-rn-mode="shift"] {
+  .paper { transition: transform .38s var(--ease), background-color var(--t) ease; }
+  .rnote {
+    top: 24px; bottom: 24px; left: var(--rn-left); width: var(--rn-w);
+    padding-bottom: 60px;   // 底部放右下角那三个工具
+    transform: translateX(28px);
+    transition: transform .38s var(--ease), opacity .22s ease, visibility 0s .38s;
+    &.is-open { transform: none; transition: transform .38s var(--ease), opacity .22s ease; }
+  }
+  &.rn-open .paper { transform: translateX(calc(-1 * var(--rn-shift))); }
+  &.rn-open body.with-margin-toc .aside {
+    width: min(13em, calc((100vw - var(--paper-w)) / 2 - var(--rn-shift) - 40px));
+  }
+  &.rn-open .utils {
+    left: calc(var(--rn-left) + var(--rn-w) - 12px); right: auto; bottom: 34px;
+    transform: translateX(-100%);
+    flex-direction: row; z-index: 16;
+  }
+}
+body.with-margin-toc .aside { transition: width .38s var(--ease), opacity .2s ease; }
+
+// ----- 抽屉：窗口放不下「纸 + 侧栏」时从右边滑出，盖在正文上 -----
+:root[data-rn-mode="drawer"] {
+  .rnote {
+    z-index: 45;
+    top: 12px; right: 12px; bottom: 12px; width: min(25em, calc(100vw - 24px));
+    padding-bottom: 60px;
+    box-shadow: var(--shadow-float);
+    transform: translateX(calc(100% + 24px));
+    transition: transform .32s var(--ease), opacity .2s ease, visibility 0s .32s;
+    &.is-open { transform: none; transition: transform .32s var(--ease), opacity .2s ease; }
+  }
+  &.rn-open .utils { right: 34px; bottom: 22px; flex-direction: row; z-index: 46; }
+}
+
+// ----- 手机：底部卡片 -----
+:root[data-rn-mode="sheet"] {
+  .rnote {
+    z-index: 45;
+    left: 0; right: 0; bottom: 0; max-height: 72vh;
+    border-radius: 12px 12px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: var(--shadow-float);
+    transform: translateY(100%);
+    transition: transform .3s var(--ease), opacity .2s ease, visibility 0s .3s;
+    &.is-open { transform: none; transition: transform .3s var(--ease), opacity .2s ease; }
+  }
+  .rnote-top { position: relative; padding-top: 10px; }
+  .rnote-top::before {
+    content: ""; position: absolute; top: 6px; left: 50%; margin-left: -18px;
+    width: 36px; height: 4px; border-radius: 2px;
+    background: color-mix(in srgb, var(--ink) 18%, transparent);
+  }
+  .rnote-body { padding: 14px 20px 22px; }
+}
+
+// ----- 竖线目录 -----
+:root.rn-railed body .aside { opacity: 0; visibility: hidden; }
+.rn-rail {
+  position: fixed; z-index: 13; top: 130px; left: var(--rn-rail-x, 32px);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 4px 0;
+  transform: translateX(-50%);
+  opacity: 0; visibility: hidden;
+  transition: opacity .25s ease, visibility 0s .25s, left .38s var(--ease);
+  &::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px;
+    background: var(--line-strong); transform: translateX(-50%);
+  }
+}
+:root.rn-railed .rn-rail { opacity: 1; visibility: visible; transition: opacity .3s ease .15s, left .38s var(--ease); }
+.rn-node, .rn-dot {
+  position: relative; display: grid; place-items: center;
+  background: var(--canvas); border: 1px solid var(--line-strong); border-radius: 50%;
+  color: var(--muted);
+  transition: background-color .2s, color .2s, border-color .2s;
+  &:hover { border-color: var(--ink); color: var(--ink); }
+  &.is-passed { border-color: color-mix(in srgb, var(--ink) 55%, transparent); }
+  &.is-on { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
+  &:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
+}
+.rn-node { width: 22px; height: 22px; margin: 10px 0; font: 500 11px/1 var(--f-ui); font-variant-numeric: tabular-nums; }
+.rn-dot { width: 7px; height: 7px; margin: 5px 0; }
+// 悬停才出现的标题
+.rn-tip {
+  position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
+  white-space: nowrap; pointer-events: none;
+  padding: 5px 9px; border-radius: 4px;
+  font: 400 12.5px/1.3 var(--f-ui); color: var(--ink);
+  background: var(--paper); box-shadow: var(--shadow-float);
+  opacity: 0; transition: opacity .15s;
+  .katex { font-size: 1em; }
+}
+.rn-node:hover .rn-tip, .rn-dot:hover .rn-tip, .rn-node:focus-visible .rn-tip, .rn-dot:focus-visible .rn-tip { opacity: 1; }
+
+// ----- 返回阅读位置 -----
+.rn-return {
+  position: fixed; z-index: 46; left: 50%; bottom: 22px; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 16px 9px 12px;
+  font: 13.5px/1 var(--f-ui); color: var(--ink);
+  background: var(--paper); border-radius: 999px; box-shadow: var(--shadow-float);
+  &[hidden] { display: none; }
+  svg { width: 17px; height: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rnote, .rn-rail, :root[data-rn-mode] .paper, body.with-margin-toc .aside { transition: none !important; }
+}
+
+@media print {
+  .rnote, .rn-rail, .rn-return { display: none !important; }
+  .paper { transform: none !important; }
+  .xref { text-decoration: none !important; background: none !important; }
+}

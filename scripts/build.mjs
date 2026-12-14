@@ -190,6 +190,7 @@ export function createMarkdown({ lines = false } = {}) {
   });
 
   semanticBlocks(md);
+  crossRefs(md);
 
   if (lines) {
     // 顶层的块和语义块里的第一层都带行号（后台同步滚动用）
@@ -226,25 +227,108 @@ export function createMarkdown({ lines = false } = {}) {
     return defaultLink(tokens, idx, options, env, self);
   };
 
-  // h1–h3 加锚点并收集进目录；锚点 = 标题文字（重名时加 -2、-3），分享出去的链接能看懂
-  md.renderer.rules.heading_open = (tokens, idx, options, env, self) => {
-    const token = tokens[idx];
-    const level = Number(token.tag.slice(1));
-    const inline = tokens[idx + 1];
-    if (env.headings && level <= 3) {
-      const text = inline.children.map(child =>
-        child.type === "math_inline" ? "" : child.content).join("").trim();
-      const base = text.replace(/[\s.:：，,、]+/g, "-").replace(/[^\w一-龥-]/g, "")
-        .replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || `section-${env.headings.length + 1}`;
-      let id = base;
-      for (let n = 2; env.headings.some(h => h.id === id); n++) id = `${base}-${n}`;
-      token.attrSet("id", id);
-      env.headings.push({ level, id, html: md.renderer.renderInline(inline.children, options, env) });
-    }
-    return self.renderToken(tokens, idx, options);
-  };
-
   return md;
+}
+
+// ============================================================
+// 引用：[[…]]
+//
+//   [[#cs]]          本文里写了 {#cs} 的语义块 → 显示「定理 1」；也可以是标题的锚点 → 显示标题文字
+//   [[#cs|文字]]      自定义显示的文字（表格里写 \| ）
+//   [[高斯和]]        知识库条目（步骤 2 接入；现在显示成「条目整理中」）
+//   网页上点了引用，内容显示在右侧栏（app.js）；没有 JS 时 [[#…]] 是普通的页内链接
+//   引用的编号、标题文字在这里解析，所以 h1–h3 的锚点也在这里生成（原来在渲染时生成）
+//   显示文字以数字或字母结尾、后面紧跟中文时，加 xref--gr，在两者之间留出间距（前面同理 xref--gl）
+// ============================================================
+const HAN = /\p{Script=Han}/u;
+
+function crossRefs(md) {
+  md.inline.ruler.before("link", "xref", (state, silent) => {
+    const { src, pos, posMax } = state;
+    if (src.charCodeAt(pos) !== 0x5b || src.charCodeAt(pos + 1) !== 0x5b) return false;
+    const end = src.indexOf("]]", pos + 2);
+    if (end === -1 || end + 2 > posMax) return false;
+    const inner = src.slice(pos + 2, end).replace(/\\\|/g, "|");
+    if (!inner.trim() || /[\n[\]]/.test(inner)) return false;
+    if (!silent) {
+      const bar = inner.indexOf("|");
+      const token = state.push("xref", "", 0);
+      token.meta = { target: (bar < 0 ? inner : inner.slice(0, bar)).trim(), text: bar < 0 ? "" : inner.slice(bar + 1).trim() };
+    }
+    state.pos = end + 2;
+    return true;
+  });
+
+  md.core.ruler.push("anchors_and_xrefs", state => {
+    const { tokens, env } = state;
+    const warnings = env.warnings || [];
+    const plain = children => children.map(c => c.type === "math_inline" ? "" : c.type === "xref" ? (c.meta.text || "") : c.content).join("").trim();
+
+    // h1–h3 加锚点并收集进目录；锚点 = 标题文字（重名时加 -2、-3），分享出去的链接能看懂
+    const targets = new Map();
+    if (env.headings) {
+      for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        if (token.type !== "heading_open") continue;
+        const level = Number(token.tag.slice(1));
+        if (level > 3) continue;
+        const text = plain(tokens[i + 1].children);
+        const base = text.replace(/[\s.:：，,、]+/g, "-").replace(/[^\w一-龥-]/g, "")
+          .replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || `section-${env.headings.length + 1}`;
+        let id = base;
+        for (let n = 2; env.headings.some(h => h.id === id); n++) id = `${base}-${n}`;
+        token.attrSet("id", id);
+        env.headings.push({ level, id, html: md.renderer.renderInline(tokens[i + 1].children, md.options, env) });
+        targets.set(id, { kind: "heading", label: text });
+      }
+    }
+    for (const token of tokens) {
+      if (token.type === "semantic_open" && token.meta.id) {
+        targets.set(token.meta.id, { kind: "block", label: token.meta.label, explicit: !!token.meta.attrs.id });
+      }
+    }
+
+    // 解析引用
+    for (const inline of tokens) {
+      if (inline.type !== "inline" || !inline.children) continue;
+      const where = inline.map ? `第 ${inline.map[0] + 1} 行` : "";
+      inline.children.forEach((child, k, children) => {
+        if (child.type !== "xref") return;
+        const meta = child.meta;
+        if (meta.target.startsWith("#")) {
+          meta.id = meta.target.slice(1);
+          const hit = targets.get(meta.id);
+          if (!hit) {
+            meta.kind = "missing";
+            warnings.push(`${where}：[[${meta.target}]] 找不到：本文没有这个 id 的块或标题`);
+          } else {
+            meta.kind = hit.kind;
+            if (hit.kind === "block" && !hit.explicit) warnings.push(`${where}：[[${meta.target}]] 引用的块没写 {#id}，增删块后编号会变，请给它起个 id`);
+          }
+          meta.display = meta.text || (hit ? hit.label : meta.id);
+        } else {
+          meta.kind = "missing";
+          meta.display = meta.text || meta.target;
+          warnings.push(`${where}：知识库里没有「${meta.target}」（暂时显示为「条目整理中」）`);
+        }
+        const prev = children[k - 1], next = children[k + 1];
+        const before = prev?.type === "text" ? prev.content.slice(-1) : "";
+        const after = next?.type === "text" ? next.content.charAt(0) : "";
+        meta.gapL = HAN.test(before) && /^[A-Za-z0-9]/.test(meta.display);
+        meta.gapR = HAN.test(after) && /[A-Za-z0-9]$/.test(meta.display);
+      });
+    }
+  });
+
+  md.renderer.rules.xref = (tokens, idx, _options, env) => {
+    const { kind, id, target, display, gapL, gapR } = tokens[idx].meta;
+    const cls = ["xref", `xref--${kind}`, gapL && "xref--gl", gapR && "xref--gr"].filter(Boolean).join(" ");
+    const text = md.renderInline(display, env);
+    if (kind === "missing") {
+      return `<span class="${cls}" data-xref="missing" data-name="${escapeHtml(target)}" role="button" tabindex="0">${text}</span>`;
+    }
+    return `<a class="${cls}" href="#${encodeURIComponent(id)}" data-xref="${kind}">${text}</a>`;
+  };
 }
 
 // ============================================================

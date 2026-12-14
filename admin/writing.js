@@ -208,6 +208,13 @@ export function checkWriting(text, tree, prefs) {
     return !!c && c !== "\n" && c !== "\r" && !/^(ListMark|HeaderMark|QuoteMark)$/.test(tree.resolveInner(pos, 1).name);
   };
 
+  // ---- 正文：[[…]] 引用和中文之间不留空格（网页上「定理 1」后面接中文时会自动留出间距） ----
+  if (prefs.english) {
+    const REF = String.raw`\[\[[^\[\]\n]+\]\]`;
+    const re = new RegExp(String.raw`(?<=[\p{Script=Han}，。；：！？、）」』”]) +(?=${REF})|(?<=${REF}) +(?=[\p{Script=Han}，。；：！？、（「『“])`, "gu");
+    for (const m of proseMatches(re)) report(m.index, m.index + m[0].length, "引用和中文之间不用空格（网页上会自动留出间距）", "");
+  }
+
   // ---- 正文：中英文之间的空格（含 **粗体**、*斜体* 的标记） ----
   if (prefs.english) {
     for (const m of proseMatches(/(\p{Script=Han})([*_~]*)( *)(?=[A-Za-z])|([A-Za-z])([*_~]*)( *)(?=\p{Script=Han})/gu)) {

@@ -159,6 +159,12 @@ function correctTyping(view, from, text, prev) {
     view.dispatch({ changes: { from, to }, selection: { anchor: from }, userEvent: "input.autofix" });
     return;
   }
+  // [[…]] 引用：中文输入法打出的 【【 】】 ｜ ＃ 换成半角
+  if (text === "【" && before === "【") return autoFix(view, from - 1, to, "[[", { original: "【【", back: 2 });
+  const inRef = /\[\[[^\[\]\n]*$/.test(lineBefore);
+  if (text === "】" && before === "】" && /\[\[[^\[\]\n]*】$/.test(lineBefore)) return autoFix(view, from - 1, to, "]]", { original: "】】", back: 2 });
+  if (inRef && (text === "｜" || text === "＃")) return autoFix(view, from, to, text === "｜" ? "|" : "#");
+
   // 英文段落里输入法打出的全角标点
   if (HALF_PUNCT[text] && /[A-Za-z0-9)\]$'"*_]/.test(before)) {
     const para = paragraphBefore(state, from);

@@ -14,8 +14,9 @@
   var isPost = body.classList.contains("page-post");
   if (isPost && body.classList.contains("has-aside")) {
     var paper = $(".paper");
+    // 按纸张居中时的位置算（右侧栏打开时纸会左移，不能拿移动后的位置判断）
     var syncMarginToc = function () {
-      body.classList.toggle("with-margin-toc", paper.getBoundingClientRect().left >= 190);
+      body.classList.toggle("with-margin-toc", (document.documentElement.clientWidth - paper.offsetWidth) / 2 >= 190);
     };
     syncMarginToc();
     new ResizeObserver(syncMarginToc).observe(paper);
@@ -416,6 +417,7 @@
       if (key !== spyKey) {
         spyKey = key;
         $$("[data-toc]").forEach(function (a) { a.classList.toggle("is-on", ids.indexOf(a.dataset.toc) !== -1); });
+        syncRail(ids);
         // 左栏目录比屏幕长时，让亮着的最后一项（读到的最深处）保持可见
         var aside = $(".aside"), on = aside && ids.length && $('[data-toc="' + ids[ids.length - 1] + '"]', aside);
         if (on && aside.scrollHeight > aside.clientHeight) {
@@ -442,6 +444,246 @@
     lastY = y;
   }
   window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+
+  // ============================================================
+  // 右侧栏：注解与引用（正文里的 [[…]]，由 build.mjs 的 crossRefs 生成；样式在 _rnote.scss）
+  //   让位（shift）：侧栏放在纸张右边的空白里；空白不够时整张纸左移，只移需要的那么多，正文宽度不变；
+  //     左边放不下完整目录时，目录收成竖线：一级标题 = 带序号的圆点，二级 = 小点，悬停显示标题
+  //   窗口放不下「纸 + 最窄的侧栏」时改成从右边滑出的抽屉（drawer）；手机是底部卡片（sheet）
+  //   侧栏里的引用可以接着点（查阅路径）；「在正文中定位」之后出现「返回阅读位置」
+  // ============================================================
+  var RN = { MIN: 360, MAX: 460, GAP: 24, RAIL: 64 };
+  var root = document.documentElement;
+  var paperEl = $(".paper");
+  var rnote = null, rnBody = null, rnCrumbs = null, rnReturn = null;
+  var rail = null, railNodes = [];
+  var rn = { stack: [], origin: null, saved: null, notice: "" };
+
+  function rnGeometry() {
+    var vw = root.clientWidth, pw = paperEl.offsetWidth;
+    var gutter = (vw - pw) / 2;
+    var w = Math.max(RN.MIN, Math.min(RN.MAX, vw - pw - RN.RAIL - 2 * RN.GAP));
+    var shift = Math.max(0, Math.ceil((vw + pw) / 2 - (vw - 2 * RN.GAP - w)));
+    var aside = $(".aside");
+    var tocNeed = aside ? 13 * parseFloat(getComputedStyle(aside).fontSize) + 40 : 0;
+    return {
+      mode: phone() ? "sheet" : vw >= pw + RN.MIN + 2 * RN.GAP + RN.RAIL ? "shift" : "drawer",
+      w: w, shift: shift, left: (vw + pw) / 2 - shift + RN.GAP,
+      rail: body.classList.contains("with-margin-toc") && gutter - shift < tocNeed,
+      railX: Math.max(8, (gutter - shift) / 2),
+    };
+  }
+
+  function rnLayout() {
+    if (!rnote) return;
+    var g = rnGeometry(), open = rnote.classList.contains("is-open");
+    root.dataset.rnMode = g.mode;
+    root.style.setProperty("--rn-w", g.w + "px");
+    root.style.setProperty("--rn-left", g.left + "px");
+    root.style.setProperty("--rn-shift", (open && g.mode === "shift" ? g.shift : 0) + "px");
+    root.style.setProperty("--rn-rail-x", g.railX + "px");
+    root.classList.toggle("rn-open", open);
+    root.classList.toggle("rn-railed", open && g.mode === "shift" && g.rail && !!rail);
+  }
+
+  function buildRnote() {
+    rnote = document.createElement("aside");
+    rnote.className = "rnote";
+    rnote.id = "rnote";
+    rnote.setAttribute("aria-label", "注解与引用");
+    rnote.setAttribute("tabindex", "-1");
+    rnote.innerHTML = '<div class="rnote-top"><nav class="rnote-crumbs" aria-label="查阅路径"></nav>' +
+      '<button type="button" class="ib rnote-close" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+      '<div class="rnote-body"></div>';
+    document.body.appendChild(rnote);
+    rnBody = $(".rnote-body", rnote);
+    rnCrumbs = $(".rnote-crumbs", rnote);
+
+    rnReturn = document.createElement("button");
+    rnReturn.type = "button";
+    rnReturn.className = "rn-return";
+    rnReturn.hidden = true;
+    rnReturn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-2"/></svg>返回阅读位置';
+    document.body.appendChild(rnReturn);
+
+    // 手机底部卡片：在顶栏上往下滑关闭
+    var startY = null;
+    $(".rnote-top", rnote).addEventListener("touchstart", function (e) { startY = e.touches[0].clientY; }, { passive: true });
+    $(".rnote-top", rnote).addEventListener("touchend", function (e) {
+      if (startY !== null && e.changedTouches[0].clientY - startY > 60 && root.dataset.rnMode === "sheet") rnClose();
+      startY = null;
+    });
+  }
+
+  // 竖线目录：节点来自左栏目录（一级 → 带序号的圆点，二级 → 小点，更深的不显示）
+  function buildRail() {
+    var links = $$(".aside [data-toc]");
+    if (links.length < 2) return;
+    rail = document.createElement("nav");
+    rail.className = "rn-rail";
+    rail.setAttribute("aria-label", "目录（简略）");
+    var n = 0;
+    links.forEach(function (a) {
+      var level = Number((a.parentElement.className.match(/lv(\d)/) || [0, 9])[1]);
+      if (level > 2) return;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = level === 1 ? "rn-node" : "rn-dot";
+      b.dataset.id = a.dataset.toc;
+      b.setAttribute("aria-label", a.textContent.trim());
+      b.innerHTML = (level === 1 ? String(++n) : "") + '<span class="rn-tip" aria-hidden="true">' + a.firstElementChild.innerHTML + "</span>";
+      rail.appendChild(b);
+      railNodes.push(b);
+    });
+    document.body.appendChild(rail);
+    rail.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (b) gotoHeading({ preventDefault: function () {} }, b.dataset.id);
+    });
+  }
+
+  function syncRail(ids) {
+    if (!railNodes.length) return;
+    var first = -1;
+    railNodes.forEach(function (b, i) { if (first < 0 && ids.indexOf(b.dataset.id) !== -1) first = i; });
+    railNodes.forEach(function (b, i) {
+      b.classList.toggle("is-on", ids.indexOf(b.dataset.id) !== -1);
+      b.classList.toggle("is-passed", first !== -1 && i < first);
+    });
+  }
+
+  // 一个引用 → 侧栏里的一项 { kind, id, name, title }
+  function refItem(el) {
+    var kind = el.dataset.xref;
+    if (kind === "missing") return { kind: kind, name: el.dataset.name, title: el.dataset.name.replace(/^#/, "") };
+    var id;
+    try { id = decodeURIComponent(el.getAttribute("href").slice(1)); } catch (err) { return null; }
+    var target = document.getElementById(id);
+    if (!target) return null;
+    var label = kind === "block" ? $(".sb-label", target) : null;
+    return { kind: kind, id: id, title: label ? label.textContent : textOf(target).trim() };
+  }
+  function sameItem(a, b) { return a && b && a.kind === b.kind && a.id === b.id && a.name === b.name; }
+
+  // 从正文复制一份（去掉 id、行号、高亮），里面的引用照样能点
+  function cloneForPanel(el) {
+    var c = el.cloneNode(true);
+    [c].concat($$("[id], [data-line], .flash, .is-viewing", c)).forEach(function (x) {
+      x.removeAttribute("id"); x.removeAttribute("data-line");
+      x.classList.remove("flash", "is-viewing");
+    });
+    return c;
+  }
+
+  function rnRender() {
+    var item = rn.stack[rn.stack.length - 1];
+    // 顶栏：只有一层时写这是什么；点进去以后是查阅路径
+    var kind = item.kind === "missing" ? "知识库" : item.kind === "heading" ? "本文 · 章节" : "本文 · " + item.title.replace(/\s*\d+$/, "");
+    rnCrumbs.innerHTML = rn.stack.length > 1 ? rn.stack.map(function (it, i) {
+      return i === rn.stack.length - 1 ? '<span class="here">' + esc(it.title) + "</span>"
+        : '<button type="button" data-crumb="' + i + '">' + esc(it.title) + "</button>";
+    }).join('<span class="sep">›</span>') : '<span class="rnote-kind">' + esc(kind) + "</span>";
+    var html = rn.notice ? '<p class="rnote-notice">' + esc(rn.notice) + "</p>" : "";
+    var target = item.id ? document.getElementById(item.id) : null;
+    if (item.kind === "missing") {
+      html += '<h3 class="rnote-title">' + esc(item.title) + '</h3><p class="rnote-empty">条目整理中。</p>';
+      rnBody.innerHTML = html;
+    } else {
+      html += (item.kind === "heading" ? '<h3 class="rnote-title">' + esc(item.title) + "</h3>" : "") +
+        '<div class="prose rnote-prose"></div>' +
+        '<div class="rnote-actions"><button type="button" data-locate>在正文中定位 ›</button></div>';
+      rnBody.innerHTML = html;
+      var box = $(".rnote-prose", rnBody);
+      if (item.kind === "block") box.appendChild(cloneForPanel(target));
+      else {
+        // 章节：标题后面的第一块内容
+        var next = target.nextElementSibling;
+        while (next && /^H[1-6]$/.test(next.tagName)) next = next.nextElementSibling;
+        if (next) box.appendChild(cloneForPanel(next));
+      }
+    }
+    rnBody.scrollTop = 0;
+  }
+
+  function rnOpen(item, origin) {
+    rn.notice = "";
+    if (origin) {
+      if (rnote.classList.contains("is-open") && rn.origin === origin && rn.stack.length === 1) { rnClose(); return; }
+      rn.stack = [item];
+      $$(".xref.is-viewing").forEach(function (x) { x.classList.remove("is-viewing"); });
+      origin.classList.add("is-viewing");
+      rn.origin = origin;
+    } else {
+      var at = -1;
+      rn.stack.forEach(function (it, i) { if (sameItem(it, item)) at = i; });
+      if (at >= 0) { rn.stack = rn.stack.slice(0, at + 1); rn.notice = "「" + item.title + "」已经在查阅路径里，回到了这一层。"; }
+      else rn.stack.push(item);
+    }
+    if (current) closePanel(true);
+    rnote.classList.add("is-open");
+    rnLayout();
+    rnRender();
+  }
+
+  function rnClose(keepFocus) {
+    if (!rnote || !rnote.classList.contains("is-open")) return;
+    rnote.classList.remove("is-open");
+    rnLayout();
+    $$(".xref.is-viewing").forEach(function (x) { x.classList.remove("is-viewing"); });
+    if (!keepFocus && rnote.contains(document.activeElement) && rn.origin) rn.origin.focus({ preventScroll: true });
+  }
+
+  function rnLocate(el) {
+    if (!el) return;
+    rn.saved = window.scrollY;
+    openFold(el);
+    if (root.dataset.rnMode !== "shift") rnClose(true);
+    el.scrollIntoView({ block: "center", behavior: motion() });
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+    setTimeout(function () { el.classList.remove("flash"); }, 1700);
+    rnReturn.hidden = false;
+  }
+
+  if (isPost && prose && $("[data-xref]", prose)) {
+    buildRnote();
+    buildRail();
+    rnLayout();
+    onScroll();
+
+    document.addEventListener("click", function (e) {
+      var plain = !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button);
+      var ref = e.target.closest("[data-xref]");
+      if (ref && plain) {
+        var item = refItem(ref);
+        if (!item) return;
+        e.preventDefault();
+        var fromPanel = rnote.contains(ref);
+        rnOpen(item, fromPanel ? null : ref);
+        if (e.detail === 0) rnote.focus({ preventScroll: true });   // 键盘打开：焦点移到侧栏
+        return;
+      }
+      if (e.target.closest(".rnote-close")) { rnClose(); return; }
+      var crumb = e.target.closest("[data-crumb]");
+      if (crumb) { rn.stack = rn.stack.slice(0, Number(crumb.dataset.crumb) + 1); rn.notice = ""; rnRender(); return; }
+      if (e.target.closest("[data-locate]")) { rnLocate(document.getElementById(rn.stack[rn.stack.length - 1].id)); return; }
+      if (e.target.closest(".rn-return")) {
+        window.scrollTo({ top: rn.saved, behavior: motion() });
+        if (rn.origin) { rn.origin.classList.remove("flash"); void rn.origin.offsetWidth; rn.origin.classList.add("flash"); }
+        rnReturn.hidden = true;
+        return;
+      }
+      // 抽屉、底部卡片：点外面关闭（让位时侧栏是固定的一栏，不因为点正文关闭）
+      if (root.dataset.rnMode !== "shift" && rnote.classList.contains("is-open") && !rnote.contains(e.target) && !e.target.closest(".utils, .panel, .scrim")) rnClose();
+    });
+    // 没写的条目是 <span role="button">：回车、空格也能打开
+    document.addEventListener("keydown", function (e) {
+      if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("span[data-xref]")) { e.preventDefault(); e.target.click(); }
+      if (e.key === "Escape" && !current && rnote.classList.contains("is-open")) { e.preventDefault(); rnClose(); }
+    });
+    new ResizeObserver(rnLayout).observe(paperEl);
+    window.addEventListener("resize", rnLayout);
+  }
+
   onScroll();
 
   // ============================================================

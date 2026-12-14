@@ -47,6 +47,10 @@ const FIXES = [
   // 标点
   ["中文,再看", "中文，再看"],
   ["用到了 Gauss, 然后", "用到了 Gauss，然后"],
+  // [[…]] 引用
+  ["由 [[#cs]] 得", "由[[#cs]]得"],
+  ["见 [[高斯和|这个和]]。", "见[[高斯和|这个和]]。"],
+  ["即 [[#cs]] ，故", "即[[#cs]]，故"],
   // 英文段落里的全角标点
   ["Hello，world。This is fine！", "Hello, world. This is fine!"],
   ["## Part 1：Intro", "## Part 1: Intro"],
@@ -113,6 +117,9 @@ for (const [input, needle] of HINTS) {
 
 const CLEAN = [
   "见 Gauss，Euler 的书。",
+  "由[[#cs]]得，见[[高斯和|这个和]]。",
+  "see [[#cs]] for details",
+  "由[[#cs|Gauss 不等式]]得结论",
   "$x$，$y$。",
   "1，2，3",
   "中文\nHello，world",
