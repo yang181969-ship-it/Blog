@@ -1,0 +1,51 @@
+{
+  "_说明": "自动生成，不要手改：本机构建时从 Knowledge 仓库生成，只含已发布文章引用到的条目（见 scripts/kb.mjs）",
+  "entries": [
+    {
+      "id": "gauss-sum",
+      "discipline": "math",
+      "title": "二次 Gauss 和",
+      "en": "quadratic Gauss sum",
+      "aliases": [
+        "高斯和",
+        "Gauss 和",
+        "Gauss 和公式"
+      ],
+      "kind": "formula",
+      "tags": [
+        "数论",
+        "单位根"
+      ],
+      "see": [
+        "root-of-unity"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Quadratic_Gauss_sum"
+      ],
+      "body": "设 $p$ 为奇素数，$\\zeta = e^{i\\frac{2\\pi}{p}}$ 为 $p$ 次[[单位根]]，称\n\n$$\ng(p) = \\sum_{k=0}^{p-1} \\zeta^{k^2}\n$$\n\n为模 $p$ 的二次 Gauss 和。其值为\n\n$$\ng(p) =\n\\begin{cases}\n\\sqrt{p}, & p \\equiv 1 \\pmod 4, \\\\\ni\\sqrt{p}, & p \\equiv 3 \\pmod 4.\n\\end{cases}\n$$\n\n由于 $k^2 \\equiv (p - k)^2 \\pmod p$，也可以写成 $g(p) = 1 + 2\\sum_{r} \\zeta^{r}$，其中 $r$ 取遍模 $p$ 的二次剩余（$1 \\leqslant r \\leqslant p - 1$）。\n\n::: proof {status=sketch}\n记 $\\left(\\frac{a}{p}\\right)$ 为 Legendre 符号。同余方程 $k^2 \\equiv a \\pmod p$ 恰有 $1 + \\left(\\frac{a}{p}\\right)$ 个解，又 $\\sum_{a=0}^{p-1} \\zeta^a = 0$，所以\n\n$$\ng(p) = \\sum_{a=0}^{p-1} \\left(1 + \\left(\\frac{a}{p}\\right)\\right) \\zeta^a = \\sum_{a=1}^{p-1} \\left(\\frac{a}{p}\\right) \\zeta^a.\n$$\n\n平方后令 $b = at$：\n\n$$\n\\begin{aligned}\ng(p)^2 &= \\sum_{t=1}^{p-1} \\left(\\frac{t}{p}\\right) \\sum_{a=1}^{p-1} \\zeta^{a(1+t)} \\\\\n&= \\left(\\frac{-1}{p}\\right)(p - 1) - \\sum_{t \\neq p-1} \\left(\\frac{t}{p}\\right) = \\left(\\frac{-1}{p}\\right) p,\n\\end{aligned}\n$$\n\n即 $g(p)^2 = (-1)^{\\frac{p-1}{2}} p$，这就确定了 $g(p)$ 的值，只差一个正负号。符号的确定是难点：Gauss 为此花了四年。\n:::\n"
+    },
+    {
+      "id": "root-of-unity",
+      "discipline": "math",
+      "title": "单位根",
+      "en": "root of unity",
+      "aliases": [
+        "n 次单位根",
+        "本原单位根"
+      ],
+      "kind": "definition",
+      "tags": [
+        "复数",
+        "数论"
+      ],
+      "see": [
+        "gauss-sum"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Root_of_unity"
+      ],
+      "body": "满足 $z^n = 1$ 的复数 $z$ 称为 $n$ 次单位根（$n \\in \\mathbb{N}_{>0}$）。记 $\\omega = e^{i\\frac{2\\pi}{n}}$，则 $n$ 次单位根恰有 $n$ 个：\n\n$$\n\\omega^k = e^{i\\frac{2k\\pi}{n}} = \\cos\\frac{2k\\pi}{n} + i\\sin\\frac{2k\\pi}{n}, \\quad k = 0, 1, \\ldots, n - 1.\n$$\n\n若 $z^n = 1$，且对任意 $1 \\leqslant m < n$ 都有 $z^m \\neq 1$，则称 $z$ 为 $n$ 次本原单位根。$\\omega^k$ 是本原单位根当且仅当 $\\gcd(k, n) = 1$。\n\n$n \\geqslant 2$ 时，全体 $n$ 次单位根之和为零：\n\n$$\n\\sum_{k=0}^{n-1} \\omega^k = \\frac{\\omega^n - 1}{\\omega - 1} = 0.\n$$\n"
+    }
+  ],
+  "titles": {}
+}
