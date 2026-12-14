@@ -156,7 +156,6 @@
     var target = document.getElementById(id);
     if (!target) return;
     e.preventDefault();
-    openFold(target);
     if (current) closePanel(true);
     target.scrollIntoView({ behavior: motion() });
     history.replaceState(history.state, "", "#" + encodeURIComponent(id));
@@ -174,16 +173,6 @@
     history.back();
   }
 
-  // 杂题的「解答」「尝试」默认折叠：跳到里面的标题（目录、搜索结果、地址里的 #）时先展开
-  function openFold(el) {
-    var fold = el && el.closest("details.fold");
-    if (fold) fold.open = true;
-  }
-  // 打印时全部展开（关着的 <details> 里的内容不会被打印）
-  window.addEventListener("beforeprint", function () { $$("details.fold").forEach(function (d) { d.open = true; }); });
-  if (isPost && location.hash) {
-    try { openFold(document.getElementById(decodeURIComponent(location.hash.slice(1)))); } catch (err) { /* 不是合法的 # */ }
-  }
 
   // ============================================================
   // 文章索引
@@ -603,7 +592,7 @@
       html += '<h3 class="rnote-title">' + esc(item.title) + '</h3><p class="rnote-empty">条目整理中。</p>';
       rnBody.innerHTML = html;
     } else if (item.kind === "kb") {
-      rnBody.innerHTML = html + kbHtml(rnData.kb[item.key]);
+      rnBody.innerHTML = html + rnData.kb[item.key].panel;   // 条目的排版由 build.mjs 的 kbPanelHtml 生成
     } else if (item.kind === "ext") {
       var x = rnData.ext[item.key];
       rnBody.innerHTML = html + '<div class="prose rnote-prose">' + x.html + "</div>" +
@@ -624,27 +613,6 @@
       }
     }
     rnBody.scrollTop = 0;
-  }
-
-  // 知识库条目：名称 + 英文名、正文、证明（默认折叠）、相关条目（没公开的是灰色、不能点）、延伸阅读
-  function kbHtml(e) {
-    var h = '<h3 class="rnote-title">' + esc(e.title) + (e.en ? '<span class="rnote-en">' + esc(e.en) + "</span>" : "") + "</h3>" +
-      '<div class="prose rnote-prose">' + e.html + "</div>";
-    if (e.proof) h += '<details class="rnote-proof"><summary>证明</summary><div class="prose rnote-prose">' + e.proof + "</div></details>";
-    if (e.see.length) {
-      h += '<div class="rnote-meta"><span class="k">相关</span>' + e.see.map(function (s) {
-        return s.on ? '<button type="button" class="xref xref--kb" data-xref="kb" data-kb="' + esc(s.id) + '">' + esc(s.title) + "</button>"
-          : '<span class="off" title="还没有公开">' + esc(s.title) + "</span>";
-      }).join("、") + "</div>";
-    }
-    if (e.links.length) {
-      h += '<div class="rnote-meta"><span class="k">延伸阅读</span>' + e.links.map(function (u) {
-        var host = u;
-        try { host = new URL(u).hostname.replace(/^www\./, ""); } catch (err) {}
-        return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(host) + "</a>";
-      }).join("、") + "</div>";
-    }
-    return h;
   }
 
   function rnOpen(item, origin) {
@@ -678,7 +646,6 @@
   function rnLocate(el) {
     if (!el) return;
     rn.saved = window.scrollY;
-    openFold(el);
     if (root.dataset.rnMode !== "shift") rnClose(true);
     el.scrollIntoView({ block: "center", behavior: motion() });
     el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");

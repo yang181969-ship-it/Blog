@@ -163,12 +163,24 @@ test("侧栏数据：只放这一页点得到的；没公开的「相关」不�
   const html = panelData(p.html, { kb, ext: new Map(), publicKb });
   const data = JSON.parse(html.match(/id="rn-data">(.*)<\/script>/)[1]);
   assert.deepEqual(Object.keys(data.kb).sort(), ["gauss-sum", "root-of-unity"]);
-  assert.deepEqual(data.kb["root-of-unity"].see, [
-    { id: "gauss-sum", title: "二次 Gauss 和", on: true },
-    { id: "private-one", title: "没公开的条目", on: false },
-  ]);
+  const see = data.kb["root-of-unity"].panel;
+  assert.match(see, /<button type="button" class="xref xref--kb" data-xref="kb" data-kb="gauss-sum">二次 Gauss 和<\/button>/);
+  assert.match(see, /<span class="off" title="还没有公开">没公开的条目<\/span>/);
+  assert.doesNotMatch(see, /data-kb="private-one"/);
   assert.equal(data.kb["gauss-sum"].kind, "公式");
+  assert.match(data.kb["gauss-sum"].panel, /<details class="rnote-proof"><summary>证明<\/summary>/);
   assert.equal(panelData("<p>没有引用</p>", { kb, ext: new Map(), publicKb }), "");
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+test("后台找引用：公式、代码里的 [[ 不算；行号相对正文；表格里的 \\| 是分隔", async () => {
+  const { refsInSource } = await import("./admin-kb.mjs");
+  const src = "见[[单位根]]，$[[x]]$ 和 `[[y]]`\n```\n[[z]]\n```\n$$\n[[w]]\n$$\n| [[高斯和\\|它]] |\n[[#a]]、[[0001#b|那个]]";
+  assert.deepEqual(refsInSource(src), [
+    { target: "单位根", line: 0 },
+    { target: "高斯和", line: 7 },
+    { target: "#a", line: 8 },
+    { target: "0001#b", line: 8 },
+  ]);
+});

@@ -16,7 +16,7 @@
   <header class="bar">
     <div class="bar-half">
       <button type="button" class="btn ghost" id="btn-list" aria-haspopup="dialog" title="文章列表（Ctrl O）">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>文章
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>文章 · 知识库
       </button>
       <div class="spacer"></div>
       <div class="seg" id="seg-width" role="group" aria-label="预览宽度">
@@ -54,16 +54,26 @@
           <label>学科<select name="discipline"></select></label>
           <label data-only="blog">类型<select name="type"></select></label>
           <label data-only="problem">状态<select name="status"></select></label>
+          <label data-only="entry">类型<select name="kbkind"></select></label>
           <button type="button" class="btn ghost small" id="add-taxonomy" aria-haspopup="dialog" title="新增学科或类型">＋</button>
-          <label class="grow">网址<span class="slug-wrap"><span class="slug-prefix" id="slug-prefix">/notes/</span><input name="slug" placeholder="英文短网址，如 gosper-algorithm"></span></label>
-          <label><span id="date-label">日期</span><input name="date" type="date"></label>
-          <label class="check"><input type="checkbox" name="draft">草稿</label>
-          <button type="button" class="btn ghost small" id="btn-more" aria-expanded="false">更多</button>
+          <label class="grow" data-only="blog diary problem">网址<span class="slug-wrap"><span class="slug-prefix" id="slug-prefix">/notes/</span><input name="slug" placeholder="英文短网址，如 gosper-algorithm"></span></label>
+          <label class="grow" data-only="entry" title="文件名，引用时也可以写 [[id]]；小写英文和连字符，保存后改了会同时改掉所有 [[旧 id]]">条目 id<input name="kbid" placeholder="如 gauss-sum，不写就按英文名生成"></label>
+          <label data-only="blog diary problem"><span id="date-label">日期</span><input name="date" type="date"></label>
+          <label class="check" data-only="blog diary problem"><input type="checkbox" name="draft">草稿</label>
+          <button type="button" class="btn ghost small" id="btn-more" aria-expanded="false" data-only="blog diary problem">更多</button>
         </div>
-        <div class="row" data-only="blog problem">
+        <div class="row" data-only="entry">
+          <label class="grow">英文名<input name="en" placeholder="quadratic Gauss sum"></label>
+          <label class="grow">别名<input name="aliases" placeholder="引用时写哪个都能找到，逗号分开，如 高斯和, Gauss 和"></label>
+        </div>
+        <div class="row" data-only="entry">
+          <label class="grow">相关<input name="see" placeholder="相关条目的 id，逗号分开（没被文章引用的不公开）"></label>
+          <label class="grow">延伸阅读<input name="links" placeholder="外部链接，逗号分开"></label>
+        </div>
+        <div class="row" data-only="blog problem entry">
           <label class="grow">标签<input name="tags" placeholder="用到的知识，逗号分开，如 数论, 高斯和"></label>
         </div>
-        <div class="tag-picks" id="tag-picks" data-only="blog problem" aria-label="已有标签，点一下加入或去掉"></div>
+        <div class="tag-picks" id="tag-picks" data-only="blog problem entry" aria-label="已有标签，点一下加入或去掉"></div>
         <div class="row" data-only="problem">
           <label class="grow">来源<input name="source" placeholder="例如 2026 年某联赛模拟、教练出题"></label>
           <label class="check" title="来源记不清、还没查证"><input type="checkbox" name="unverified">待核实</label>
@@ -159,17 +169,29 @@
       </div>
     </form>
   </dialog>
-  <!-- 文章列表 -->
-  <dialog class="drawer" id="drawer" aria-label="文章列表">
-    <div class="drawer-head">
-      <h2>文章</h2>
+  <!-- 文章列表 / 知识库 -->
+  <dialog class="drawer" id="drawer" aria-label="文章与知识库" data-tab="posts">
+    <div class="drawer-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="posts">文章</button>
+      <button type="button" role="tab" data-tab="kb">知识库</button>
+    </div>
+    <div class="drawer-head" data-pane="posts">
       <button type="button" class="btn small" data-new="blog">新建博客</button>
       <button type="button" class="btn small" data-new="problem">新建杂题</button>
       <button type="button" class="btn small" data-new="diary">新建日记</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost small" id="btn-cleanup" title="找出没有被任何文章用到的图片">清理图片</button>
     </div>
-    <div class="drawer-tools"><button type="button" class="btn ghost small" id="btn-cleanup" title="找出没有被任何文章用到的图片">清理图片</button></div>
-    <input class="filter" id="filter" type="search" placeholder="筛选标题" aria-label="筛选标题">
-    <div class="posts" id="posts"></div>
+    <div class="drawer-head" data-pane="kb">
+      <button type="button" class="btn small" data-new="entry">新建条目</button>
+      <select id="kb-discipline" aria-label="按学科筛选"></select>
+      <select id="kb-kind" aria-label="按类型筛选"></select>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost small" id="btn-kb-sync" title="只提交、推送知识库仓库（备份），不动网站">同步</button>
+    </div>
+    <input class="filter" id="filter" type="search" placeholder="筛选标题" aria-label="筛选">
+    <div class="posts" id="posts" data-pane="posts"></div>
+    <div class="posts" id="kb-list" data-pane="kb"></div>
   </dialog>
 
   <!-- 删除确认 -->

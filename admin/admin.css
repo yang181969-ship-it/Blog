@@ -246,6 +246,9 @@ a.btn { color: inherit; text-decoration: none; }
 /* 语义块的 ::: 行 */
 .editor .cm-sbfence { background: color-mix(in srgb, var(--accent) 9%, transparent); }
 .editor .cm-sbfence, .editor .cm-sbfence * { color: var(--accent); font-weight: 600; }
+/* [[…]] 后面的提示：→ 定理 1；没写的条目、找不到的引用偏红 */
+.editor .cm-refhint { margin-left: .35em; color: var(--muted); font: 12px var(--f-ui); user-select: none; }
+.editor .cm-refhint.is-bad { color: var(--danger); opacity: .8; }
 .editor .cm-sbfence .cm-sblabel { margin-left: 1.2em; color: var(--muted); font: 500 12.5px var(--f-ui); user-select: none; }
 
 /* ----- 问题列表（编辑纸底部） ----- */
@@ -266,6 +269,7 @@ a.btn { color: inherit; text-decoration: none; }
 .issues .ln { flex: none; min-width: 52px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .issues .msg { color: var(--danger); }
 .issues .warn .msg { color: var(--ink); }
+.issues .kb-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; color: var(--muted); }
 .issues code { font-family: var(--f-mono); font-size: 12.5px; color: var(--muted); }
 
 /* ----- 预览 ----- */
@@ -285,9 +289,15 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
   box-shadow: 0 0 40px rgb(0 0 0 / .18);
 }
 .drawer[open] { display: flex; flex-direction: column; }
-.drawer-head { display: flex; align-items: center; gap: 8px; padding: 18px 18px 10px; }
-.drawer-head h2 { flex: 1; margin: 0; font: 600 18px/1 var(--f-title); }
-.drawer-tools { display: flex; justify-content: flex-end; margin: -6px 12px 4px; }
+.drawer-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 18px 10px; }
+.drawer-head .spacer { flex: 1; }
+.drawer-head select { height: 28px; font-size: 12.5px; }
+/* 两页：文章 / 知识库，由 .drawer 的 data-tab 决定显示哪一页 */
+.drawer-tabs { display: flex; gap: 18px; padding: 16px 18px 8px; }
+.drawer-tabs button { padding: 2px 0 4px; border: 0; border-bottom: 2px solid transparent; background: none; font: 600 17px/1.2 var(--f-title); color: var(--muted); }
+.drawer-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.drawer[data-tab="posts"] [data-pane="kb"], .drawer[data-tab="kb"] [data-pane="posts"] { display: none; }
+.posts .empty { padding: 4px 10px; color: var(--muted); font-size: 13px; }
 .filter {
   margin: 0 18px 8px; height: 34px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); outline: none;
@@ -308,6 +318,7 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
 .tag.draft { background: color-mix(in srgb, #C9A227 26%, transparent); color: var(--ink); }
 .tag.changed { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); }
 .tag.new { background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ink); }
+.tag.pub { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ink); }
 
 /* ----- 发布对话框 ----- */
 .modal {

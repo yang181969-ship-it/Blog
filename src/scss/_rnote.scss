@@ -80,6 +80,15 @@ button.xref--kb { font: inherit; color: inherit; padding: 0; }
   h2, h3, h4 { margin-top: 0; }
   > :last-child { margin-bottom: 0; }
 }
+// 写作后台的条目预览：侧栏不固定在右边，单独摆在页面中间
+.page-kb-preview .paper { background: none; box-shadow: none; }
+.page-kb-preview .paper::before, .page-kb-preview .paper::after { content: none; }
+.rnote--static {
+  position: relative; z-index: auto; opacity: 1; visibility: visible;
+  width: min(460px, 100%); max-height: none; margin: 40px auto;
+  .rnote-body { overflow: visible; }
+}
+.rnote-hint { margin-left: auto; padding-right: 14px; font: 12px var(--f-ui); color: var(--muted); }
 .rnote-en { display: block; margin-top: .15em; font: italic 400 .86em/1.5 var(--f-body); color: var(--muted); }
 
 // 条目的证明：默认折叠

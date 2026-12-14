@@ -148,6 +148,43 @@ function texComplete(cx) {
   return { from: m.from, options: [...userOptions, ...TEX_OPTIONS], validFor: /^\\[A-Za-z*]*$/ };
 }
 
+// [[ 的补全：知识库条目（名称、别名、id）、本文写了 {#id} 的块和标题、别的文章写了 {#id} 的块
+//   条目和别的文章的块来自 api/xref-targets；本文的来自最近一次预览（targets）
+let xrefTargets = { entries: [], ext: [] };
+let localTargets = [];
+async function loadXrefTargets() {
+  try { xrefTargets = await api("xref-targets"); } catch { /* 补全少一些，不影响写作 */ }
+}
+function refComplete(cx) {
+  const m = cx.matchBefore(/\[\[[^[\]|\n]*/);
+  if (!m) return null;
+  const from = m.from + 2;
+  const closed = cx.state.sliceDoc(cx.pos, cx.pos + 2) === "]]";   // 自动补的右括号已经在了
+  const apply = text => (view, _c, f, t) => view.dispatch({
+    changes: { from: f, to: t, insert: closed ? text : text + "]]" },
+    selection: { anchor: f + text.length + 2 },
+    userEvent: "input.complete",
+  });
+  const options = [];
+  for (const e of xrefTargets.entries) {
+    const where = `${e.kind} · ${taxonomy.disciplines[e.discipline] || e.discipline}`;
+    options.push({ label: e.title, detail: where, apply: apply(e.title), type: "class", boost: 3 });
+    for (const a of [...e.aliases, e.en, e.id].filter(Boolean)) {
+      if (a !== e.title) options.push({ label: a, detail: `→ ${e.title}`, apply: apply(a), type: "text" });
+    }
+  }
+  for (const t of localTargets) {
+    if (t.kind === "block" && !t.explicit) continue;   // 没写 {#id} 的块不推荐（编号会变）
+    options.push({ label: "#" + t.id, detail: t.kind === "block" ? `本文 · ${t.label}` : `本文 · 章节「${t.label}」`, apply: apply("#" + t.id), type: "keyword", boost: 2 });
+  }
+  for (const x of xrefTargets.ext) {
+    if (x.key.startsWith(currentSlug() + "#")) continue;
+    options.push({ label: x.key, detail: `${x.label} ·《${x.title}》`, apply: apply(x.key), type: "variable" });
+  }
+  return { from, options, validFor: /^[^[\]|\n]*$/ };
+}
+const currentSlug = () => doc.kind === "problem" ? numberOf(doc.path) : F("slug")?.value.trim() || "";
+
 // Ctrl M：行内公式；Ctrl Alt M：块级公式。有选中文字就把它包起来
 function wrapMath(block) {
   return view => {
@@ -167,6 +204,46 @@ function wrapMath(block) {
 // ============================================================
 // 编辑器：公式出错的行标红（行号来自服务器的渲染结果）
 // ============================================================
+// [[…]] 后面显示「→ 定理 1」「→ 条目整理中」：来自服务器的渲染结果，只是显示、不写进文件
+const setRefHints = StateEffect.define();
+class RefHint extends WidgetType {
+  constructor(text, bad) { super(); this.text = text; this.bad = bad; }
+  eq(other) { return other.text === this.text && other.bad === this.bad; }
+  toDOM() {
+    const el = document.createElement("span");
+    el.className = "cm-refhint" + (this.bad ? " is-bad" : "");
+    el.textContent = "→ " + this.text;
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  }
+  ignoreEvent() { return true; }
+}
+const BAD_HINTS = new Set(["条目整理中", "找不到", "有歧义"]);
+const refHints = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setRefHints)) continue;
+      const d = tr.state.doc;
+      const after = new Map();   // 同一行里有几个引用：按顺序往后找
+      const ranges = [];
+      for (const h of e.value) {
+        if (h.line < 0 || h.line >= d.lines) continue;
+        const line = d.line(h.line + 1);
+        const at = line.text.indexOf(`[[${h.raw}]]`, after.get(h.line) || 0);
+        if (at < 0) continue;
+        const end = at + h.raw.length + 4;
+        after.set(h.line, end);
+        ranges.push(Decoration.widget({ widget: new RefHint(h.hint, BAD_HINTS.has(h.hint)), side: 1 }).range(line.from + end));
+      }
+      deco = Decoration.set(ranges, true);
+    }
+    return deco;
+  },
+  provide: f => EditorView.decorations.from(f),
+});
+
 const setErrors = StateEffect.define();
 const errorLines = StateField.define({
   create: () => Decoration.none,
@@ -247,9 +324,10 @@ const extensions = [
   texCommands,
   blockFences,
   blockLabels,
+  refHints,
   errorLines,
   // Leave dollar delimiters to the author or the formula shortcuts.
-  EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } }]),
+  EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } }, { autocomplete: refComplete }]),
   keymap.of([indentWithTab]),
   // Ctrl M 在 CodeMirror 默认键位里是「切换 Tab 焦点模式」，这里优先级调高，改成插入公式
   Prec.high(keymap.of([{ key: "Mod-m", run: wrapMath(false) }, { key: "Mod-Alt-m", run: wrapMath(true) }])),
@@ -573,8 +651,15 @@ const numberOf = path => (path || "").split("/").pop().replace(/\.md$/, "");
 
 // 学科下拉：博客和日记共用（选「日记」就是日记），杂题只能选学科
 // 已发布的博客不能改成日记、已发布的日记不能改成博客（网址会变）；博客换学科可以，网址不变
+// 知识库条目的类型（和 scripts/kb.mjs 的 KB_KINDS 一致）
+const KB_KINDS = { definition: "定义", theorem: "定理", formula: "公式", notation: "记号" };
+// 条目 id：小写英文、数字、连字符；不写时按英文名生成
+const idFrom = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+const listOf = v => String(v || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean);
+
 function fillSelects() {
-  F("discipline").innerHTML = options(taxonomy.disciplines, doc.kind === "problem" ? "" : `<option value="diary">日记</option>`);
+  F("discipline").innerHTML = options(taxonomy.disciplines, doc.kind === "problem" || doc.kind === "entry" ? "" : `<option value="diary">日记</option>`);
+  F("kbkind").innerHTML = options(KB_KINDS);
   F("type").innerHTML = options(taxonomy.types);
   F("status").innerHTML = options(statuses);
   F("discipline").disabled = doc.published && doc.kind === "diary";
@@ -633,9 +718,15 @@ taxonomyForm.onsubmit = async event => {
 };
 
 // 当前表单是哪种文章：杂题固定；博客 / 日记看学科下拉选的是不是「日记」
-const formKind = () => doc.kind === "problem" ? "problem" : F("discipline").value === "diary" ? "diary" : "blog";
+const formKind = () => doc.kind === "problem" || doc.kind === "entry" ? doc.kind : F("discipline").value === "diary" ? "diary" : "blog";
 
 function readForm() {
+  if (doc.kind === "entry") {
+    const data = { ...doc.data, title: F("title").value.trim(), kind: F("kbkind").value, tags: listOf(F("tags").value).join(", ") };
+    for (const f of ["en", "aliases", "see", "links"]) data[f] = listOf(F(f).value).join(", ");
+    data.en = F("en").value.trim();
+    return { kind: "entry", folder: F("discipline").value, data, id: F("kbid").value.trim() };
+  }
   const kind = formKind();
   const data = { ...doc.data };
   for (const f of FIELDS) data[f] = F(f).value.trim();
@@ -653,6 +744,17 @@ function readForm() {
 
 function fillForm() {
   fillSelects();
+  if (doc.kind === "entry") {
+    F("title").value = doc.data.title || "";
+    for (const f of ["en", "aliases", "see", "links"]) F(f).value = doc.data[f] || "";
+    F("tags").value = listOf(doc.data.tags).join(", ");
+    F("kbid").value = doc.id || "";
+    selectValue(F("kbkind"), doc.data.kind || "definition", doc.data.kind);
+    selectValue(F("discipline"), doc.folder, doc.folder);
+    $("#more").hidden = true;
+    syncKind();
+    return;
+  }
   for (const f of FIELDS) F(f).value = doc.data[f] || "";
   F("tags").value = (doc.data.tags || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean).join(", ");
   for (const f of PROBLEM_FIELDS) if (f !== "status") F(f).value = doc.data[f] || "";
@@ -678,7 +780,8 @@ function syncKind() {
   const kind = formKind();
   form.dataset.kind = kind;
   for (const el of document.querySelectorAll("[data-only]")) el.hidden = !el.dataset.only.split(" ").includes(kind);
-  $("#slug-prefix").textContent = { blog: "/notes/", diary: "/diary/", problem: "/problems/" }[kind];
+  $("#slug-prefix").textContent = { blog: "/notes/", diary: "/diary/", problem: "/problems/" }[kind] || "";
+  F("title").placeholder = kind === "entry" ? "条目名称，如 二次 Gauss 和" : "标题";
   $("#date-label").textContent = kind === "problem" ? "记录于" : "日期";
   renderTagPicks();
 }
@@ -689,7 +792,8 @@ function renderTagPicks() {
   const box = $("#tag-picks");
   if (kind === "diary") { box.innerHTML = ""; return; }
   const count = new Map();
-  for (const p of posts) if (p.kind === kind && p.path !== doc.path) for (const t of p.tags) count.set(t, (count.get(t) || 0) + 1);
+  const others = kind === "entry" ? kbList.entries.map(e => ({ kind, path: e.path, tags: e.tags })) : posts;
+  for (const p of others) if (p.kind === kind && p.path !== doc.path) for (const t of p.tags) count.set(t, (count.get(t) || 0) + 1);
   const mine = new Set(F("tags").value.split(/[,，、]/).map(s => s.trim()).filter(Boolean));
   const all = [...new Set([...count.keys(), ...mine])].sort((a, b) => (count.get(b) || 0) - (count.get(a) || 0) || a.localeCompare(b, "zh"));
   box.innerHTML = all.map(t => `<button type="button" data-tag="${esc(t)}" aria-pressed="${mine.has(t)}">${esc(t)}</button>`).join("");
@@ -723,6 +827,10 @@ function setDoc(next, text) {
 
 function updateCrumb() {
   const { kind, folder, data } = readForm();
+  if (kind === "entry") {
+    $("#crumb").innerHTML = `知识库 / ${esc(taxonomy.disciplines[folder] || folder)} / <b>${esc(doc.id || "新条目")}</b>`;
+    return;
+  }
   const name = doc.path ? doc.path.split("/").pop() : kind === "problem" ? "新杂题" : "新文章";
   const where = kind === "diary" ? "日记"
     : kind === "problem" ? `杂题 / ${taxonomy.disciplines[folder] || folder}`
@@ -735,7 +843,8 @@ function updateState(text, cls) {
   if (text) { el.textContent = text; el.className = "state " + (cls || ""); return; }
   if (saving) { el.textContent = "保存中…"; el.className = "state"; return; }
   const d = dirty();
-  el.textContent = !doc.path ? (d ? "未保存的新文章" : "新文章") : d ? "有未保存的修改" : "已保存";
+  const thing = doc.kind === "entry" ? "条目" : "文章";
+  el.textContent = !doc.path ? (d ? `未保存的新${thing}` : `新${thing}`) : d ? "有未保存的修改" : "已保存";
   el.className = "state" + (d ? " dirty" : "");
 }
 
@@ -774,10 +883,12 @@ function render(delay = 150) {
 
 async function renderNow() {
   const seq = ++renderSeq;
-  const { kind, folder, data } = readForm();
+  const { kind, folder, data, id } = readForm();
   let out;
   try {
-    out = await api("render", { path: doc.path, kind, folder, data, body: body() });
+    out = kind === "entry"
+      ? await api("kb-render", { path: doc.path, id: id || idFrom(data.en) || doc.id || "", discipline: folder, data, body: body() })
+      : await api("render", { path: doc.path, kind, folder, data, body: body() });
   } catch (err) {
     out = { ok: false, error: err.message };
   }
@@ -787,7 +898,9 @@ async function renderNow() {
   view.dispatch({ effects: [
     setErrors.of(out.errors.map(e => e.line).filter(l => l != null)),
     setBlockLabels.of(out.blocks || []),
+    setRefHints.of(out.xrefs || []),
   ] });
+  localTargets = out.targets || [];
   lastHtml = out.html;
   pushPreview();
 }
@@ -813,14 +926,27 @@ function showIssues(out) {
       `<span class="msg">${esc(e.message)}<br><code>${esc(e.tex.slice(0, 120))}</code></span></li>`),
     ...out.warnings.map(w => `<li class="warn"><span class="ln">提示</span><span class="msg">${esc(w)}</span></li>`),
   ];
-  box.innerHTML = `<div class="sum"><span>${out.words} 字</span>` +
+  // 文章里引用了、知识库里还没有的条目：一键新建（保存条目后回到这里）；条目：谁引用了它
+  const missing = (out.missing || []).length
+    ? `<div class="kb-line"><span>知识库里还没有：</span>${out.missing.map(n => `<button type="button" class="btn small" data-new-entry="${esc(n)}">新建「${esc(n)}」</button>`).join("")}</div>` : "";
+  const back = !out.backlinks ? "" : out.backlinks.length
+    ? `<div class="kb-line"><span>被引用：</span>${out.backlinks.map(b => `<button type="button" class="btn small ghost" data-open="${esc(b.path)}" data-line="${b.lines[0]}">${esc(b.title)}${b.type === "entry" ? "（条目）" : b.draft ? "（草稿）" : ""}</button>`).join("")}</div>`
+    : `<div class="kb-line"><span>还没有文章引用这个条目（不会出现在网站上）</span></div>`;
+  box.innerHTML = (doc.kind === "entry" ? `<div class="sum">` : `<div class="sum"><span>${out.words} 字</span>`) +
     (out.errors.length ? `<span class="bad">${out.errors.length} 处公式错误</span>` : `<span class="ok">公式渲染正常</span>`) +
     (out.warnings.length ? `<span>${out.warnings.length} 条提示</span>` : "") + `</div>` +
-    (items.length ? `<ul>${items.join("")}</ul>` : "");
+    (items.length ? `<ul>${items.join("")}</ul>` : "") + missing + back;
 }
-$("#issues").addEventListener("click", e => {
+$("#issues").addEventListener("click", async e => {
   const li = e.target.closest("li[data-line]");
   if (li && li.dataset.line !== "") gotoLine(Number(li.dataset.line));
+  const add = e.target.closest("[data-new-entry]");
+  if (add) newEntryFrom(add.dataset.newEntry);
+  const open = e.target.closest("[data-open]");
+  if (open && confirmLeave()) {
+    await openAny(open.dataset.open).catch(err => updateState(`打开失败：${err.message}`, "error"));
+    if (open.dataset.line) gotoLine(Number(open.dataset.line));
+  }
 });
 
 function gotoLine(line) {
@@ -911,6 +1037,7 @@ for (const [id, key] of [["#seg-paper", "paper"], ["#seg-mode", "mode"], ["#seg-
 // ============================================================
 async function save() {
   if (saving) return;
+  if (doc.kind === "entry") return saveEntry();
   const { kind, folder, data } = readForm();
   if (!data.date) { data.date = today(); F("date").value = data.date; }
   // 日记没写 slug：用日期（同一天第二篇加 -2）
@@ -944,6 +1071,48 @@ async function save() {
   }
 }
 $("#btn-save").addEventListener("click", () => save().catch(() => {}));
+
+// 保存条目：写进 Knowledge/entries/<学科>/<id>.md；改了 id 时服务器同时改掉所有 [[旧 id]]
+//   从文章的「新建条目」过来的：保存后回到那篇文章原来的位置
+async function saveEntry() {
+  const form0 = readForm();
+  const id = form0.id || idFrom(form0.data.en);
+  if (!id) {
+    updateState("请写条目 id（小写英文和连字符，如 gauss-sum），或者先填英文名", "error");
+    F("kbid").focus();
+    throw new Error("没有条目 id");
+  }
+  F("kbid").value = id;
+  const normalized = normalizeOnSave();
+  const { folder, data } = readForm();
+  saving = true;
+  updateState();
+  try {
+    const out = await api("kb-save", { path: doc.path, id, discipline: folder, data, body: body() });
+    const back = doc.returnTo;
+    doc = { ...doc, path: out.path, id: out.id, folder, data, returnTo: null };
+    saved = snapshot();
+    history.replaceState(null, "", "#" + encodeURIComponent(out.path));
+    saving = false;
+    updateCrumb();
+    localStorage.setItem("admin-last-kb-folder", folder);
+    await Promise.all([loadKb(), loadXrefTargets()]);
+    if (back) {
+      await openAny(back.path);
+      view.dispatch({ selection: { anchor: Math.min(back.pos, view.state.doc.length) }, scrollIntoView: true });
+      view.focus();
+      updateState(`已保存条目「${data.title}」，回到了原来的位置`);
+      return;
+    }
+    const notes = [normalized && `自动规范了 ${normalized} 处`, out.rewritten && `改 id 时更新了 ${out.rewritten} 个文件里的引用`].filter(Boolean);
+    updateState(notes.length ? `已保存，${notes.join("，")}` : "");
+    render(0);
+  } catch (err) {
+    saving = false;
+    updateState(`保存失败：${err.message}`, "error");
+    throw err;
+  }
+}
 
 // ============================================================
 // 文章列表
@@ -989,7 +1158,79 @@ function renderList() {
     `<p style="padding: 0 10px; color: var(--muted)">${q ? "没有匹配的文章" : "还没有文章"}</p>`;
 }
 
-const confirmLeave = () => !dirty() || confirm("当前文章有未保存的修改，要放弃这些修改吗？");
+const confirmLeave = () => !dirty() || confirm(`当前${doc.kind === "entry" ? "条目" : "文章"}有未保存的修改，要放弃这些修改吗？`);
+
+// ----- 知识库 -----
+let kbList = { available: true, entries: [], missing: [] };
+async function loadKb() {
+  try { kbList = await api("kb"); } catch (err) { kbList = { available: false, error: err.message, entries: [], missing: [] }; }
+  const keep = [$("#kb-discipline").value, $("#kb-kind").value];
+  $("#kb-discipline").innerHTML = `<option value="">全部学科</option>` + options(taxonomy.disciplines);
+  $("#kb-kind").innerHTML = `<option value="">全部类型</option>` + options(KB_KINDS);
+  [$("#kb-discipline").value, $("#kb-kind").value] = keep;
+  renderKbList();
+}
+
+function renderKbList() {
+  const box = $("#kb-list");
+  if (!kbList.available) {
+    box.innerHTML = `<p class="empty">找不到知识库仓库${kbList.dir ? `（${esc(kbList.dir)}）` : ""}：把 Knowledge 放在 Blog 旁边，或者设置环境变量 KB_DIR。${kbList.error ? esc(kbList.error) : ""}</p>`;
+    return;
+  }
+  const q = $("#filter").value.trim().toLowerCase();
+  const d = $("#kb-discipline").value, k = $("#kb-kind").value;
+  const hit = s => String(s || "").toLowerCase().includes(q);
+  const shown = kbList.entries.filter(e => (!q || [e.title, e.en, e.id, ...e.aliases, ...e.tags].some(hit)) && (!d || e.discipline === d) && (!k || e.kind === k));
+  const todo = kbList.missing.filter(m => !q || hit(m.name));
+  const todoHtml = todo.length ? `<h3>待补：文章引用了、还没有条目（${todo.length}）</h3>` + todo.map(m => {
+    const from = m.from.map(f => f.title).join("、");
+    return m.status === "ambiguous"
+      ? `<button type="button" class="post" data-open="${esc(m.from[0].path)}" data-line="${m.from[0].line}"><span class="t">${esc(m.name)}</span><span class="d">有歧义</span><span class="c"><span>对应多个条目，去改成 [[id]] · ${esc(from)}</span></span></button>`
+      : `<button type="button" class="post" data-new-entry="${esc(m.name)}"><span class="t">${esc(m.name)}</span><span class="d">新建 ›</span><span class="c"><span>${esc(from)}</span></span></button>`;
+  }).join("") : "";
+  const item = e => {
+    const refs = e.posts || e.entries
+      ? [e.posts && `被 ${e.posts} 篇文章引用`, e.entries && `${e.entries} 个条目链到`].filter(Boolean).join("、") : "没有被引用";
+    const tags = [
+      e.public && '<span class="tag pub">已公开</span>',
+      !e.posts && !e.entries && '<span class="tag draft">未引用</span>',
+      e.changed && '<span class="tag changed">有改动</span>',
+    ].filter(Boolean).join("");
+    return `<button type="button" class="post" data-entry="${esc(e.path)}"${e.path === doc.path ? ' aria-current="true"' : ""}>
+      <span class="t">${esc(e.title)}</span><span class="d">${esc(KB_KINDS[e.kind] || e.kind)}</span>
+      <span class="c"><span>${esc(taxonomy.disciplines[e.discipline] || e.discipline)} · ${esc(e.id)} · ${refs}</span>${tags}</span></button>`;
+  };
+  box.innerHTML = todoHtml + (shown.length ? `<h3>条目（${shown.length}）</h3>${shown.map(item).join("")}`
+    : `<p class="empty">${q || d || k ? "没有匹配的条目" : "还没有条目"}</p>`);
+}
+
+function setTab(tab) {
+  drawer.dataset.tab = tab;
+  for (const b of drawer.querySelectorAll("[data-tab][role=tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  $("#filter").placeholder = tab === "kb" ? "筛选名称、别名、英文名、id、标签" : "筛选标题";
+  localStorage.setItem("admin-drawer-tab", tab);
+}
+
+const openAny = path => path.startsWith("entries/") ? openEntry(path) : openPost(path);
+async function openEntry(path) {
+  const e = await api("kb-entry?path=" + encodeURIComponent(path));
+  setDoc({ path: e.path, kind: "entry", folder: e.discipline, id: e.id, data: e.data, published: e.public, tracked: true }, e.body);
+}
+function newEntry(title = "") {
+  const last = localStorage.getItem("admin-last-kb-folder");
+  const folder = taxonomy.disciplines[last] ? last : Object.keys(taxonomy.disciplines)[0] || "";
+  setDoc({ path: null, kind: "entry", folder, id: "", data: { title, kind: "definition" }, published: false, initial: "" }, "");
+  F(title ? "en" : "title").focus();
+}
+// 从文章里的「新建条目」：先保存文章，记住光标位置，条目保存后回来
+async function newEntryFrom(name) {
+  if (dirty()) { try { await save(); } catch { return; } }
+  const back = doc.path ? { path: doc.path, pos: view.state.selection.main.head } : null;
+  if (drawer.open) drawer.close();
+  newEntry(name);
+  doc.returnTo = back;
+  updateState(back ? "新条目：保存后回到原来的文章" : "");
+}
 
 async function openPost(path) {
   const post = await api("post?path=" + encodeURIComponent(path));
@@ -1010,25 +1251,47 @@ function newPost(kind) {
 }
 
 $("#btn-list").addEventListener("click", () => openDrawer());
-function openDrawer() {
+function openDrawer(tab) {
   if (drawer.open) return drawer.close();
+  setTab(tab || (doc.kind === "entry" ? "kb" : localStorage.getItem("admin-drawer-tab") || "posts"));
   renderList();
+  renderKbList();
   drawer.showModal();
   $("#filter").focus();
+  if (drawer.dataset.tab === "kb") loadKb();   // 引用关系可能刚变过
 }
 drawer.addEventListener("click", async e => {
   if (e.target === drawer) return drawer.close();   // 点到抽屉外的遮罩
+  const tab = e.target.closest("[role=tab]");
+  if (tab) { setTab(tab.dataset.tab); if (tab.dataset.tab === "kb") loadKb(); $("#filter").focus(); return; }
+  if (e.target.closest("#btn-kb-sync")) return openSync();
   const p = e.target.closest("[data-path]");
   const n = e.target.closest("[data-new]");
-  if (!p && !n) return;
+  const en = e.target.closest("[data-entry]");
+  const ne = e.target.closest("[data-new-entry]");
+  const op = e.target.closest("[data-open]");
+  if (!p && !n && !en && !ne && !op) return;
   if (!confirmLeave()) return;
   drawer.close();
-  if (p) await openPost(p.dataset.path).catch(err => updateState(`打开失败：${err.message}`, "error"));
+  const fail = err => updateState(`打开失败：${err.message}`, "error");
+  if (p) await openPost(p.dataset.path).catch(fail);
+  else if (en) await openEntry(en.dataset.entry).catch(fail);
+  else if (ne) newEntry(ne.dataset.newEntry);
+  else if (op) { await openAny(op.dataset.open).catch(fail); if (op.dataset.line) gotoLine(Number(op.dataset.line)); }
+  else if (n.dataset.new === "entry") newEntry();
   else newPost(n.dataset.new);
 });
-$("#filter").addEventListener("input", renderList);
+$("#filter").addEventListener("input", () => { renderList(); renderKbList(); });
 $("#filter").addEventListener("keydown", e => {
-  if (e.key === "Enter") { const first = $("#posts [data-path]"); if (first) first.click(); }
+  if (e.key !== "Enter") return;
+  const first = drawer.dataset.tab === "kb" ? $("#kb-list [data-entry], #kb-list [data-new-entry]") : $("#posts [data-path]");
+  if (first) first.click();
+});
+$("#kb-discipline").addEventListener("change", renderKbList);
+$("#kb-kind").addEventListener("change", renderKbList);
+// 新条目：没写 id 时按英文名提示
+form.addEventListener("input", e => {
+  if (doc.kind === "entry" && e.target.name === "en" && !doc.path) F("kbid").placeholder = idFrom(F("en").value) || "如 gauss-sum，不写就按英文名生成";
 });
 
 // ============================================================
@@ -1050,7 +1313,9 @@ async function openPublish() {
   try { s = await api("status"); } catch (err) { return showPublishError(err.message); }
 
   if (s.branch !== s.expectedBranch) return showPublishError(`当前在分支「${s.branch}」，发布只能在 ${s.expectedBranch} 上进行。`);
-  if (!s.publish.length && !s.ahead.length) {
+  const k = s.kb || { changed: [], ahead: [] };
+  const kbDirty = k.changed.length || k.ahead.length;
+  if (!s.publish.length && !s.ahead.length && !kbDirty) {
     dlgBody.innerHTML = `<p>没有需要发布的改动：网站上已经是最新的。</p>`;
     dlgFoot.innerHTML = `<button type="button" class="btn" data-close>关闭</button>`;
     return;
@@ -1064,13 +1329,59 @@ async function openPublish() {
   const fileList = list => `<ul class="files">${list.map(c => `<li><span class="code">${CODE[c.code] || esc(c.code)}</span>${esc(c.path)}</li>`).join("")}</ul>`;
 
   dlgBody.innerHTML =
-    (s.publish.length ? `<p>这些改动会提交并上线：</p>${fileList(s.publish)}
+    (s.publish.length ? `<p>${kbDirty ? "<b>网站</b>（公开）：" : ""}这些改动会提交并上线：</p>${fileList(s.publish)}
       <label class="msg">提交说明<input id="publish-msg" value="${esc(message)}"></label>` : "") +
+    (kbDirty ? kbGroup(k) : "") +
     (s.ahead.length ? `<p class="muted">另外有 ${s.ahead.length} 个本地提交还没推送，会一起推送：${s.ahead.map(esc).join("；")}</p>` : "") +
     (s.other.length ? `<p class="muted">下面这些不是文章或图片的改动不会一起发布，留在本地：</p>${fileList(s.other)}` : "") +
     `<p class="muted">发布前会先完整构建一遍，有错误就停下。</p>`;
   dlgFoot.innerHTML = `<button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary" data-run>发布</button>`;
   $("#publish-msg")?.select();
+}
+
+// 知识库那一组：私有仓库，提交并推送只是备份；已公开的条目改了，网站上的快照在构建时一起更新
+function kbGroup(k) {
+  const entries = k.changed.filter(c => /^entries\/.+\.md$/.test(c.path));
+  const titleOf = p => kbList.entries.find(e => e.path === p)?.title;
+  const msg = entries.length === 1 ? `知识库：${titleOf(entries[0].path) || entries[0].path.split("/").pop().replace(/\.md$/, "")}`
+    : entries.length ? `知识库：更新 ${entries.length} 个条目` : "知识库：更新";
+  return `<p><b>知识库</b>（私有仓库，只是备份，不会公开）：</p>` +
+    (k.changed.length ? `${fileList(k.changed)}<label class="msg">知识库提交说明<input id="publish-kb-msg" value="${esc(msg)}"></label>` : "") +
+    (k.ahead.length ? `<p class="muted">知识库另有 ${k.ahead.length} 个本地提交还没推送，会一起推送。</p>` : "") +
+    (k.publicChanged ? `<p class="muted">其中 ${k.publicChanged} 个条目已经公开：网站上的快照会在构建时一起更新。</p>` : "");
+}
+const CODE_ = { "??": "新", A: "新", M: "改", D: "删", R: "移", AM: "新", MM: "改" };
+const fileList = list => `<ul class="files">${list.map(c => `<li><span class="code">${CODE_[c.code] || esc(c.code)}</span>${esc(c.path)}</li>`).join("")}</ul>`;
+
+// 同步：只提交、推送知识库（备份），不构建、不动网站
+async function openSync() {
+  if (drawer.open) drawer.close();
+  if (doc.kind === "entry" && dirty()) { try { await save(); } catch { return; } }
+  dlgBody.innerHTML = `<p class="muted">正在检查知识库的改动…</p>`;
+  dlgFoot.innerHTML = "";
+  dlg.showModal();
+  let s;
+  try { s = await api("status"); } catch (err) { return showPublishError(err.message); }
+  const k = s.kb;
+  if (!k.available) return showPublishError("找不到知识库仓库。");
+  if (!k.changed.length && !k.ahead.length) {
+    dlgBody.innerHTML = `<p>知识库没有改动，私有仓库里已经是最新的。</p>`;
+    dlgFoot.innerHTML = `<button type="button" class="btn" data-close>关闭</button>`;
+    return;
+  }
+  dlgBody.innerHTML = kbGroup(k) + `<p class="muted">只备份知识库，网站不会变化。要让文章里的条目更新到网站上，用「发布」。</p>`;
+  dlgFoot.innerHTML = `<button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary" data-sync>同步</button>`;
+}
+async function runSync() {
+  const message = $("#publish-kb-msg")?.value.trim() || "知识库：更新";
+  dlgBody.innerHTML = `<p class="muted">正在提交并推送知识库…</p>`;
+  dlgFoot.innerHTML = "";
+  try {
+    const r = await api("kb-sync", { message });
+    dlgBody.innerHTML = `<p class="good">已同步</p><pre>${esc(r.log.join("\n"))}</pre>`;
+    dlgFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
+    await loadKb();
+  } catch (err) { showPublishError(err.message); }
 }
 
 function showPublishError(text) {
@@ -1080,20 +1391,23 @@ function showPublishError(text) {
 
 async function runPublish(force) {
   const message = $("#publish-msg")?.value.trim() || dlg.dataset.message || "更新文章";
+  const kbMessage = $("#publish-kb-msg")?.value.trim() || dlg.dataset.kbMessage || "知识库：更新";
   dlg.dataset.message = message;
+  dlg.dataset.kbMessage = kbMessage;
   dlgBody.innerHTML = `<p class="muted">正在构建检查、提交并推送…</p>`;
   dlgFoot.innerHTML = "";
   let r;
-  try { r = await api("publish", { message, force }); } catch (err) { return showPublishError(err.message); }
+  try { r = await api("publish", { message, kbMessage, force }); } catch (err) { return showPublishError(err.message); }
   if (r.ok) {
     const live = posts.find(p => p.path === doc.path);
     const slug = F("slug").value.trim();   // 杂题这里是编号
     const url = `${$("#slug-prefix").textContent}${slug}/`;
     dlgBody.innerHTML = `<p class="good">已发布</p><pre>${esc(r.log.join("\n"))}</pre>` +
-      (live && !readForm().data.draft && slug ? `<p class="muted">上线后可以在这里看到：<a href="${esc(r.site + url)}" target="_blank" rel="noopener">${esc(r.site + url)}</a></p>` : "");
+      (live && doc.kind !== "entry" && !readForm().data.draft && slug ? `<p class="muted">上线后可以在这里看到：<a href="${esc(r.site + url)}" target="_blank" rel="noopener">${esc(r.site + url)}</a></p>` : "");
     dlgFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
     delete dlg.dataset.message;
-    await loadList();
+    delete dlg.dataset.kbMessage;
+    await Promise.all([loadList(), loadKb(), loadXrefTargets()]);
     const now = posts.find(p => p.path === doc.path);
     if (now && now.published !== doc.published) { doc.published = now.published; fillForm(); }
   } else if (r.stage === "warnings") {
@@ -1112,6 +1426,8 @@ $("#btn-publish").addEventListener("click", () => openPublish());
 const delDlg = $("#delete");
 
 function openDelete() {
+  if (doc.kind === "entry") return openDeleteEntry();
+  $("#delete-title").textContent = "删除文章";
   const title = F("title").value.trim() || "这篇文章";
   const slug = F("slug").value.trim();
   const url = `${$("#slug-prefix").textContent}${slug}/`;
@@ -1133,13 +1449,30 @@ function openDelete() {
   delDlg.querySelector("[data-close]").focus();   // 默认焦点在「取消」，按回车不会误删
 }
 
+function openDeleteEntry() {
+  const title = F("title").value.trim() || "这个条目";
+  $("#delete-title").textContent = "删除条目";
+  $("#delete-body").innerHTML = !doc.path ? `<p>「${esc(title)}」还没有保存过，删除就是放弃现在写的内容。</p>`
+    : `<p>删除知识库条目「${esc(title)}」。</p>` +
+      (doc.published ? `<p>它已经公开在网站上：文章里还有引用时不能删，先去掉那些引用。</p>` : "") +
+      `<p class="muted">提交过（同步或发布过）的条目可以从知识库仓库的 git 恢复。</p><p class="muted">文件：Knowledge/${esc(doc.path)}</p>`;
+  delDlg.showModal();
+  delDlg.querySelector("[data-close]").focus();
+}
+
 async function confirmDelete() {
   const btn = delDlg.querySelector("[data-confirm]");
   btn.disabled = true;
   try {
-    if (doc.path) await api("delete", { path: doc.path });
+    if (doc.path) await api(doc.kind === "entry" ? "kb-delete" : "delete", { path: doc.path });
     delDlg.close();
     saved = snapshot();          // 已经删了，不再提示「有未保存的修改」
+    if (doc.kind === "entry") {
+      await Promise.all([loadKb(), loadXrefTargets()]);
+      newEntry();
+      openDrawer("kb");
+      return;
+    }
     await loadList();
     newPost(doc.kind);
     openDrawer();
@@ -1159,6 +1492,7 @@ dlg.addEventListener("click", e => {
   if (e.target.closest("[data-close]")) { dlg.close(); delete dlg.dataset.message; }
   else if (e.target.closest("[data-run]")) runPublish(false);
   else if (e.target.closest("[data-force]")) runPublish(true);
+  else if (e.target.closest("[data-sync]")) runSync();
 });
 
 // ============================================================
@@ -1270,12 +1604,13 @@ setInterval(async () => {
 }, 45 * 1000);
 
 applyPrefs();
-await Promise.all([loadList(), loadSnippets(), loadWriting()]);
+await Promise.all([loadList(), loadSnippets(), loadWriting(), loadXrefTargets()]);
+await loadKb();
 $("#vector-form").value = writing.vector;
 refreshSnippets();
 const start = decodeURIComponent(location.hash.slice(1));
 if (start) {
-  await openPost(start).catch(() => newPost("blog"));
+  await openAny(start).catch(() => newPost("blog"));
 } else {
   newPost("blog");
   openDrawer();

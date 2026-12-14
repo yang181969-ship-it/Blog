@@ -49,30 +49,6 @@
   a:hover { text-decoration-color: currentColor; }
   strong, b { font-weight: 600; }
 
-  // 杂题的「解答」「尝试」：默认折叠，点标题展开；标题前一个小三角
-  details.fold { margin: 2.2em 0 0; }
-  // 宽屏时三角号挂在左边空白里，「解答」「尝试」和其他二级标题左边对齐；手机边距窄，放在标题前面
-  details.fold > summary {
-    position: relative;
-    list-style: none; cursor: pointer;
-    display: flex; align-items: baseline; gap: .55em;
-    &::-webkit-details-marker { display: none; }
-    @media (min-width: $phone + 1) {
-      &::before { position: absolute; left: -1.1em; top: .62em; }
-    }
-    &::before {
-      content: ""; flex: none; margin-bottom: .12em;
-      width: .42em; height: .42em;
-      border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
-      transform: rotate(-45deg); transition: transform var(--t-fast);
-    }
-    &::after { content: "点击展开"; font: 12px var(--f-ui); color: var(--muted); }
-    h2 { margin: 0; }
-  }
-  details.fold[open] > summary { margin-bottom: .6em; }
-  details.fold[open] > summary::before { transform: rotate(45deg); }
-  details.fold[open] > summary::after { content: none; }
-
   ul, ol { margin: 0 0 1em; padding-left: 1.5em; }
   li + li { margin-top: .25em; }
   li > p { margin-bottom: .4em; }

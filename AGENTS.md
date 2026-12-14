@@ -46,7 +46,7 @@ content/notes/<学科>/*.md          博客，只有一层文件夹，文件夹�
 content/notes/_legacy.json        旧站笔记路径 → slug，用来生成 redirects.json（主站读）
 content/problems/0001.md          杂题，文件名是 4 位编号（就是网址）。文件头：title / date / discipline / status（solved | unsolved）
                                   / tags / source / sourceVerified: false（待核实）/ difficulty（1–5）/ time / article（成文的 slug）
-                                  正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记；「解答」「尝试」在网页上默认折叠
+                                  正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记（都直接显示，不折叠）
 content/diary/*.md                日记（同样的文件头；_示例.md 是模板）
 src/templates/                    页面模板：{{ x }} 转义、{{{ x }}} 原样、{{> partial }}
 src/scss/                         样式，入口 main.scss
@@ -98,6 +98,12 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   Blog 是公开仓库，只放快照 `content/_kb.json`：已发布文章引用的条目 + 它们正文里链到的（`see` 不算）。
   本机有 Knowledge 时构建读原文并自动更新快照（内容没变不写）；Cloudflare 上没有 Knowledge，读快照，输出相同。
   快照不要手改；没被引用的条目内容**不能**出现在 Blog 仓库里。改了跑 `npm run test:kb`。
+- 后台知识库区：抽屉分「文章 / 知识库」两页；知识库页有待补清单（文章引用了、还没有条目的名称）、按学科和类型筛选、被引用次数、
+  「同步」（只提交、推送 Knowledge）。条目和文章用同一个编辑器，文件头是表单（名称、学科、类型、id、英文名、别名、相关、延伸阅读、标签），
+  预览是侧栏里的样子（`kbPreviewPage` + `kbPanelHtml`，和网站共用）。读写条目、在 Knowledge 里跑 git 只在 `scripts/admin-kb.mjs`。
+  改条目 id 会同时改掉文章和条目里所有 `[[旧 id]]`、`[[旧 id|…]]` 和 see；被引用的条目不能删。
+  写文章时：打 `[[` 补全（条目名称 / 别名 / id、本文写了 {#id} 的块和标题、别的文章的块）；`[[…]]` 后面灰色显示「→ 定理 1」「→ 条目整理中」；
+  问题栏里「新建「名称」」打开新条目，保存后回到文章原来的位置。「发布」先提交推送 Knowledge，再提交推送 Blog（构建时已更新快照）。
   h1–h3 的锚点也在 `crossRefs` 的核心规则里生成（引用要用到标题），不在渲染时生成。
 - 右侧栏（`app.js` 的「右侧栏」一节 + `_rnote.scss`）：点了引用，内容显示在右边，正文不跳走。
   版面「让位」：侧栏 360–460px 放在纸张右边的空白里，空白不够时纸张整体左移（正文宽度不变），
@@ -130,7 +136,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 ## 6. 待办
 
 1. 关于页
-2. 知识库与右侧栏（博客新ui/知识库与右侧栏需求.md）：步骤 1 右侧栏、步骤 2 知识库数据已做；接着是后台知识库区（步骤 3）、上线（步骤 4）；另有图（figure）
+2. 知识库与右侧栏（博客新ui/知识库与右侧栏需求.md）：步骤 1–3 已做；接着是上线（步骤 4，另开文档）；另有图（figure）
 3. 第二阶段：反馈、搜索 LaTeX、修订历史、音乐播放器（音源须有合法授权）
 4. 分页浏览（暂时只做连续滚动）
 5. 之后做主站

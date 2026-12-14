@@ -22,10 +22,12 @@ import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import {
   build, siteAssets, createMarkdown, parsePost, postPage, loadTaxonomy, STATUSES,
-  prepareKnowledge, linkExternal,
+  prepareKnowledge, linkExternal, kbPanelHtml, kbPreviewPage,
   parseFrontMatter, isDraft, fontFaces, SITE,
 } from "./build.mjs";
+import { KB_KINDS, kbKey, loadKnowledge } from "./kb.mjs";
 import * as store from "./admin-store.mjs";
+import * as kbStore from "./admin-kb.mjs";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -178,13 +180,7 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
     const name = rel ? path.posix.basename(rel) : "preview.md";
     postRel = kind === "diary" ? name : `${folder}/${name}`;
   }
-  // 知识库每次重新读（条目改了马上看得到）；别的文章的块、公开的条目用最近一次完整构建的结果
-  //   条目自己的问题不放进这篇文章的问题栏
-  const kbWarnings = [];
-  let kb = null;
-  try { kb = prepareKnowledge(kbWarnings); } catch (err) { warnings.push(`知识库读取失败：${err.message}`); }
-  const ext = base.ext || new Map();
-  if (kb) for (const r of kb.rendered.values()) { r.html = linkExternal(r.html, ext, kbWarnings, r.where); r.proof = linkExternal(r.proof, ext, kbWarnings, r.where); }
+  const { kb, ext } = freshKnowledge(warnings);
   const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown: previewMd, kb });
   post.html = linkExternal(post.html, ext, warnings, post.where);
   const ctx = { ...base, taxonomy, bySlug, problems, warnings, kb, ext, publicKb: base.publicKb || new Set(), assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
@@ -201,24 +197,98 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
       return seen.has(key) ? false : seen.add(key);
     }),
     warnings: warnings.filter(w => !w.includes("公式有误")).map(clean),
+    ...refHints(post.xrefs, kb, ext),
+    targets: [...post.targets].map(([id, t]) => ({ id, kind: t.kind, label: t.label })),
+  };
+}
+
+// 知识库每次重新读（条目改了马上看得到）；别的文章的块、公开的条目用最近一次完整构建的结果
+//   条目自己的问题不放进文章的问题栏
+function freshKnowledge(warnings) {
+  const kbWarnings = [];
+  let kb = null;
+  try { kb = prepareKnowledge(kbWarnings); } catch (err) { warnings.push(`知识库读取失败：${err.message}`); }
+  const ext = base.ext || new Map();
+  if (kb) for (const r of kb.rendered.values()) { r.html = linkExternal(r.html, ext, kbWarnings, r.where); r.proof = linkExternal(r.proof, ext, kbWarnings, r.where); }
+  return { kb, ext, kbWarnings };
+}
+
+// 编辑器里 [[…]] 后面的灰色提示（「→ 定理 1」「→ 条目整理中」），和问题栏里「新建条目」要用的缺失名称
+function refHints(xrefs, kb, ext) {
+  const hint = x => {
+    if (x.kind === "block") return x.label || "块";
+    if (x.kind === "heading") return "章节";
+    if (x.kind === "kb") {
+      const e = kb?.entries.get(x.id);
+      return !e ? "条目" : kbKey(x.target) === kbKey(e.title) ? KB_KINDS[e.kind] : `${KB_KINDS[e.kind]} · ${e.title}`;
+    }
+    if (x.kind === "ext") {
+      const h = ext.get(`${x.slug}#${x.id}`);
+      return h ? `${h.label} ·《${h.title}》` : "找不到";
+    }
+    return x.target.startsWith("#") ? "找不到" : x.ambiguous ? "有歧义" : "条目整理中";
+  };
+  const missing = [...new Set(xrefs.filter(x => x.kind === "missing" && !x.target.startsWith("#") && !x.ambiguous).map(x => x.target))];
+  return { xrefs: xrefs.map(x => ({ line: x.line, raw: x.raw, hint: hint(x) })), missing };
+}
+
+// 条目预览：侧栏里的样子。证明直接展开；「相关」里没公开的是灰色
+function renderEntryPreview({ id, data, body }) {
+  const warnings = [];
+  const { kb, ext } = freshKnowledge(warnings);
+  const env = { warnings: [], errors: [], blocks: [], kb, xrefs: [] };
+  let html = linkExternal(previewMd.render(body, env), ext, warnings, "");
+  html = html.replace(/<section class="sb sb-proof[^"]*"[\s\S]*?<\/section>\n?/g,
+    m => `<details class="rnote-proof" open><summary>证明（网站上默认折叠）</summary>${m}</details>\n`);
+  const listOf = v => String(v || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean);
+  const publicKb = base.publicKb || new Set();
+  const see = listOf(data.see).map(s => {
+    if (!kb?.entries.has(s)) warnings.push(`相关里的「${s}」不是已有条目的 id`);
+    return { id: s, title: kb?.titleOf(s) || s, on: !!kb?.entries.has(s) && publicKb.has(s) };
+  });
+  if (id && see.some(s => s.id === id)) warnings.push("相关里写了这个条目自己");
+  const panel = kbPanelHtml({ title: data.title || "（未命名）", en: data.en, html, proof: "", see, links: listOf(data.links) }, { proseId: "prose" });
+  const ctx = { ...base, assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
+  const seen = new Set();
+  return {
+    html: kbPreviewPage({ title: data.title, kind: KB_KINDS[data.kind] || "条目", panel }, ctx),
+    words: 0,
+    blocks: env.blocks,
+    errors: env.errors.filter(e => { const key = `${e.line}:${e.message}`; return seen.has(key) ? false : seen.add(key); }),
+    warnings: [...env.warnings, ...warnings].filter(w => !w.includes("公式有误")),
+    ...refHints(env.xrefs, kb, ext),
+    targets: [],
+    backlinks: kbStore.backlinks(id, [data.title, data.en, id, ...listOf(data.aliases)]),
   };
 }
 
 // 发布：先完整构建（和 Cloudflare 上跑的是同一条命令），有错误就停；有警告时要求确认
-async function publish({ message, force }) {
+//   一次做完两件事：知识库（私有仓库）提交并推送，作为备份；网站（构建时已更新知识库快照）提交并推送
+async function publish({ message, kbMessage, force }) {
   let result;
   try {
     result = await build({ quiet: true });
+    base = result.ctx;   // 预览里别的文章的块、公开的条目跟着更新
   } catch (err) {
     return { ok: false, stage: "build", error: err.message };
   } finally {
     refreshIndexes();
   }
   if (result.warnings.length && !force) return { ok: false, stage: "warnings", warnings: result.warnings };
+  const log = [];
   try {
-    return { ok: true, ...(await store.publish({ message })), site: SITE.url };
+    const k = await kbStore.status();
+    if (k.available && (k.changed.length || k.ahead.length)) log.push(...(await kbStore.sync({ message: kbMessage })).log);
   } catch (err) {
     return { ok: false, stage: "git", error: err.message };
+  }
+  try {
+    const s = await store.status();
+    if (s.publish.length || s.ahead.length || !log.length) log.push(...(await store.publish({ message })).log);
+    else log.push("网站没有改动，不用重新上线");
+    return { ok: true, log, site: SITE.url };
+  } catch (err) {
+    return { ok: false, stage: "git", error: (log.length ? log.join("\n") + "\n" : "") + err.message };
   }
 }
 
@@ -264,7 +334,30 @@ const API = {
   }),
   // 页面定时报「还开着」；--open 时用它判断端口上跑的是不是这个后台
   "GET ping": () => ({ app: "blog-admin" }),
-  "GET status": () => store.status(),
+  "GET status": async () => ({ ...(await store.status()), kb: await kbStore.status() }),
+  // 知识库：条目列表 + 待补清单；单个条目；预览；保存（改 id 时同时改掉所有引用）；删除；同步（只提交、推送 Knowledge）
+  "GET kb": () => kbStore.listEntries(),
+  "GET kb-entry": (_body, url) => kbStore.readEntry(url.searchParams.get("path") || ""),
+  "POST kb-render": async body => {
+    try {
+      const out = renderEntryPreview(body);
+      latestPreview = out.html;
+      return { ...out, ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  },
+  "POST kb-save": body => kbStore.saveEntry(body),
+  "POST kb-delete": body => kbStore.deleteEntry(body),
+  "POST kb-sync": body => kbStore.sync(body),
+  // [[ 的补全：知识库条目、别的文章里写了 {#id} 的块（本文的块来自每次预览的 targets）
+  "GET xref-targets": () => {
+    const kb = kbStore.available() ? loadKnowledge(ROOT, parseFrontMatter, []) : { entries: new Map() };
+    return {
+      entries: [...kb.entries.values()].map(e => ({ id: e.id, title: e.title, en: e.en, aliases: e.aliases, kind: KB_KINDS[e.kind], discipline: e.discipline })),
+      ext: [...(base.ext || new Map())].filter(([, x]) => x.explicit).map(([key, x]) => ({ key, label: x.label, title: x.title })),
+    };
+  },
   "POST publish": body => publish(body),
 };
 

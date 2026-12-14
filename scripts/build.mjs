@@ -256,7 +256,10 @@ function crossRefs(md) {
     if (!silent) {
       const bar = inner.indexOf("|");
       const token = state.push("xref", "", 0);
-      token.meta = { target: (bar < 0 ? inner : inner.slice(0, bar)).trim(), text: bar < 0 ? "" : inner.slice(bar + 1).trim() };
+      token.meta = {
+        target: (bar < 0 ? inner : inner.slice(0, bar)).trim(), text: bar < 0 ? "" : inner.slice(bar + 1).trim(),
+        raw: src.slice(pos + 2, end), offset: src.slice(0, pos).split("\n").length - 1,   // 后台在 ]] 后面显示提示用
+      };
     }
     state.pos = end + 2;
     return true;
@@ -293,13 +296,14 @@ function crossRefs(md) {
 
     if (!env.targets) env.targets = targets;   // 别的文章引用这篇的块时要用（buildExtIndex）；渲染时 renderInline 会再跑一遍，不能覆盖
 
-    // 解析引用
+    // 解析引用；env.xrefs（后台预览才有）记下每个引用在第几行、指向什么
     for (const inline of tokens) {
       if (inline.type !== "inline" || !inline.children) continue;
-      const where = inline.map ? `第 ${inline.map[0] + 1} 行` : "";
       inline.children.forEach((child, k, children) => {
         if (child.type !== "xref") return;
         const meta = child.meta;
+        const line = inline.map ? inline.map[0] + meta.offset : null;
+        const where = line === null ? "" : `第 ${line + 1} 行`;
         const hash = meta.target.indexOf("#");
         if (hash > 0) {
           meta.kind = "ext";
@@ -336,6 +340,14 @@ function crossRefs(md) {
         const after = next?.type === "text" ? next.content.charAt(0) : "";
         meta.hanL = HAN.test(before);
         meta.hanR = HAN.test(after);
+        if (env.xrefs && line !== null) {
+          const kbHit = meta.kind === "missing" && env.kb && !meta.target.startsWith("#") ? env.kb.resolve(meta.target) : null;
+          env.xrefs.push({
+            line, raw: meta.raw, kind: meta.kind, target: meta.target, id: meta.id || "", slug: meta.slug || "",
+            label: meta.kind === "block" ? meta.display && targets.get(meta.id)?.label : "",
+            ambiguous: kbHit?.status === "ambiguous",
+          });
+        }
         if (meta.kind === "ext") return;
         meta.gapL = meta.hanL && /^[A-Za-z0-9]/.test(meta.display);
         meta.gapR = meta.hanR && /[A-Za-z0-9]$/.test(meta.display);
@@ -578,12 +590,6 @@ const choices = table => Object.entries(table).map(([k, v]) => `${k}（${v}）`)
 // 标签：逗号分隔，中英文逗号、顿号都行；去掉空白和重复
 export const parseTags = value => [...new Set(String(value || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean))];
 
-// 杂题的「解答」「尝试」两段默认折叠：从这个二级标题到下一个二级标题（或结尾）包进 <details>
-function foldSections(html) {
-  return html.replace(/<h2([^>]*)>((?:解答|尝试)[^<]*)<\/h2>\n?([\s\S]*?)(?=<h2[\s>]|$)/g,
-    (_, attrs, name, rest) => `<details class="fold"><summary><h2${attrs}>${name}</h2></summary>\n${rest}</details>\n`);
-}
-
 // 一篇文章 / 一道杂题：文件头 + 正文 → 页面需要的全部字段。构建和后台预览共用这一个函数，预览才和线上一致
 //   rel：相对 content/notes/、content/diary/ 或 content/problems/ 的路径；markdown：后台预览传入带行号的实例
 export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown = md, kb = null }) {
@@ -615,9 +621,8 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
   }
 
-  const env = { headings: [], warnings: [], errors: [], blocks: [], kb };
-  let html = markdown.render(body, env);
-  if (kind === "problem") html = foldSections(html);
+  const env = { headings: [], warnings: [], errors: [], blocks: [], kb, xrefs: markdown === md ? null : [] };
+  const html = markdown.render(body, env);
   const summarySource = data.summary || firstParagraph(kind === "problem" ? body.replace(/^\s*##\s*题目\s*\n/, "") : body);
   const text = plainText(body);
   env.warnings.forEach(w => warnings.push(`${where}：${w}`));
@@ -648,6 +653,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     html,
     headings: env.headings,
     targets: env.targets || new Map(),
+    xrefs: env.xrefs || [],
     mathErrors: env.errors,
     blocks: env.blocks,
     summaryHtml: md.renderInline(summarySource, { warnings: [] }),
@@ -733,6 +739,34 @@ export function publicEntries(posts, kb) {
   return closure(starts, id => refsIn(entryHtml(kb, id)).filter(n => n.startsWith("kb:")).map(n => n.slice(3)));
 }
 
+// 侧栏里一个知识库条目的样子：名称 + 英文名、正文、证明（默认折叠）、相关（没公开的是灰色、不能点）、延伸阅读
+//   网站（panelData）和写作后台的条目预览共用；proofOpen：后台预览里证明直接展开
+export function kbPanelHtml({ title, en, html, proof, see, links }, { proofOpen = false, proseId = "" } = {}) {
+  let h = `<h3 class="rnote-title">${escapeHtml(title)}${en ? `<span class="rnote-en">${escapeHtml(en)}</span>` : ""}</h3>` +
+    `<div class="prose rnote-prose"${proseId ? ` id="${proseId}"` : ""}>${html}</div>`;
+  if (proof) h += `<details class="rnote-proof"${proofOpen ? " open" : ""}><summary>证明</summary><div class="prose rnote-prose">${proof}</div></details>`;
+  if (see.length) {
+    h += `<div class="rnote-meta"><span class="k">相关</span>${see.map(s => s.on
+      ? `<button type="button" class="xref xref--kb" data-xref="kb" data-kb="${escapeHtml(s.id)}">${escapeHtml(s.title)}</button>`
+      : `<span class="off" title="还没有公开">${escapeHtml(s.title)}</span>`).join("、")}</div>`;
+  }
+  if (links.length) {
+    h += `<div class="rnote-meta"><span class="k">延伸阅读</span>${links.map(u => {
+      let host = u;
+      try { host = new URL(u).hostname.replace(/^www\./, ""); } catch { /* 不是网址就原样显示 */ }
+      return `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(host)}</a>`;
+    }).join("、")}</div>`;
+  }
+  return h;
+}
+
+// 写作后台的条目预览：单独一张侧栏，和网站上点开条目时一样（正文带 data-line，供同步滚动）
+export function kbPreviewPage({ title, kind, panel }, ctx) {
+  const content = `<div class="rnote rnote--static is-open"><div class="rnote-top"><span class="rnote-kind">知识库 · ${escapeHtml(kind)}</span>` +
+    `<span class="rnote-hint">侧栏里的样子</span></div><article class="rnote-body">${panel}</article></div>`;
+  return page({ ctx, title: title || "新条目", path: "/kb-preview/", noindex: true, content, bodyClass: "page-kb-preview" });
+}
+
 export function panelData(html, { kb, ext, publicKb }) {
   if (!kb) return "";
   const on = id => publicKb.has(id) && kb.rendered.has(id);
@@ -748,8 +782,8 @@ export function panelData(html, { kb, ext, publicKb }) {
       const e = kb.entries.get(key), r = kb.rendered.get(key);
       if (!e || !r) continue;
       data.kb[key] = {
-        title: e.title, en: e.en, kind: KB_KINDS[e.kind], html: r.html, proof: r.proof,
-        see: e.see.map(id => ({ id, title: kb.titleOf(id), on: on(id) })), links: e.links,
+        title: e.title, kind: KB_KINDS[e.kind],
+        panel: kbPanelHtml({ ...e, html: r.html, proof: r.proof, see: e.see.map(id => ({ id, title: kb.titleOf(id), on: on(id) })) }),
       };
     } else {
       const x = ext?.get(key);
