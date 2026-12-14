@@ -577,6 +577,8 @@
     $$(".fig-ctl, .fig-cap", c).forEach(function (x) { x.parentNode.removeChild(x); });
     $$(".fig-off", c).forEach(function (x) { x.classList.remove("fig-off"); });
     $$(".fig", c).forEach(function (x) { x.removeAttribute("data-ready"); });
+    // 结论块的公式：在侧栏里按侧栏宽度重新缩放
+    $$(".formula[data-fit]", c).forEach(function (x) { x.removeAttribute("data-fit"); x.removeAttribute("data-fit-w"); });
     return c;
   }
 
@@ -617,6 +619,7 @@
       }
     }
     initFigures(rnBody);
+    initFit(rnBody);
     rnBody.scrollTop = 0;
   }
 
@@ -983,5 +986,38 @@
     cap.innerHTML = '<span class="n">共 ' + N + " 步</span>点 ▶ 从头播放作图过程";
   }
 
+  // ============================================================
+  // 结论块（.sb-result）里的长公式：缩小到放得下，最小 70%，再长就照常横向滚动
+  //   先恢复原大小量出公式宽度，放不下就按比例缩小整段公式（.formula 的字号）
+  //   只在容器宽度变了、字体加载完时重算；右侧栏、后台预览里新放进来的调用 window.blogFit.init(容器)
+  // ============================================================
+  var FIT_MIN = 0.7;
+  function fitFormula(f) {
+    var d = $(".katex-display", f), avail = f.clientWidth;
+    if (!d || !avail) return;
+    f.style.fontSize = "";
+    var w = d.offsetWidth;   // .katex-display 是 min-width: max-content，放不下时就是公式本身的宽度
+    if (w > avail + 1) f.style.fontSize = Math.max(FIT_MIN, Math.floor(avail / w * 1000) / 1000) + "em";
+    f.dataset.fitW = avail;
+  }
+  var fitSizer = window.ResizeObserver ? new ResizeObserver(function (entries) {
+    entries.forEach(function (e) {
+      var f = e.target;
+      if (Number(f.dataset.fitW) !== f.clientWidth) fitFormula(f);
+    });
+  }) : null;
+  function initFit(root) {
+    $$(".sb-result .formula", root).forEach(function (f) {
+      if (f.dataset.fit) return;
+      f.dataset.fit = "1";
+      if (fitSizer) fitSizer.observe(f); else fitFormula(f);
+    });
+  }
+  window.blogFit = { init: initFit };
+
   initFigures(document);
+  initFit(document);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () { $$(".formula[data-fit]").forEach(fitFormula); });
+  }
 })();

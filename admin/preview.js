@@ -79,6 +79,7 @@
     prev = next;
     // 新放进来的插图：线宽、作图动画（网站的 app.js）
     if (window.blogFigures) window.blogFigures.init(document);
+    if (window.blogFit) window.blogFit.init(document);
   }
   function copyLine(el, from) {
     var line = from.getAttribute("data-line");

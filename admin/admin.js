@@ -15,7 +15,7 @@ import { mathTag, mathMarkTag } from "./tex-markdown.js";
 import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
 import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
 import { HighlightStyle, syntaxHighlighting, ensureSyntaxTree } from "@codemirror/language";
-import { snippetCompletion } from "@codemirror/autocomplete";
+import { snippetCompletion, completionStatus, currentCompletions, insertCompletionText, pickedCompletion } from "@codemirror/autocomplete";
 import { tags as t } from "@lezer/highlight";
 
 const BASE = window.ADMIN_BASE || "/";
@@ -148,6 +148,62 @@ function texComplete(cx) {
   if (!m || (m.from === m.to && !cx.explicit)) return null;
   return { from: m.from, options: [...userOptions, ...TEX_OPTIONS], validFor: /^\\[A-Za-z*]*$/ };
 }
+
+// 补全列表编号：列表里当前看得见的前 9 项标上 1–9，按数字直接补全成那一项
+//   只用在 \ 命令的补全里；[[ 引用的补全里数字照常输入（文章编号、id 里常有数字）
+//   编号跟着列表滚动更新；补全里的命令后面要紧跟数字时（很少见），先按 Esc 关掉列表
+function texPrefixStart(state) {
+  const { head } = state.selection.main;
+  const line = state.doc.lineAt(head);
+  const m = /(^|[^\\])(\\[A-Za-z*]*)$/.exec(line.text.slice(0, head - line.from));
+  return m ? head - m[2].length : -1;
+}
+const completionNumbers = ViewPlugin.fromClass(class {
+  constructor(view) {
+    this.view = view;
+    this.ul = null;
+    this.onScroll = () => this.number();
+  }
+  update(u) {
+    if (completionStatus(u.state) || completionStatus(u.startState)) requestAnimationFrame(() => this.number());
+  }
+  number() {
+    const ul = this.view.dom.querySelector(".cm-tooltip-autocomplete > ul");
+    if (ul !== this.ul) {
+      this.ul?.removeEventListener("scroll", this.onScroll);
+      ul?.addEventListener("scroll", this.onScroll, { passive: true });
+      this.ul = ul;
+    }
+    if (!ul) return;
+    const tex = completionStatus(this.view.state) === "active" && texPrefixStart(this.view.state) >= 0;
+    const box = ul.getBoundingClientRect();
+    let n = 0;
+    for (const li of ul.querySelectorAll(":scope > li")) {
+      const r = li.getBoundingClientRect();
+      if (tex && n < 9 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1) li.dataset.num = ++n;
+      else delete li.dataset.num;
+    }
+  }
+  destroy() { this.ul?.removeEventListener("scroll", this.onScroll); }
+});
+function pickNumbered(view, digit) {
+  if (completionStatus(view.state) !== "active") return false;
+  const from = texPrefixStart(view.state);
+  const li = from >= 0 && view.dom.querySelector(`.cm-tooltip-autocomplete > ul > li[data-num="${digit}"]`);
+  const option = li && currentCompletions(view.state)[Number(li.id.split("-").pop())];
+  if (!option) return false;
+  const to = view.state.selection.main.head;
+  if (typeof option.apply === "function") option.apply(view, option, from, to);
+  else view.dispatch({
+    ...insertCompletionText(view.state, option.apply ?? option.label, from, to),
+    annotations: pickedCompletion.of(option),
+    userEvent: "input.complete",
+  });
+  return true;
+}
+const completionDigits = Prec.highest(keymap.of(
+  [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => ({ key: String(d), run: view => pickNumbered(view, d) })),
+));
 
 // [[ 的补全：知识库条目（名称、别名、id）、本文写了 {#id} 的块和标题、别的文章写了 {#id} 的块
 //   条目和别的文章的块来自 api/xref-targets；本文的来自最近一次预览（targets）
@@ -330,6 +386,8 @@ const extensions = [
   // Leave dollar delimiters to the author or the formula shortcuts.
   EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } }, { autocomplete: refComplete }]),
   keymap.of([indentWithTab]),
+  completionNumbers,
+  completionDigits,
   // Ctrl M 在 CodeMirror 默认键位里是「切换 Tab 焦点模式」，这里优先级调高，改成插入公式
   Prec.high(keymap.of([{ key: "Mod-m", run: wrapMath(false) }, { key: "Mod-Alt-m", run: wrapMath(true) }])),
   EditorView.domEventHandlers({

@@ -413,6 +413,8 @@ export const BLOCK_TYPES = {
   theorem: { label: "定理", numbered: true },
   proof: { label: "证明", numbered: false, qed: true },
   figure: { label: "图", numbered: true },
+  // 结论：只加框、不写标题（写了名称就只显示名称）；不编号，引用时显示名称或「结论」
+  result: { label: "结论", numbered: false, headless: true },
 };
 export const PROOF_STATUS = { sketch: "证明概要", attempt: "证明尝试", heuristic: "直觉解释" };
 
@@ -501,6 +503,11 @@ function semanticBlocks(md) {
       while (tokens[j].type !== "semantic_close") j++;
 
       // 标题放在第一段开头；第一块不是段落（比如公式）就单独成一段
+      // 结论块没写名称时没有标题
+      if (def?.headless) {
+        if (meta.name) meta.label = meta.name.replace(/[$*_`\\]/g, "");
+        if (!meta.name) { i = j; continue; }
+      }
       const head = new state.Token("semantic_head", "", 0);
       head.meta = meta;
       if (tokens[i + 1]?.type === "paragraph_open" && tokens[i + 2]?.type === "inline") {
@@ -539,6 +546,7 @@ function semanticBlocks(md) {
   // 标题：定义、引理、定理「定理 3 · 名称」单独一行；证明「证明（名称）」接在正文前面
   md.renderer.rules.semantic_head = (tokens, idx, _options, env) => {
     const { type, label, name } = tokens[idx].meta;
+    if (BLOCK_TYPES[type]?.headless) return `<span class="sb-head"><span class="sb-name">${md.renderInline(name, env)}</span></span>`;
     const nameHtml = !name ? ""
       : type === "proof" ? `（${md.renderInline(name, env)}）`
       : `<span class="sb-sep"> · </span><span class="sb-name">${md.renderInline(name, env)}</span>`;

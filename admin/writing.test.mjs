@@ -131,6 +131,7 @@ const CLEAN = [
   "* 列表项（注）",
   "::: theorem Cauchy–Schwarz 不等式 {#cs}\n设 $a, b$ 为实数。\n:::",
   "::: proof {status=sketch}\n略。\n:::",
+  "::: result {#res}\n$$\nx = 1.\n$$\n:::",
   "见 [引理 2](#lemma-2)，网址 https://blog.yang181969.com/notes/a,b 中。",
   "时间为 10:30，版本 2.0 发布，例如 e.g. 中文。",
   "作者 V. N. Murty 提出。",
