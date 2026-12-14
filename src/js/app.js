@@ -458,6 +458,9 @@
   var rnote = null, rnBody = null, rnCrumbs = null, rnReturn = null;
   var rail = null, railNodes = [];
   var rn = { stack: [], origin: null, saved: null, notice: "" };
+  // 知识库条目、别的文章的块：构建时嵌在页面末尾（build.mjs 的 panelData），只有这一页点得到的
+  var rnData = { kb: {}, ext: {} };
+  try { var rnJson = $("#rn-data"); if (rnJson) rnData = JSON.parse(rnJson.textContent); } catch (err) {}
 
   function rnGeometry() {
     var vw = root.clientWidth, pw = paperEl.offsetWidth;
@@ -552,10 +555,19 @@
     });
   }
 
-  // 一个引用 → 侧栏里的一项 { kind, id, name, title }
+  // 一个引用 → 侧栏里的一项 { kind, id, key, name, title }
   function refItem(el) {
     var kind = el.dataset.xref;
     if (kind === "missing") return { kind: kind, name: el.dataset.name, title: el.dataset.name.replace(/^#/, "") };
+    if (kind === "kb") {
+      var entry = rnData.kb[el.dataset.kb];
+      var name = el.textContent.trim();
+      return entry ? { kind: kind, key: el.dataset.kb, title: entry.title } : { kind: "missing", name: name, title: name };
+    }
+    if (kind === "ext") {
+      var block = rnData.ext[el.dataset.key];
+      return block ? { kind: kind, key: el.dataset.key, title: block.label } : null;   // 没有数据：当普通链接打开原文
+    }
     var id;
     try { id = decodeURIComponent(el.getAttribute("href").slice(1)); } catch (err) { return null; }
     var target = document.getElementById(id);
@@ -563,7 +575,7 @@
     var label = kind === "block" ? $(".sb-label", target) : null;
     return { kind: kind, id: id, title: label ? label.textContent : textOf(target).trim() };
   }
-  function sameItem(a, b) { return a && b && a.kind === b.kind && a.id === b.id && a.name === b.name; }
+  function sameItem(a, b) { return a && b && a.kind === b.kind && a.id === b.id && a.key === b.key && a.name === b.name; }
 
   // 从正文复制一份（去掉 id、行号、高亮），里面的引用照样能点
   function cloneForPanel(el) {
@@ -578,7 +590,9 @@
   function rnRender() {
     var item = rn.stack[rn.stack.length - 1];
     // 顶栏：只有一层时写这是什么；点进去以后是查阅路径
-    var kind = item.kind === "missing" ? "知识库" : item.kind === "heading" ? "本文 · 章节" : "本文 · " + item.title.replace(/\s*\d+$/, "");
+    var kind = item.kind === "missing" ? "知识库" : item.kind === "heading" ? "本文 · 章节"
+      : item.kind === "kb" ? "知识库 · " + rnData.kb[item.key].kind
+      : (item.kind === "ext" ? "其他文章 · " : "本文 · ") + item.title.replace(/\s*\d+$/, "");
     rnCrumbs.innerHTML = rn.stack.length > 1 ? rn.stack.map(function (it, i) {
       return i === rn.stack.length - 1 ? '<span class="here">' + esc(it.title) + "</span>"
         : '<button type="button" data-crumb="' + i + '">' + esc(it.title) + "</button>";
@@ -588,6 +602,13 @@
     if (item.kind === "missing") {
       html += '<h3 class="rnote-title">' + esc(item.title) + '</h3><p class="rnote-empty">条目整理中。</p>';
       rnBody.innerHTML = html;
+    } else if (item.kind === "kb") {
+      rnBody.innerHTML = html + kbHtml(rnData.kb[item.key]);
+    } else if (item.kind === "ext") {
+      var x = rnData.ext[item.key];
+      rnBody.innerHTML = html + '<div class="prose rnote-prose">' + x.html + "</div>" +
+        '<div class="rnote-actions"><span class="rnote-from">出自《' + esc(x.title) + '》</span>' +
+        '<a href="' + esc(x.url + "#" + encodeURIComponent(item.key.slice(item.key.indexOf("#") + 1))) + '">打开原文 ›</a></div>';
     } else {
       html += (item.kind === "heading" ? '<h3 class="rnote-title">' + esc(item.title) + "</h3>" : "") +
         '<div class="prose rnote-prose"></div>' +
@@ -603,6 +624,27 @@
       }
     }
     rnBody.scrollTop = 0;
+  }
+
+  // 知识库条目：名称 + 英文名、正文、证明（默认折叠）、相关条目（没公开的是灰色、不能点）、延伸阅读
+  function kbHtml(e) {
+    var h = '<h3 class="rnote-title">' + esc(e.title) + (e.en ? '<span class="rnote-en">' + esc(e.en) + "</span>" : "") + "</h3>" +
+      '<div class="prose rnote-prose">' + e.html + "</div>";
+    if (e.proof) h += '<details class="rnote-proof"><summary>证明</summary><div class="prose rnote-prose">' + e.proof + "</div></details>";
+    if (e.see.length) {
+      h += '<div class="rnote-meta"><span class="k">相关</span>' + e.see.map(function (s) {
+        return s.on ? '<button type="button" class="xref xref--kb" data-xref="kb" data-kb="' + esc(s.id) + '">' + esc(s.title) + "</button>"
+          : '<span class="off" title="还没有公开">' + esc(s.title) + "</span>";
+      }).join("、") + "</div>";
+    }
+    if (e.links.length) {
+      h += '<div class="rnote-meta"><span class="k">延伸阅读</span>' + e.links.map(function (u) {
+        var host = u;
+        try { host = new URL(u).hostname.replace(/^www\./, ""); } catch (err) {}
+        return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(host) + "</a>";
+      }).join("、") + "</div>";
+    }
+    return h;
   }
 
   function rnOpen(item, origin) {

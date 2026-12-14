@@ -16,6 +16,12 @@
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
   text-decoration-color: var(--line-strong);
 }
+// 知识库条目：点状下划线（文字本身就是名称）；本文和别的文章的块：细实线（显示编号）
+.xref--kb {
+  text-decoration: underline dotted; text-decoration-thickness: 1.5px; text-underline-offset: 4px;
+  text-decoration-color: var(--line-strong);
+}
+button.xref--kb { font: inherit; color: inherit; padding: 0; }
 .xref--missing {
   text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px;
   text-decoration-color: var(--line);
@@ -74,11 +80,39 @@
   h2, h3, h4 { margin-top: 0; }
   > :last-child { margin-bottom: 0; }
 }
+.rnote-en { display: block; margin-top: .15em; font: italic 400 .86em/1.5 var(--f-body); color: var(--muted); }
+
+// 条目的证明：默认折叠
+.rnote-proof {
+  margin-top: 1em;
+  > summary {
+    width: fit-content; cursor: pointer; list-style: none;
+    font: 13px/1.6 var(--f-ui); color: var(--muted);
+    &::-webkit-details-marker { display: none; }
+    &::after { content: " ›"; display: inline-block; margin-left: .2em; transition: transform var(--t-fast); }
+    &:hover { color: var(--ink); }
+  }
+  &[open] > summary::after { transform: rotate(90deg); }
+  > .rnote-prose { margin-top: .6em; }
+}
+// 相关、延伸阅读
+.rnote-meta {
+  margin-top: .9em; font: 13px/1.8 var(--f-ui); color: var(--muted);
+  .k { margin-right: .8em; letter-spacing: .1em; }
+  .xref, a { color: var(--ink); }
+  a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  .off { opacity: .6; }
+}
+.rnote-proof + .rnote-meta, .rnote-prose + .rnote-meta { padding-top: .8em; border-top: 1px solid var(--line); }
+.rnote-meta + .rnote-meta { padding-top: 0; border-top: 0; margin-top: .2em; }
+.rnote-from { font: 13px/1.4 var(--f-ui); color: var(--muted); }
+
 .rnote-actions {
   display: flex; flex-wrap: wrap; gap: 6px 16px;
   margin-top: 1.3em; padding-top: .9em; border-top: 1px solid var(--line);
-  button { font: 13px/1.4 var(--f-ui); color: var(--muted); }
-  button:hover { color: var(--ink); }
+  button, a { font: 13px/1.4 var(--f-ui); color: var(--muted); text-decoration: none; }
+  button:hover, a:hover { color: var(--ink); }
+  .rnote-from + a { margin-left: auto; }
 }
 
 // ----- 让位：侧栏在纸张右边，纸张按需左移 -----

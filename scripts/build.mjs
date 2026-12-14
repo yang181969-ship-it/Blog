@@ -31,6 +31,7 @@ import { createRequire } from "node:module";
 import MarkdownIt from "markdown-it";
 import katex from "katex";
 import * as sass from "sass";
+import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -235,8 +236,10 @@ export function createMarkdown({ lines = false } = {}) {
 //
 //   [[#cs]]          本文里写了 {#cs} 的语义块 → 显示「定理 1」；也可以是标题的锚点 → 显示标题文字
 //   [[#cs|文字]]      自定义显示的文字（表格里写 \| ）
-//   [[高斯和]]        知识库条目（步骤 2 接入；现在显示成「条目整理中」）
-//   网页上点了引用，内容显示在右侧栏（app.js）；没有 JS 时 [[#…]] 是普通的页内链接
+//   [[高斯和]]        知识库条目：按 id、名称、英文名、别名查找（env.kb，见 scripts/kb.mjs）；显示你写的文字，写 id 时显示名称
+//   [[slug#id]]      别的文章（杂题写编号）里写了 {#id} 的块 → 「定理 1」；编号要等全部文章读完才知道，
+//                    渲染时先留一个占位注释，由 linkExternal 补上（构建和后台预览都调用它）
+//   网页上点了引用，内容显示在右侧栏（app.js）；没有 JS 时 [[#…]]、[[slug#id]] 是普通链接
 //   引用的编号、标题文字在这里解析，所以 h1–h3 的锚点也在这里生成（原来在渲染时生成）
 //   显示文字以数字或字母结尾、后面紧跟中文时，加 xref--gr，在两者之间留出间距（前面同理 xref--gl）
 // ============================================================
@@ -288,6 +291,8 @@ function crossRefs(md) {
       }
     }
 
+    if (!env.targets) env.targets = targets;   // 别的文章引用这篇的块时要用（buildExtIndex）；渲染时 renderInline 会再跑一遍，不能覆盖
+
     // 解析引用
     for (const inline of tokens) {
       if (inline.type !== "inline" || !inline.children) continue;
@@ -295,7 +300,13 @@ function crossRefs(md) {
       inline.children.forEach((child, k, children) => {
         if (child.type !== "xref") return;
         const meta = child.meta;
-        if (meta.target.startsWith("#")) {
+        const hash = meta.target.indexOf("#");
+        if (hash > 0) {
+          meta.kind = "ext";
+          meta.slug = meta.target.slice(0, hash).trim();
+          meta.id = meta.target.slice(hash + 1).trim();
+          meta.where = where;
+        } else if (meta.target.startsWith("#")) {
           meta.id = meta.target.slice(1);
           const hit = targets.get(meta.id);
           if (!hit) {
@@ -307,23 +318,43 @@ function crossRefs(md) {
           }
           meta.display = meta.text || (hit ? hit.label : meta.id);
         } else {
-          meta.kind = "missing";
-          meta.display = meta.text || meta.target;
-          warnings.push(`${where}：知识库里没有「${meta.target}」（暂时显示为「条目整理中」）`);
+          const hit = env.kb ? env.kb.resolve(meta.target) : { status: "missing" };
+          if (hit.status === "ok") {
+            meta.kind = "kb";
+            meta.id = hit.id;
+            meta.display = meta.text || (meta.target === hit.id ? env.kb.titleOf(hit.id) : meta.target);
+          } else {
+            meta.kind = "missing";
+            meta.display = meta.text || meta.target;
+            warnings.push(hit.status === "ambiguous"
+              ? `${where}：「${meta.target}」对应多个知识库条目（${hit.ids.join("、")}），请改写成 [[id]] 或 [[id|文字]]`
+              : `${where}：知识库里没有「${meta.target}」（暂时显示为「条目整理中」）`);
+          }
         }
         const prev = children[k - 1], next = children[k + 1];
         const before = prev?.type === "text" ? prev.content.slice(-1) : "";
         const after = next?.type === "text" ? next.content.charAt(0) : "";
-        meta.gapL = HAN.test(before) && /^[A-Za-z0-9]/.test(meta.display);
-        meta.gapR = HAN.test(after) && /[A-Za-z0-9]$/.test(meta.display);
+        meta.hanL = HAN.test(before);
+        meta.hanR = HAN.test(after);
+        if (meta.kind === "ext") return;
+        meta.gapL = meta.hanL && /^[A-Za-z0-9]/.test(meta.display);
+        meta.gapR = meta.hanR && /[A-Za-z0-9]$/.test(meta.display);
       });
     }
   });
 
   md.renderer.rules.xref = (tokens, idx, _options, env) => {
     const { kind, id, target, display, gapL, gapR } = tokens[idx].meta;
+    if (kind === "ext") {
+      const { slug, text, hanL, hanR, where } = tokens[idx].meta;
+      const info = { slug, id, where, hanL, hanR, html: text ? md.renderInline(text, env) : "" };
+      return `<!--xref:${encodeURIComponent(JSON.stringify(info))}-->`;
+    }
     const cls = ["xref", `xref--${kind}`, gapL && "xref--gl", gapR && "xref--gr"].filter(Boolean).join(" ");
     const text = md.renderInline(display, env);
+    if (kind === "kb") {
+      return `<span class="${cls}" data-xref="kb" data-kb="${escapeHtml(id)}" role="button" tabindex="0">${text}</span>`;
+    }
     if (kind === "missing") {
       return `<span class="${cls}" data-xref="missing" data-name="${escapeHtml(target)}" role="button" tabindex="0">${text}</span>`;
     }
@@ -495,6 +526,8 @@ function plainText(markdown) {
     .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " ")
     .replace(/\$[^$\n]*\$|\\\([\s\S]*?\\\)/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[\[[^\]|\n]*\|([^\]\n]*)\]\]/g, "$1")
+    .replace(/\[\[#?([^\]\n]*)\]\]/g, "$1")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^#+\s*/gm, "")
     .replace(/[*_`>|#-]/g, " ")
@@ -553,7 +586,7 @@ function foldSections(html) {
 
 // 一篇文章 / 一道杂题：文件头 + 正文 → 页面需要的全部字段。构建和后台预览共用这一个函数，预览才和线上一致
 //   rel：相对 content/notes/、content/diary/ 或 content/problems/ 的路径；markdown：后台预览传入带行号的实例
-export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown = md }) {
+export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown = md, kb = null }) {
   const where = `content/${KIND_DIR[kind]}/${rel}`;
   const { disciplines, types } = taxonomy;
 
@@ -582,7 +615,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
   }
 
-  const env = { headings: [], warnings: [], errors: [], blocks: [] };
+  const env = { headings: [], warnings: [], errors: [], blocks: [], kb };
   let html = markdown.render(body, env);
   if (kind === "problem") html = foldSections(html);
   const summarySource = data.summary || firstParagraph(kind === "problem" ? body.replace(/^\s*##\s*题目\s*\n/, "") : body);
@@ -614,6 +647,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     place: data.place || "",
     html,
     headings: env.headings,
+    targets: env.targets || new Map(),
     mathErrors: env.errors,
     blocks: env.blocks,
     summaryHtml: md.renderInline(summarySource, { warnings: [] }),
@@ -624,10 +658,112 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
   };
 }
 
+// ============================================================
+// 知识库与跨文章引用（条目的读取和快照在 scripts/kb.mjs）
+//   prepareKnowledge  读条目并渲染（::: proof 拿出来单独放，侧栏里默认折叠）
+//   buildExtIndex     全部文章读完后，收集每篇写了 {#id} 的块：「slug#id」→ 编号、所在文章、块的 HTML
+//   linkExternal      把 [[slug#id]] 的占位换成真正的链接
+//   panelData         每篇文章页面末尾的一段 JSON：侧栏要用的条目和别的文章的块（只放这一页点得到的）
+// ============================================================
+export function prepareKnowledge(warnings) {
+  const kb = loadKnowledge(ROOT, parseFrontMatter, warnings);
+  kb.rendered = new Map();
+  for (const e of kb.entries.values()) {
+    const where = `Knowledge/entries/${e.discipline}/${e.id}.md`;
+    const env = { warnings: [], errors: [], kb };
+    const proofs = [];
+    const html = md.render(e.body, env)
+      .replace(/<section class="sb sb-proof[^"]*"[^>]*>[\s\S]*?<\/section>\n?/g, m => (proofs.push(m), ""));
+    env.warnings.forEach(w => warnings.push(`${where}：${w}`));
+    kb.rendered.set(e.id, { where, html, proof: proofs.join("") });
+  }
+  return kb;
+}
+
+const unescapeAttr = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function buildExtIndex(posts) {
+  const index = new Map();
+  index.slugs = new Map(posts.map(p => [p.slug, p.title]));
+  for (const p of posts) {
+    for (const [id, t] of p.targets) {
+      if (t.kind !== "block") continue;
+      const m = p.html.match(new RegExp(`<section class="sb[^"]*" id="${escapeRe(escapeHtml(id))}"[\\s\\S]*?</section>`));
+      // 块里的本文引用换成指向原文的：块是 [[slug#…]]，标题是普通链接
+      const html = (m ? m[0] : "").replace(/ id="[^"]*"/, "")
+        .replace(/<a class="([^"]*)" href="#([^"]*)" data-xref="(block|heading)">/g, (_, cls, href, kind) => kind === "block"
+          ? `<a class="${cls}" href="${p.url}#${href}" data-xref="ext" data-key="${escapeHtml(`${p.slug}#${decodeURIComponent(href)}`)}">`
+          : `<a class="${cls}" href="${p.url}#${href}">`);
+      index.set(`${p.slug}#${id}`, { label: t.label, explicit: t.explicit, title: p.title, url: p.url, html });
+    }
+  }
+  return index;
+}
+
+export function linkExternal(html, ext, warnings, where) {
+  return html.replace(/<!--xref:([^>]*?)-->/g, (_, enc) => {
+    const info = JSON.parse(decodeURIComponent(enc));
+    const key = `${info.slug}#${info.id}`;
+    const hit = ext.get(key);
+    const at = `${where}：${info.where}：[[${key}]] `;
+    if (!hit) {
+      warnings.push(at + (ext.slugs?.has(info.slug)
+        ? `找不到：《${ext.slugs.get(info.slug)}》里没有 id 为「${info.id}」的块`
+        : `找不到：没有网址为「${info.slug}」的文章或杂题（杂题写编号，例如 0001#id）`));
+      return `<span class="xref xref--missing" data-xref="missing" data-name="${escapeHtml(key)}" role="button" tabindex="0">${info.html || escapeHtml(key)}</span>`;
+    }
+    if (!hit.explicit) warnings.push(at + "引用的块没写 {#id}，那篇文章增删块后编号会变，请给它起个 id");
+    const text = info.html ? info.html.replace(/<[^>]+>/g, "") : hit.label;
+    const cls = ["xref", "xref--block", info.hanL && /^[A-Za-z0-9]/.test(text) && "xref--gl", info.hanR && /[A-Za-z0-9]$/.test(text) && "xref--gr"].filter(Boolean).join(" ");
+    return `<a class="${cls}" href="${hit.url}#${encodeURIComponent(info.id)}" data-xref="ext" data-key="${escapeHtml(key)}">${info.html || escapeHtml(hit.label)}</a>`;
+  });
+}
+
+// 一段 HTML 里点得到的东西：知识库条目 kb:id、别的文章的块 ext:slug#id
+const refsIn = html => [
+  ...[...html.matchAll(/data-kb="([^"]+)"/g)].map(m => `kb:${unescapeAttr(m[1])}`),
+  ...[...html.matchAll(/data-key="([^"]+)"/g)].map(m => `ext:${unescapeAttr(m[1])}`),
+];
+const entryHtml = (kb, id) => { const r = kb.rendered.get(id); return r ? r.html + r.proof : ""; };
+
+// 公开的条目：已发布文章引用的 + 这些条目正文里链到的（一层层往下）。「相关」里的不算
+export function publicEntries(posts, kb) {
+  const starts = posts.flatMap(p => refsIn(p.html)).filter(n => n.startsWith("kb:")).map(n => n.slice(3));
+  return closure(starts, id => refsIn(entryHtml(kb, id)).filter(n => n.startsWith("kb:")).map(n => n.slice(3)));
+}
+
+export function panelData(html, { kb, ext, publicKb }) {
+  if (!kb) return "";
+  const on = id => publicKb.has(id) && kb.rendered.has(id);
+  const nodes = closure(refsIn(html), node => {
+    const key = node.slice(node.indexOf(":") + 1);
+    if (node.startsWith("kb:")) return [...refsIn(entryHtml(kb, key)), ...(kb.entries.get(key)?.see || []).filter(on).map(id => `kb:${id}`)];
+    return refsIn(ext?.get(key)?.html || "");
+  });
+  const data = { kb: {}, ext: {} };
+  for (const node of nodes) {
+    const key = node.slice(node.indexOf(":") + 1);
+    if (node.startsWith("kb:")) {
+      const e = kb.entries.get(key), r = kb.rendered.get(key);
+      if (!e || !r) continue;
+      data.kb[key] = {
+        title: e.title, en: e.en, kind: KB_KINDS[e.kind], html: r.html, proof: r.proof,
+        see: e.see.map(id => ({ id, title: kb.titleOf(id), on: on(id) })), links: e.links,
+      };
+    } else {
+      const x = ext?.get(key);
+      if (x) data.ext[key] = { label: x.label, title: x.title, url: x.url, html: x.html };
+    }
+  }
+  if (!Object.keys(data.kb).length && !Object.keys(data.ext).length) return "";
+  return `<script type="application/json" id="rn-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+}
+
 // 索引、搜索里显示的归属：博客「数学 · 专题」，杂题「杂题 · 0001」，日记「日记」
 export const placeLabel = p => p.kind === "diary" ? "日记" : p.kind === "problem" ? `杂题 · ${p.number}` : `${p.disciplineName} · ${p.typeName}`;
 
-function loadPosts(kind, taxonomy, warnings) {
+function loadPosts(kind, taxonomy, warnings, kb) {
   const base = KIND_DIR[kind];
   const dir = path.join(CONTENT, base);
   const posts = walk(dir, ".md")
@@ -635,7 +771,7 @@ function loadPosts(kind, taxonomy, warnings) {
     .map(file => {
       const rel = toPosix(path.relative(dir, file));
       const { data, body } = parseFrontMatter(fs.readFileSync(file, "utf8"), `content/${base}/${rel}`);
-      return isDraft(data) ? null : parsePost({ data, body, kind, rel, taxonomy, warnings });
+      return isDraft(data) ? null : parsePost({ data, body, kind, rel, taxonomy, warnings, kb });
     })
     .filter(Boolean);
 
@@ -931,7 +1067,7 @@ export function postPage(post, ctx) {
     title: isProblem ? `${post.number} ${post.title}` : post.title,
     description: post.summaryText.slice(0, 120),
     path: post.url,
-    content,
+    content: content + panelData(post.html, ctx),
     bodyClass: `page-post${isProblem ? " page-problem" : ""}${toc ? " has-aside" : ""}`,
     head: `<meta property="og:type" content="article">\n  <meta property="article:published_time" content="${post.date}">`,
     progress: '<div class="progress" aria-hidden="true"><i id="progress"></i></div>',
@@ -1136,13 +1272,24 @@ export async function build({ quiet = false } = {}) {
 
   const { assets, prefsScript } = siteAssets();
   const taxonomy = loadTaxonomy();
-  const notes = loadPosts("blog", taxonomy, warnings).sort(byNewest);
-  const diary = loadPosts("diary", taxonomy, warnings).sort(byNewest);
-  const problems = loadPosts("problem", taxonomy, warnings).sort(byNumber);
+  const kb = prepareKnowledge(warnings);
+  const notes = loadPosts("blog", taxonomy, warnings, kb).sort(byNewest);
+  const diary = loadPosts("diary", taxonomy, warnings, kb).sort(byNewest);
+  const problems = loadPosts("problem", taxonomy, warnings, kb).sort(byNumber);
   const posts = [...notes, ...diary].sort(byNewest);   // 文章：博客 + 日记（杂题另算）
   const all = [...posts, ...problems];
   const bySlug = new Map(posts.map(p => [p.slug, p]));
-  const ctx = { assets, prefsScript, taxonomy, bySlug, problems, warnings };
+
+  // 跨文章引用要等全部文章读完；知识库快照只在本机有 Knowledge 仓库时更新
+  const ext = buildExtIndex(all);
+  for (const p of all) p.html = linkExternal(p.html, ext, warnings, p.where);
+  for (const r of kb.rendered.values()) { r.html = linkExternal(r.html, ext, warnings, r.where); r.proof = linkExternal(r.proof, ext, warnings, r.where); }
+  for (const x of ext.values()) x.html = linkExternal(x.html, ext, [], "");
+  const publicKb = publicEntries(all, kb);
+  if (kb.source === "live" && writeSnapshot(ROOT, kb, publicKb)) {
+    console.log(`  · 知识库快照 content/_kb.json 已更新：${publicKb.size} 个公开条目`);
+  }
+  const ctx = { assets, prefsScript, taxonomy, bySlug, problems, warnings, kb, ext, publicKb };
 
   // 先在内存里生成全部页面，最后统计用到的字、挑好字体切片再写出
   const pages = [];
@@ -1233,7 +1380,7 @@ ${urls.map(u => `<url><loc>${SITE.url}${u}</loc></url>`).join("\n")}
     warnings.forEach(w => console.warn(`  ⚠ ${w}`));
     console.log(`✓ 构建完成：${notes.length} 篇博客，${diary.length} 篇日记，${problems.length} 道杂题；字体 ${fonts.files} 个切片 ${(fonts.bytes / 1024).toFixed(0)} KB；用时 ${Date.now() - started} ms`);
   }
-  // ctx 给后台预览复用（资源地址、内联的 prefs.js、分类）
+  // ctx 给后台预览复用（资源地址、内联的 prefs.js、分类、跨文章引用的块、公开的条目）
   return { notes, diary, problems, warnings, ctx };
 }
 

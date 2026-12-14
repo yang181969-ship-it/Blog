@@ -2,7 +2,7 @@
 // 本地预览：npm run dev
 //   1. 先完整构建一次
 //   2. 在 http://localhost:4321 打开 dist/
-//   3. content/ 或 src/ 里的文件一改，自动重新构建，浏览器自动刷新
+//   3. content/、src/ 或知识库（../Knowledge/entries）里的文件一改，自动重新构建，浏览器自动刷新
 // 自动刷新只在本地生效：脚本是服务器临时插进页面的，不会写进 dist/
 // ============================================================
 
@@ -11,6 +11,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "./build.mjs";
+import { kbDir } from "./kb.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -72,9 +73,12 @@ http.createServer((req, res) => {
 });
 
 let timer = 0;
-for (const dir of ["content", "src"]) {
-  fs.watch(path.join(ROOT, dir), { recursive: true }, (_event, name) => {
+const kbEntries = path.join(kbDir(ROOT), "entries");
+for (const [dir, label] of [[path.join(ROOT, "content"), "content"], [path.join(ROOT, "src"), "src"], [kbEntries, "Knowledge/entries"]]) {
+  if (!fs.existsSync(dir)) continue;
+  fs.watch(dir, { recursive: true }, (_event, name) => {
+    // 构建自己会更新知识库快照：内容没变时不写，所以不会来回触发
     clearTimeout(timer);
-    timer = setTimeout(() => rebuild(`${dir}/${name ?? ""}`.replace(/\\/g, "/")), 120);
+    timer = setTimeout(() => rebuild(`${label}/${name ?? ""}`.replace(/\\/g, "/")), 120);
   });
 }

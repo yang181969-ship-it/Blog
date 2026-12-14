@@ -90,7 +90,14 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   块不能嵌套。
 - 引用 `[[…]]`（`build.mjs` 的 `crossRefs`；需求见 `博客新ui/知识库与右侧栏需求.md`）：
   `[[#id]]` 本文的块（显示「定理 1」）或标题；`[[#id|文字]]` 自定义文字（表格里写 `\|`）；
-  `[[名称]]` 是知识库条目（步骤 2 才接入，现在显示为「条目整理中」并出构建警告）。引用前后不打空格。
+  `[[名称]]` / `[[名称|文字]]` 是知识库条目（按 id、名称、英文名、别名查找；没写的显示「条目整理中」并出构建警告，不挡发布）；
+  `[[slug#id]]` 别的文章（杂题写编号 `0001#id`）里写了 `{#id}` 的块，编号在全部文章读完后由 `linkExternal` 补上。
+  引用前后不打空格。每篇文章页面末尾有一段 `#rn-data` JSON（`panelData`）：侧栏要用的条目和别的文章的块，只放这一页点得到的。
+- 知识库（`scripts/kb.mjs`）：条目在单独的**私有**仓库 Knowledge（本机 `../Knowledge`，或 `KB_DIR`），
+  `entries/<学科>/<id>.md`，文件头 title、kind（definition / theorem / formula / notation）必填，en、aliases、tags、see、links 可选。
+  Blog 是公开仓库，只放快照 `content/_kb.json`：已发布文章引用的条目 + 它们正文里链到的（`see` 不算）。
+  本机有 Knowledge 时构建读原文并自动更新快照（内容没变不写）；Cloudflare 上没有 Knowledge，读快照，输出相同。
+  快照不要手改；没被引用的条目内容**不能**出现在 Blog 仓库里。改了跑 `npm run test:kb`。
   h1–h3 的锚点也在 `crossRefs` 的核心规则里生成（引用要用到标题），不在渲染时生成。
 - 右侧栏（`app.js` 的「右侧栏」一节 + `_rnote.scss`）：点了引用，内容显示在右边，正文不跳走。
   版面「让位」：侧栏 360–460px 放在纸张右边的空白里，空白不够时纸张整体左移（正文宽度不变），
@@ -123,7 +130,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 ## 6. 待办
 
 1. 关于页
-2. 知识库与右侧栏（博客新ui/知识库与右侧栏需求.md）：步骤 1 右侧栏已做；接着是知识库数据（私有仓库 Knowledge）、后台知识库区、上线；另有图（figure）
+2. 知识库与右侧栏（博客新ui/知识库与右侧栏需求.md）：步骤 1 右侧栏、步骤 2 知识库数据已做；接着是后台知识库区（步骤 3）、上线（步骤 4）；另有图（figure）
 3. 第二阶段：反馈、搜索 LaTeX、修订历史、音乐播放器（音源须有合法授权）
 4. 分页浏览（暂时只做连续滚动）
 5. 之后做主站

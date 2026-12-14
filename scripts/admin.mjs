@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import {
   build, siteAssets, createMarkdown, parsePost, postPage, loadTaxonomy, STATUSES,
+  prepareKnowledge, linkExternal,
   parseFrontMatter, isDraft, fontFaces, SITE,
 } from "./build.mjs";
 import * as store from "./admin-store.mjs";
@@ -177,8 +178,16 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
     const name = rel ? path.posix.basename(rel) : "preview.md";
     postRel = kind === "diary" ? name : `${folder}/${name}`;
   }
-  const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown: previewMd });
-  const ctx = { ...base, taxonomy, bySlug, problems, warnings, assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
+  // 知识库每次重新读（条目改了马上看得到）；别的文章的块、公开的条目用最近一次完整构建的结果
+  //   条目自己的问题不放进这篇文章的问题栏
+  const kbWarnings = [];
+  let kb = null;
+  try { kb = prepareKnowledge(kbWarnings); } catch (err) { warnings.push(`知识库读取失败：${err.message}`); }
+  const ext = base.ext || new Map();
+  if (kb) for (const r of kb.rendered.values()) { r.html = linkExternal(r.html, ext, kbWarnings, r.where); r.proof = linkExternal(r.proof, ext, kbWarnings, r.where); }
+  const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown: previewMd, kb });
+  post.html = linkExternal(post.html, ext, warnings, post.where);
+  const ctx = { ...base, taxonomy, bySlug, problems, warnings, kb, ext, publicKb: base.publicKb || new Set(), assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
   const html = postPage(post, ctx);
   // 构建警告以「content/…/xxx.md：」开头，后台里去掉文件名
   const clean = w => w.replace(/^content\/[^：]*：/, "");
