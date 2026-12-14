@@ -214,9 +214,10 @@
     e.preventDefault();
     var fig = stage.closest(".fig"), src = hit.getAttribute("data-src").split(":").map(Number);
     drag = {
-      rect: stage.getBoundingClientRect(), view: fig.dataset.view.split(",").map(Number),
+      // 分镜头的图：用这个镜头自己的范围；不自动加 view（那一行只管第一个镜头）
+      rect: stage.getBoundingClientRect(), view: (stage.dataset.view || fig.dataset.view).split(",").map(Number),
       line: src[0], from: src[1], to: src[2],
-      fixed: fig.hasAttribute("data-fixed"), codeLine: Number(fig.getAttribute("data-code-line")),
+      fixed: fig.hasAttribute("data-fixed") || stage.classList.contains("fig-scene"), codeLine: Number(fig.getAttribute("data-code-line")),
     };
     stage.classList.add("dragging");
   });

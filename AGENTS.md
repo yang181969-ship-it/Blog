@@ -107,6 +107,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   ::: figure 名称 {#id}
   ```figure
   view -2 2 -1.5 1.5            # 画面范围 xmin xmax ymin ymax；不写就自动框住（又高又窄的图自动缩窄）
+                                # 写在某个 step 后面：从这一步起换镜头（.fig-scene，播放时拉远／推近过去；各镜头补成同样的长宽比）
   size 60%                      # 图宽占正文的比例
   step 以 $O$ 为圆心作单位圆      # 作图动画：每个 step 是一步，后面是这一步的说明（可以有公式）
   O = (0, 0)                    # 自由点：只有直接写坐标的点；后台预览里可以拖动

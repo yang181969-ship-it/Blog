@@ -33,6 +33,10 @@
 // 标签字号跟着整栏宽度走（图宽 cqw ÷ size）：size 写小了字不跟着变小；侧栏、手机上整栏变窄时跟着缩小，最小 11px
 .fig-stage { position: relative; width: 100%; container-type: inline-size; }
 .fig-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+// 分镜头的图：几个镜头叠在同一格里（高度相同），播放器只显示当前那个；不跑脚本时显示最后一个
+.fig-scenes { display: grid; }
+.fig-scenes > .fig-stage { grid-area: 1 / 1; transform-origin: 0 0; }
+.fig-scenes > .fig-stage[hidden] { display: block; visibility: hidden; }
 
 .fe {
   fill: none;

@@ -11,6 +11,7 @@
 //   polygon(P_0..P_16)             P_0..P_16 是一串点
 //   step 以 $O$ 为圆心作圆          作图动画：每个 step 是一步，后面一行文字是这一步的说明
 //   view -2 2 -1.5 1.5             画面范围（不写就自动框住所有东西）
+//                                  写在某个 step 后面：从这一步起换成这个范围（镜头拉远或推近，动画里有过渡）
 //   size 60%                       图的宽度（占正文宽度的比例）
 //   # 注释
 // ============================================================
@@ -297,7 +298,7 @@ const FUNCS = {
 export function evaluate(src) {
   const errors = [], items = [], captions = [], free = [];
   const vars = new Map(), loopVars = new Set();
-  const opts = { view: null, size: null, axes: null };
+  const opts = { view: null, size: null, axes: null, scenes: [] };
   let step = 0, order = 0;
   const lines = src.replace(/\r/g, "").split("\n");
 
@@ -423,7 +424,13 @@ export function evaluate(src) {
       if (k === "view") {
         const v = rest.split(/[\s,]+/).filter(Boolean).map(s => needNum(ev(parseExpr(s))));
         if (v.length !== 4 || v[0] >= v[1] || v[2] >= v[3]) fail("view 要写四个数：xmin xmax ymin ymax");
-        opts.view = v; return;
+        // 第一个 step 之前写的是整张图的范围；step 之后写的是从这一步起的新镜头
+        if (step === 0) opts.view = v;
+        else {
+          const last = opts.scenes[opts.scenes.length - 1];
+          if (last && last.from === step) last.view = v; else opts.scenes.push({ from: step, view: v });
+        }
+        return;
       }
       if (k === "size") { const m = /^(\d+(?:\.\d+)?)%$/.exec(rest.trim()); if (!m) fail("size 写成百分数，比如 size 60%"); opts.size = +m[1]; return; }
       if (k === "axes") { const [, st] = splitStyle("x" + rest); opts.axes = { style: st, step }; return; }
@@ -540,7 +547,46 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
   try { ev = evaluate(src); }
   catch (e) { return { html: `<div class="fig-err">${esc(e.message)}</div>`, errors: [{ line: 0, message: e.message }] }; }
   const { items, captions, free, opts, errors, vars } = ev;
-  const [xmin, xmax, ymin, ymax] = opts.view || fixedView || bounds(items);
+  const N = captions.length;
+  // 镜头：第一个从第 0 步起；step 后面写的 view 各开一个新镜头。每个镜头只画到它的最后一步为止的东西
+  const cuts = opts.scenes.filter(c => c.from >= 1 && c.from <= N);
+  const scenes = [{ from: 0, view: null }, ...cuts].map((c, i, all) => ({ ...c, to: i + 1 < all.length ? all[i + 1].from - 1 : N }));
+  scenes.forEach((c, i) => {
+    const mine = items.filter(it => it.step <= c.to);
+    c.view = c.view || (i === 0 && (opts.view || fixedView)) || bounds(mine.length ? mine : items);
+  });
+  // 镜头之间高度不变：都补成最高的那个的长宽比（上下居中留白）
+  if (scenes.length > 1) {
+    const ratio = Math.max(...scenes.map(c => (c.view[3] - c.view[2]) / (c.view[1] - c.view[0])));
+    scenes.forEach(c => {
+      const [a, b, y0, y1] = c.view, want = (b - a) * ratio, pad = (want - (y1 - y0)) / 2;
+      c.view = [a, b, y0 - pad, y1 + pad];
+    });
+  }
+  const drawn = scenes.map((c, i) => drawScene(c, i, scenes.length > 1 ? items.filter(it => it.step <= c.to) : items));
+  const H = drawn[0].H;
+  const steps = N
+    ? `<ol class="fig-steps" hidden>${captions.map(c => `<li>${texHtml(c, katex)}</li>`).join("")}</ol>` : "";
+  const errHtml = errors.length
+    ? `<div class="fig-err">${errors.map(e => `第 ${e.line} 行：${esc(e.message)}`).join("<br>")}</div>` : "";
+  const viewAttr = v => v.map(x => +x.toFixed(6)).join(",");
+  // 只有一个镜头时 fig 上的 data-view 就是它的；有几个时，后台拖动用各自 .fig-stage 上的 data-view
+  const data = `data-w="${W}" data-h="${H}" data-view="${viewAttr(scenes[scenes.length - 1].view)}"`;
+  // 没写 size、又高又窄的图：按比例缩窄，高度不超过正文宽度
+  const size = opts.size || (H > W ? Math.round(100 * W / H) : null);
+  const edit = editable ? ` data-code-line="${line}"${opts.view ? " data-fixed" : ""}` : "";
+  const stages = drawn.map((d, i) => {
+    const c = scenes[i];
+    const sc = scenes.length > 1 ? ` fig-scene" data-from="${c.from}" data-to="${c.to}" data-view="${viewAttr(c.view)}"${i < scenes.length - 1 ? " hidden" : ""}` : `"`;
+    return `<div class="fig-stage${sc} style="aspect-ratio:${W}/${d.H}">${d.svg}<div class="fig-labels">${d.labels}</div></div>`;
+  }).join("");
+  const body = scenes.length > 1 ? `<div class="fig-scenes">${stages}</div>` : stages;
+  const html = `<div class="fig${N ? " fig-anim" : ""}"${attrs}${size ? ` style="--fig-w:${size}%;--fig-s:${size / 100}"` : ""} ${data}${edit} data-steps="${N}">` +
+    `${body}${steps}${errHtml}</div>`;
+  return { html, errors, free };
+
+  function drawScene(scene, sceneIndex, items) {
+  const [xmin, xmax, ymin, ymax] = scene.view;
   const s = W / (xmax - xmin), H = Math.round((ymax - ymin) * s * 10) / 10;
   const X = x => f2((x - xmin) * s), Y = y => f2((ymax - y) * s);
   const P = p => `${X(p.x)} ${Y(p.y)}`;
@@ -710,20 +756,11 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
   // 线、圆、曲线裁在画面里（点和标签不裁，落在边上也看得全）
   let hash = 5381;
   for (let i = 0; i < src.length; i++) hash = (hash * 33 + src.charCodeAt(i)) >>> 0;
-  const clipId = "figclip-" + hash.toString(36);
+  const clipId = "figclip-" + hash.toString(36) + (sceneIndex ? "-" + sceneIndex : "");
   const svg = `<svg class="fig-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">` +
     `<defs><clipPath id="${clipId}"><rect x="-2" y="-2" width="${W + 4}" height="${H + 4}"/></clipPath></defs>` +
     `<g clip-path="url(#${clipId})">` + shapes.filter(x => x.fill).map(x => x.html).join("") + axesSvg +
     shapes.filter(x => !x.fill).map(x => x.html).join("") + `</g>` + dots.join("") + `</svg>`;
-  const steps = captions.length
-    ? `<ol class="fig-steps" hidden>${captions.map(c => `<li>${texHtml(c, katex)}</li>`).join("")}</ol>` : "";
-  const errHtml = errors.length
-    ? `<div class="fig-err">${errors.map(e => `第 ${e.line} 行：${esc(e.message)}`).join("<br>")}</div>` : "";
-  const data = `data-w="${W}" data-h="${H}" data-view="${[xmin, xmax, ymin, ymax].map(v => +v.toFixed(6)).join(",")}"`;
-  // 没写 size、又高又窄的图：按比例缩窄，高度不超过正文宽度
-  const size = opts.size || (H > W ? Math.round(100 * W / H) : null);
-  const edit = editable ? ` data-code-line="${line}"${opts.view ? " data-fixed" : ""}` : "";
-  const html = `<div class="fig${captions.length ? " fig-anim" : ""}"${attrs}${size ? ` style="--fig-w:${size}%;--fig-s:${size / 100}"` : ""} ${data}${edit} data-steps="${captions.length}">` +
-    `<div class="fig-stage" style="aspect-ratio:${W}/${H}">${svg}<div class="fig-labels">${lblHtml.join("")}</div></div>${steps}${errHtml}</div>`;
-  return { html, errors, free };
+  return { svg, labels: lblHtml.join(""), H };
+  }
 }

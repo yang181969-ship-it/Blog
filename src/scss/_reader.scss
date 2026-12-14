@@ -127,9 +127,10 @@
   .sb-proof {
     padding: .15em 0 .15em 1.15em;
     border-left: 2px solid var(--line-strong);
-    .sb-head { margin-right: .6em; }
+    // 「证明」单独占一行，正文从下一行开始
+    .sb-head { display: block; margin: 0 0 .25em; }
     .sb-label { font-weight: 600; font-family: var(--f-title); }
-    .sb-alone { margin-bottom: .2em; }
+    .sb-alone { margin: 0 0 .25em; }
   }
   .sb-sketch, .sb-attempt, .sb-heuristic {
     border-left-style: dashed;

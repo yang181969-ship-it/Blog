@@ -877,8 +877,7 @@
     $$(".fig", root).forEach(function (fig) {
       if (fig.dataset.ready) return;
       fig.dataset.ready = "1";
-      var stage = $(".fig-stage", fig);
-      if (figSizer && stage) figSizer.observe(stage);
+      if (figSizer) $$(".fig-stage", fig).forEach(function (stage) { figSizer.observe(stage); });
       if (Number(fig.dataset.steps)) figPlayer(fig);
     });
   }
@@ -906,6 +905,26 @@
     var btn = function (a) { return $('[data-a="' + a + '"]', bar); };
     var dots = $$(".fig-dots button", bar);
     var state = N, playing = false, timer = 0, anims = [];
+    // 分镜头（step 后面写了 view）：每个 .fig-scene 管一段步骤，往后播到新镜头时从旧画面拉远／推近过去
+    var scenes = $$(".fig-scene", fig), curScene = scenes.length - 1, ZOOM = 1100;
+    function sceneAt(i) {
+      for (var k = 0; k < scenes.length; k++) if (i <= Number(scenes[k].dataset.to)) return k;
+      return scenes.length - 1;
+    }
+    function viewOf(el) { return el.dataset.view.split(",").map(Number); }
+    function zoomScenes(from, to) {
+      var a = viewOf(scenes[from]), b = viewOf(scenes[to]);
+      var k = (a[1] - a[0]) / (b[1] - b[0]);
+      var tx = (a[0] - b[0]) / (b[1] - b[0]) * 100, ty = (b[3] - a[3]) / (b[3] - b[2]) * 100;
+      var shrink = "translate(" + tx + "%, " + ty + "%) scale(" + k + ")";
+      var grow = "scale(" + 1 / k + ") translate(" + -tx + "%, " + -ty + "%)";
+      var old = scenes[from];
+      old.hidden = false;
+      var o = old.animate([{ transform: "none", opacity: 1 }, { transform: shrink, opacity: 0 }], { duration: ZOOM, easing: "ease-in-out" });
+      o.onfinish = function () { old.hidden = true; };
+      anims.push(o);
+      anims.push(scenes[to].animate([{ transform: grow, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: ZOOM, easing: "ease-in-out" }));
+    }
 
     function setPlaying(on) {
       playing = on;
@@ -926,14 +945,22 @@
       stop();
       state = i;
       els.forEach(function (e) { e.classList.toggle("fig-off", Number(e.dataset.s) > i); });
+      var zoom = false;
+      if (scenes.length) {
+        var sc = sceneAt(i);
+        zoom = !!(animate && motion() === "smooth" && scenes[0].animate && sc > curScene);
+        scenes.forEach(function (el, k) { el.hidden = k !== sc; });
+        if (zoom) zoomScenes(curScene, sc);
+        curScene = sc;
+      }
       dots.forEach(function (d, k) { d.classList.toggle("on", k < i); d.classList.toggle("cur", k === i - 1); });
       btn("prev").disabled = i === 0;
       btn("next").disabled = i === N;
       cap.innerHTML = i === 0 ? '<span class="n">共 ' + N + " 步</span>点 ▶ 开始作图"
         : '<span class="n">第 ' + i + " 步 / 共 " + N + " 步</span>" + (caps[i - 1] || "");
-      return animate && motion() === "smooth" && els[0] && els[0].animate ? animateStep(i) : 300;
+      return animate && motion() === "smooth" && els[0] && els[0].animate ? animateStep(i, zoom ? ZOOM * 0.8 : 0) : 300;
     }
-    function animateStep(i) {
+    function animateStep(i, t0) {
       var groups = {}, keys = [];
       els.forEach(function (e) {
         if (Number(e.dataset.s) !== i) return;
@@ -944,7 +971,7 @@
       keys.sort(function (a, b) { return a - b; });
       var strokes = keys.filter(function (k) { return groups[k].some(isStroke); }).length;
       var per = Math.max(240, Math.min(850, 2600 / Math.max(1, strokes)));
-      var t = 0;
+      var t = t0 || 0;
       keys.forEach(function (k) {
         var drawn = groups[k].some(isStroke);
         groups[k].forEach(function (e) {

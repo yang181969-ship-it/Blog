@@ -171,3 +171,20 @@ test("尺寸线 dim：平移到旁边、标签在外侧；size 换算标签字�
   assert.match(html, /class="fig-lb fc-blue" style="[^"]*translate\(calc\(-50% \+ 0em\),calc\(0% \+ 0\.28em\)\)/);
   assert.equal(evaluate("dim((0, 0), (0, 0), 1)").errors.length, 1);
 });
+
+test("分镜头：step 后面写 view，从那一步起换画面范围；各镜头高度相同", () => {
+  const src = "view 0 4 -1 1\nstep 一\nA = (1, 0)\nstep 二\nview -10 10 -10 10\nu = circle((0, 0), 9)\nstep 三\nB = (5, 5)";
+  const { html, errors } = renderFigure(src, { katex });
+  assert.deepEqual(errors, []);
+  const scenes = [...html.matchAll(/class="fig-stage fig-scene" data-from="(\d+)" data-to="(\d+)" data-view="([^"]+)"( hidden)?/g)];
+  assert.equal(scenes.length, 2);
+  assert.deepEqual(scenes.map(m => [m[1], m[2], !!m[4]]), [["0", "1", true], ["2", "3", false]]);
+  // 第一个镜头补成和第二个一样的长宽比（4 宽 → 4 高，上下居中）
+  assert.equal(scenes[0][3], "0,4,-2,2");
+  assert.equal(scenes[1][3], "-10,10,-10,10");
+  // 第一个镜头只画到第 1 步：没有第 2 步的圆
+  const first = html.slice(html.indexOf('data-from="0"'), html.indexOf('data-from="2"'));
+  assert.doesNotMatch(first, /fe-circ/);
+  // 只有一个镜头时照旧
+  assert.doesNotMatch(renderFigure("step 一\nA = (1, 0)", { katex }).html, /fig-scene/);
+});
