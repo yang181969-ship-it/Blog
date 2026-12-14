@@ -10,6 +10,7 @@ import path from "node:path";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { texMarkdown } from "./tex-markdown.js";
 import { checkWriting, writingPreferences, fixOf, normalizeText } from "./writing.js";
+import { jumpOutTarget } from "./jump-out.js";
 
 const parser = markdown({ base: markdownLanguage, extensions: [texMarkdown] }).language.parser;
 const check = (src, prefs = writingPreferences()) => checkWriting(src, parser.parse(src), prefs);
@@ -186,4 +187,29 @@ test("保存时自动规范：和反复一键修复的结果一样，并给出�
   assert.equal(text, fixAll(src));
   assert.ok(passes.length >= 1);
   assert.deepEqual(normalizeText(text, t => parser.parse(t), writingPreferences()).passes, []);
+});
+
+// Tab 跳出括号：| 是光标，左边是按 Tab 之前，右边是之后；null 表示不跳（Tab 照常缩进）
+test("Tab 跳出括号", () => {
+  const cases = [
+    ["\\left( \\sum_{i\\in M}\\omega^i| \\right)", "\\left( \\sum_{i\\in M}\\omega^i \\right)|"],
+    ["\\left( \\sum_{i|\\in M}\\omega^i \\right)", "\\left( \\sum_{i\\in M}|\\omega^i \\right)"],
+    ["\\frac{a|}{b}", "\\frac{a}{|b}"],
+    ["\\frac{a}{b|}+1", "\\frac{a}{b}|+1"],
+    ["\\left\\{ x| \\right\\} y", "\\left\\{ x \\right\\}| y"],
+    ["\\left\\langle u, v| \\right\\rangle", "\\left\\langle u, v \\right\\rangle|"],
+    ["\\sqrt{17+3\\sqrt{17}|}-1", "\\sqrt{17+3\\sqrt{17}}|-1"],
+    ["\\Bigg(-1+x|\\Bigg)", "\\Bigg(-1+x\\Bigg)|"],
+    ["见 [[单位根|]]。", "见 [[单位根]]|。"],
+    ["$\\alpha|$ 和", "$\\alpha$| 和"],
+    ["和 |$b$", null],
+    ["|\\left( x \\right)", null],
+    ["  |x", null],
+    ["a \\\\ b|", null],
+  ];
+  for (const [before, after] of cases) {
+    const col = before.indexOf("|"), line = before.replace("|", "");
+    const to = jumpOutTarget(line, col);
+    assert.equal(to < 0 ? null : line.slice(0, to) + "|" + line.slice(to), after, before);
+  }
 });

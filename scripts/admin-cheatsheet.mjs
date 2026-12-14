@@ -122,7 +122,7 @@ export function cheatsheetPage({ snippets, prefs, katexCss, base }) {
       search: [cmd, detail, short].join(" "),
     });
   })]);
-  const builtIn = section("内置命令：模板", "输入 \\ 和命令名的开头，从补全列表里选。Tab 在空位之间跳。", ["输入", "得到", "说明"], builtInTemplates)
+  const builtIn = section("内置命令：模板", "输入 \\ 和命令名的开头，从补全列表里选（也可以按列表里的编号 1–9）。Tab 在空位之间跳；光标在括号、花括号、\\left( … \\right) 或行内公式里时，Tab 跳到结尾后面。", ["输入", "得到", "说明"], builtInTemplates)
     + section("内置命令：符号", "", ["输入", "缩写", "说明"], builtInSymbols);
 
   return `<!DOCTYPE html>

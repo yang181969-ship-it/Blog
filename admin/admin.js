@@ -14,6 +14,7 @@ import { notationFields, writingPreferences, symbolTex, preferredCommand, checkW
 import { mathTag, mathMarkTag } from "./tex-markdown.js";
 import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
 import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
+import { jumpOutTarget } from "./jump-out.js";
 import { HighlightStyle, syntaxHighlighting, ensureSyntaxTree } from "@codemirror/language";
 import { snippetCompletion, completionStatus, currentCompletions, insertCompletionText, pickedCompletion } from "@codemirror/autocomplete";
 import { tags as t } from "@lezer/highlight";
@@ -205,6 +206,19 @@ const completionDigits = Prec.highest(keymap.of(
   [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => ({ key: String(d), run: view => pickNumbered(view, d) })),
 ));
 
+// Tab 跳出括号（规则见 jump-out.js）：只看光标所在的这一行；多个光标、选中了文字时不跳
+//   片段的空位（\frac{}{} 的分子、分母）优先：片段的 Tab 键位优先级最高，先在空位之间跳，跳完才轮到这里
+function jumpOut(view) {
+  const { ranges, main } = view.state.selection;
+  if (ranges.length > 1 || !main.empty) return false;
+  const line = view.state.doc.lineAt(main.head);
+  const to = jumpOutTarget(line.text, main.head - line.from);
+  // 公式里光标左边有字、又没处可跳：什么也不做（不然整行被缩进，按两次就成了 4 个空格的代码块）
+  if (to < 0) return !!line.text.slice(0, main.head - line.from).trim() && inFormula(view.state, main.head);
+  view.dispatch({ selection: { anchor: line.from + to }, scrollIntoView: true, userEvent: "select" });
+  return true;
+}
+
 // [[ 的补全：知识库条目（名称、别名、id）、本文写了 {#id} 的块和标题、别的文章写了 {#id} 的块
 //   条目和别的文章的块来自 api/xref-targets；本文的来自最近一次预览（targets）
 let xrefTargets = { entries: [], ext: [] };
@@ -385,6 +399,7 @@ const extensions = [
   errorLines,
   // Leave dollar delimiters to the author or the formula shortcuts.
   EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } }, { autocomplete: refComplete }]),
+  Prec.high(keymap.of([{ key: "Tab", run: jumpOut }])),
   keymap.of([indentWithTab]),
   completionNumbers,
   completionDigits,
