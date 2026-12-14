@@ -573,6 +573,10 @@
       x.removeAttribute("id"); x.removeAttribute("data-line");
       x.classList.remove("flash", "is-viewing");
     });
+    // 插图：去掉正文里那份的控制条和播放状态，放进侧栏后重新初始化（rnRender 末尾）
+    $$(".fig-ctl, .fig-cap", c).forEach(function (x) { x.parentNode.removeChild(x); });
+    $$(".fig-off", c).forEach(function (x) { x.classList.remove("fig-off"); });
+    $$(".fig", c).forEach(function (x) { x.removeAttribute("data-ready"); });
     return c;
   }
 
@@ -612,6 +616,7 @@
         if (next) box.appendChild(cloneForPanel(next));
       }
     }
+    initFigures(rnBody);
     rnBody.scrollTop = 0;
   }
 
@@ -760,6 +765,7 @@
     var section = "";
     blocks = [];
     $$("#prose h1, #prose h2, #prose h3, #prose h4, #prose p, #prose li, #prose td, #prose th").forEach(function (el) {
+      if (el.closest(".fig")) return;   // 插图里的步骤说明不算正文
       var text = textOf(el).replace(/\s+/g, " ").trim();
       if (/^H\d$/.test(el.tagName)) section = text;
       if (text) blocks.push({ el: el, text: text, section: /^H\d$/.test(el.tagName) ? "" : section });
@@ -842,4 +848,140 @@
       choose(a);
     });
   }
+
+  // ============================================================
+  // 插图（scripts/figure.mjs 生成，样式见 _figure.scss）
+  //   线宽：--fig-k = SVG 宽度 / 显示宽度，线和点按屏幕像素画
+  //   作图动画（.fig-anim）：一开始显示画完的图；▶ 从头一步一步画，‹ › 单步，进度格可以直接点
+  //     每一步新出现的东西按代码顺序画：线、圆一笔画出来（描边动画），点、标签、填色淡入
+  //   右侧栏、后台预览里新放进来的图调用 window.blogFigures.init(容器)
+  // ============================================================
+  var figSizer = window.ResizeObserver ? new ResizeObserver(function (entries) {
+    entries.forEach(function (e) {
+      var fig = e.target.closest(".fig"), w = e.contentRect.width;
+      if (fig && w) fig.style.setProperty("--fig-k", (Number(fig.dataset.w) / w).toFixed(3));
+    });
+  }) : null;
+  var FIG_ICON = {
+    restart: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 1-5.3 7h1.6A4 4 0 1 0 8 4v2L4.8 3.3 8 .5z"/></svg>',
+    prev: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3 5.5 8l5 5V3z"/></svg>',
+    next: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3l5 5-5 5V3z"/></svg>',
+    play: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v11L13 8z"/></svg>',
+    pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>'
+  };
+
+  function initFigures(root) {
+    $$(".fig", root).forEach(function (fig) {
+      if (fig.dataset.ready) return;
+      fig.dataset.ready = "1";
+      var stage = $(".fig-stage", fig);
+      if (figSizer && stage) figSizer.observe(stage);
+      if (Number(fig.dataset.steps)) figPlayer(fig);
+    });
+  }
+  window.blogFigures = { init: initFigures };
+
+  function figPlayer(fig) {
+    var N = Number(fig.dataset.steps);
+    var caps = $$(".fig-steps li", fig).map(function (li) { return li.innerHTML; });
+    var els = $$("[data-s]", fig);
+    var bar = document.createElement("div");
+    bar.className = "fig-ctl";
+    var dotsHtml = "";
+    for (var k = 1; k <= N; k++) dotsHtml += '<button type="button" data-k="' + k + '" aria-label="第 ' + k + ' 步"></button>';
+    bar.innerHTML =
+      '<button type="button" data-a="restart" aria-label="回到开头" title="回到开头">' + FIG_ICON.restart + "</button>" +
+      '<button type="button" data-a="prev" aria-label="上一步" title="上一步">' + FIG_ICON.prev + "</button>" +
+      '<button type="button" data-a="play" class="fig-play" aria-label="播放" title="播放">' + FIG_ICON.play + "</button>" +
+      '<button type="button" data-a="next" aria-label="下一步" title="下一步">' + FIG_ICON.next + "</button>" +
+      '<div class="fig-dots">' + dotsHtml + "</div>";
+    var cap = document.createElement("div");
+    cap.className = "fig-cap";
+    cap.setAttribute("aria-live", "polite");
+    fig.appendChild(bar);
+    fig.appendChild(cap);
+    var btn = function (a) { return $('[data-a="' + a + '"]', bar); };
+    var dots = $$(".fig-dots button", bar);
+    var state = N, playing = false, timer = 0, anims = [];
+
+    function setPlaying(on) {
+      playing = on;
+      btn("play").innerHTML = on ? FIG_ICON.pause : FIG_ICON.play;
+      btn("play").setAttribute("aria-label", on ? "暂停" : "播放");
+      btn("play").title = on ? "暂停" : "播放";
+    }
+    function stop() {
+      clearTimeout(timer);
+      anims.forEach(function (a) { a.cancel(); });
+      anims = [];
+    }
+    function isStroke(e) {
+      return e.tagName.toLowerCase() === "path" && Number(e.dataset.len) > 0 && !e.classList.contains("fe-pt") &&
+        !e.classList.contains("f-dashed") && !e.classList.contains("f-dotted");
+    }
+    function show(i, animate) {
+      stop();
+      state = i;
+      els.forEach(function (e) { e.classList.toggle("fig-off", Number(e.dataset.s) > i); });
+      dots.forEach(function (d, k) { d.classList.toggle("on", k < i); d.classList.toggle("cur", k === i - 1); });
+      btn("prev").disabled = i === 0;
+      btn("next").disabled = i === N;
+      cap.innerHTML = i === 0 ? '<span class="n">共 ' + N + " 步</span>点 ▶ 开始作图"
+        : '<span class="n">第 ' + i + " 步 / 共 " + N + " 步</span>" + (caps[i - 1] || "");
+      return animate && motion() === "smooth" && els[0] && els[0].animate ? animateStep(i) : 300;
+    }
+    function animateStep(i) {
+      var groups = {}, keys = [];
+      els.forEach(function (e) {
+        if (Number(e.dataset.s) !== i) return;
+        var o = Number(e.dataset.o);
+        if (!groups[o]) { groups[o] = []; keys.push(o); }
+        groups[o].push(e);
+      });
+      keys.sort(function (a, b) { return a - b; });
+      var strokes = keys.filter(function (k) { return groups[k].some(isStroke); }).length;
+      var per = Math.max(240, Math.min(850, 2600 / Math.max(1, strokes)));
+      var t = 0;
+      keys.forEach(function (k) {
+        var drawn = groups[k].some(isStroke);
+        groups[k].forEach(function (e) {
+          if (isStroke(e)) {
+            var L = Number(e.dataset.len);
+            anims.push(e.animate([{ strokeDasharray: L + " " + L, strokeDashoffset: L }, { strokeDasharray: L + " " + L, strokeDashoffset: 0 }],
+              { duration: per, delay: t, easing: "ease-in-out", fill: "backwards" }));
+            if (e.style.fill) anims.push(e.animate([{ fillOpacity: 0 }, {}], { duration: per * 0.8, delay: t + per * 0.6, fill: "backwards" }));
+          } else {
+            anims.push(e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: t + (drawn ? per * 0.7 : 0), fill: "backwards" }));
+          }
+        });
+        t += drawn ? per * 0.85 : 170;
+      });
+      return t + per * 0.3;
+    }
+    function playFrom(i) {
+      setPlaying(true);
+      (function run(k) {
+        var dur = show(k, true);
+        if (k >= N) { timer = setTimeout(function () { setPlaying(false); }, dur); return; }
+        timer = setTimeout(function () { run(k + 1); }, dur + 900);
+      })(i);
+    }
+    bar.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.k) { setPlaying(false); show(Number(b.dataset.k), false); return; }
+      var a = b.dataset.a;
+      if (a === "play") {
+        if (playing) { stop(); setPlaying(false); return; }
+        if (state >= N) { show(0, false); setPlaying(true); timer = setTimeout(function () { playFrom(1); }, 500); }
+        else playFrom(state + 1);
+      } else if (a === "restart") { setPlaying(false); show(0, false); }
+      else if (a === "prev") { setPlaying(false); show(Math.max(0, state - 1), false); }
+      else if (a === "next") { setPlaying(false); show(Math.min(N, state + 1), true); }
+    });
+    show(N, false);
+    cap.innerHTML = '<span class="n">共 ' + N + " 步</span>点 ▶ 从头播放作图过程";
+  }
+
+  initFigures(document);
 })();

@@ -196,7 +196,7 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
       const key = `${e.line}:${e.message}`;
       return seen.has(key) ? false : seen.add(key);
     }),
-    warnings: warnings.filter(w => !w.includes("公式有误")).map(clean),
+    warnings: warnings.filter(w => !/(公式|插图)有误/.test(w)).map(clean),
     ...refHints(post.xrefs, kb, ext),
     targets: [...post.targets].map(([id, t]) => ({ id, kind: t.kind, label: t.label, explicit: !!t.explicit })),
   };
@@ -255,7 +255,7 @@ function renderEntryPreview({ id, data, body }) {
     words: 0,
     blocks: env.blocks,
     errors: env.errors.filter(e => { const key = `${e.line}:${e.message}`; return seen.has(key) ? false : seen.add(key); }),
-    warnings: [...env.warnings, ...warnings].filter(w => !w.includes("公式有误")),
+    warnings: [...env.warnings, ...warnings].filter(w => !/(公式|插图)有误/.test(w)),
     ...refHints(env.xrefs, kb, ext),
     targets: [],
     backlinks: kbStore.backlinks(id, [data.title, data.en, id, ...listOf(data.aliases)]),

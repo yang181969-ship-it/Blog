@@ -3,6 +3,7 @@
       目录或标题变了时，整页重新加载（网站的 app.js 在加载时记住了标题元素），加载后回到原来的位置
    2. 同步滚动：编辑器滚到第几行，预览跟到对应的段落；反过来也一样
    3. 预览里点站内链接不跳走（站外链接在新标签页打开）；双击段落，编辑器跳到那一行
+   4. 插图：拖动自由点，编辑器里的坐标跟着改（见文末）
    和后台页面之间用 postMessage 通信（同源） */
 (function () {
   "use strict";
@@ -76,6 +77,8 @@
     liveProse.slice(i, liveProse.length - j).forEach(function (el) { el.remove(); });
     added.forEach(function (el) { prose.insertBefore(document.importNode(el, true), anchor); });
     prev = next;
+    // 新放进来的插图：线宽、作图动画（网站的 app.js）
+    if (window.blogFigures) window.blogFigures.init(document);
   }
   function copyLine(el, from) {
     var line = from.getAttribute("data-line");
@@ -151,6 +154,67 @@
     e.stopPropagation();
     if (/^https?:\/\//.test(href) && href.indexOf(origin) !== 0) window.open(href, "_blank", "noopener");
   }, true);
+
+  // ---------- 插图：拖动自由点 ----------
+  // 自由点（代码里直接写坐标的点）带 data-src="行:起:止"：正文第几行、(x, y) 在这一行的哪几个字符。
+  // 拖动时把新坐标发给后台改写那里，后台重新渲染。图没写 view 时，先在代码第一行加一行 view
+  // （就是现在的画面范围），免得拖的时候画面跟着缩放、点跑离鼠标
+  var drag = null;
+  var r2 = function (v) { return Math.round(v * 100) / 100; };
+  function nearestFree(stage, e) {
+    var fig = stage.closest(".fig"), rect = stage.getBoundingClientRect();
+    if (!fig || !rect.width) return null;
+    var k = rect.width / Number(fig.dataset.w), best = null, bd = 14;
+    Array.prototype.forEach.call(stage.querySelectorAll("[data-src]"), function (el) {
+      var m = /M([-\d.]+) ([-\d.]+)/.exec(el.getAttribute("d") || "");
+      if (!m) return;
+      var d = Math.hypot(Number(m[1]) * k - (e.clientX - rect.left), Number(m[2]) * k - (e.clientY - rect.top));
+      if (d < bd) { bd = d; best = el; }
+    });
+    return best;
+  }
+  document.addEventListener("pointerdown", function (e) {
+    var stage = e.button === 0 && e.target.closest && e.target.closest(".fig-stage");
+    var hit = stage && nearestFree(stage, e);
+    if (!hit) return;
+    e.preventDefault();
+    var fig = stage.closest(".fig"), src = hit.getAttribute("data-src").split(":").map(Number);
+    drag = {
+      rect: stage.getBoundingClientRect(), view: fig.dataset.view.split(",").map(Number),
+      line: src[0], from: src[1], to: src[2],
+      fixed: fig.hasAttribute("data-fixed"), codeLine: Number(fig.getAttribute("data-code-line")),
+    };
+    stage.classList.add("dragging");
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!drag) {
+      var stage = e.target.closest && e.target.closest(".fig-stage");
+      if (stage) stage.classList.toggle("drag-near", !!nearestFree(stage, e));
+      return;
+    }
+    var v = drag.view, rect = drag.rect;
+    var x = v[0] + (e.clientX - rect.left) / rect.width * (v[1] - v[0]);
+    var y = v[3] - (e.clientY - rect.top) / rect.height * (v[3] - v[2]);
+    var text = "(" + r2(x) + ", " + r2(y) + ")";
+    // 第一次移动：同时在代码第一行加 view（后台在同一次修改里做，一次撤销全部回去）；从这一条起坐标在下一行
+    var viewText = null;
+    if (!drag.fixed) {
+      viewText = "view " + v.map(r2).join(" ");
+      drag.fixed = true;
+      drag.line += 1;
+    }
+    var msg = { type: "preview:figmove", line: drag.line, from: drag.from, to: drag.to, text: text };
+    if (viewText) { msg.viewLine = drag.codeLine; msg.viewText = viewText; }
+    post(msg);
+    drag.to = drag.from + text.length;
+  });
+  function endDrag() {
+    if (!drag) return;
+    drag = null;
+    Array.prototype.forEach.call(document.querySelectorAll(".fig-stage.dragging"), function (s) { s.classList.remove("dragging"); });
+  }
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
 
   window.addEventListener("message", function (e) {
     if (e.origin !== origin || !e.data) return;

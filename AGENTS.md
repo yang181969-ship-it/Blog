@@ -53,6 +53,7 @@ src/scss/                         样式，入口 main.scss
 src/js/                           prefs.js（阅读设置，构建时内联进 <head>）、app.js（浮层、筛选、目录、搜索）
 src/assets/  src/static/          图片 / 原样复制到根目录的文件
 scripts/build.mjs  scripts/dev.mjs
+scripts/figure.mjs                插图：```figure 代码 → SVG（构建时；测试 scripts/figure.test.mjs）
 scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admin，只在本机运行）
 ```
 
@@ -78,16 +79,45 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   （`/category/math/?type=topic&tags=数论,高斯和&sort=old`，多个标签是「同时包含」；杂题用 `?status=`）。
   旧的二级分类地址在 `src/static/_redirects` 里 301 到学科页。
 - 写作后台换学科只挪文件夹，网址不变，已发布的也可以；已发布的不能改 slug，也不能在博客和日记之间转换。
-- 语义块（定义、引理、定理、证明），写在正文里，可选：
+- 语义块（定义、引理、定理、证明、图），写在正文里，可选：
   ```
   ::: theorem 名称 {#id}
   正文（普通 Markdown）
   :::
   ```
-  类型用英文：definition / lemma / theorem / proof；每种类型各自编号（引理 1、定义 1、定理 1、引理 2），证明不编号。
+  类型用英文：definition / lemma / theorem / proof / figure；每种类型各自编号（引理 1、定义 1、定理 1、引理 2），证明不编号。
   编号不写进源文件：写作后台在 `:::` 行末尾显示灰色的编号（来自渲染结果，和预览一致）。
   证明结尾自动加 □；`::: proof {status=sketch | attempt | heuristic}` 是「证明概要 / 证明尝试 / 直觉解释」，不加 □。
   块不能嵌套。
+- 插图（`scripts/figure.mjs`，样式 `_figure.scss`，播放器在 `app.js` 的「插图」一节）：
+  ````
+  ::: figure 名称 {#id}
+  ```figure
+  view -2 2 -1.5 1.5            # 画面范围 xmin xmax ymin ymax；不写就自动框住（又高又窄的图自动缩窄）
+  size 60%                      # 图宽占正文的比例
+  step 以 $O$ 为圆心作单位圆      # 作图动画：每个 step 是一步，后面是这一步的说明（可以有公式）
+  O = (0, 0)                    # 自由点：只有直接写坐标的点；后台预览里可以拖动
+  u = circle(O, 1)
+  B = intersect(perp(O, line(O, (1, 0))), u, 2) {red}
+  P_0 = (1, 0)
+  for k in 1..16: P_k = rotate(P_(k-1), O, 2pi/17) {nolabel}
+  polygon(P_0..P_16) {thick fill=red/0.1}
+  ```
+  :::
+  ````
+  图题「图 1 · 名称」在图下面，可以 `[[#id]]` 引用（侧栏里的图也能播放）。一行一步，写作法而不是坐标：
+  点 `(x, y)`、`polar(r, θ)`、`mid`、`intersect(a, b, 1|2)`（直线和圆按直线方向排、两圆从第一个圆心看左边的是 1）、
+  `other(a, b, P)`（不是 P 的那个交点）、`foot`、`rotate(P, O, θ)`、`reflect(P, l)`、`incenter` / `circumcenter` / `orthocenter` / `centroid`；
+  线 `line` / `seg` / `ray`、`perp(P, l)`、`parallel`、`bisector(A, B, C)`（∠ABC）、`perpbisector`；
+  圆 `circle(O, P | r)`、`circle(A, B, C)`、`arc(O, A, B)`、`mark(O, P)`（圆规截取留下的一小段弧）；
+  `polygon`、`plot(式子, a, b)`（关于 x）、`lsystem(公理, "F=…", 角, 次数)`（分形）、`text(P, "$…$")`、坐标轴 `axes {ticks=1}`。
+  角用弧度（`2pi/17`、`60deg`），数字后面紧跟名字是乘法。名字大写开头或是希腊字母（`eta_0`）自动加标签，小写的（辅助对象）不加。
+  样式写在行末 `{…}`：颜色 red / blue / green / orange / purple / yellow / gray，dashed、dotted、thin、thick、faint（辅助线）、
+  `fill=green/0.2`、hide（只计算不画）、nolabel、`label="$\zeta^{k}$"`（循环里 `{k}` 换成当前值）、`pos=ne|n|e|…`、`away=O`（标签朝远离 O 的方向）。
+  标签位置默认在 8 个方向里自动挑离线最远的。线宽按屏幕像素（`--fig-k`），颜色、明暗跟着纸张走。
+  代码写错：那一行进构建警告，后台问题栏和编辑器里标出是第几行，其余照常画。
+  后台预览里拖动自由点会改写编辑器里的坐标（一次拖动是一步撤销）；图没写 view 时第一次拖动先加一行 view，免得画面跟着缩放。
+  改了跑 `npm run test:figure`。试样在 `博客新ui/插图试样/`（旧的独立副本，以 Blog 里的为准）。
 - 引用 `[[…]]`（`build.mjs` 的 `crossRefs`；需求见 `博客新ui/知识库与右侧栏需求.md`）：
   `[[#id]]` 本文的块（显示「定理 1」）或标题；`[[#id|文字]]` 自定义文字（表格里写 `\|`）；
   `[[名称]]` / `[[名称|文字]]` 是知识库条目（按 id、名称、英文名、别名查找；没写的显示「条目整理中」并出构建警告，不挡发布）；
@@ -136,7 +166,8 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 ## 6. 待办
 
 1. 关于页
-2. 知识库与右侧栏（博客新ui/知识库与右侧栏需求.md）：步骤 1–3 已做；步骤 4 暂缓（方案见 博客新ui/后台上线需求.md）；另有图（figure）
-3. 第二阶段：反馈、搜索 LaTeX、修订历史、音乐播放器（音源须有合法授权）
-4. 分页浏览（暂时只做连续滚动）
-5. 之后做主站
+2. 知识库与右侧栏（博客新ui/知识库与右侧栏需求.md）：步骤 1–3 已做；步骤 4 暂缓（方案见 博客新ui/后台上线需求.md）
+3. 插图：后台里加作图工具按钮（点、线、圆、交点，点一下多一行代码），像简化的几何画板
+4. 第二阶段：反馈、搜索 LaTeX、修订历史、音乐播放器（音源须有合法授权）
+5. 分页浏览（暂时只做连续滚动）
+6. 之后做主站

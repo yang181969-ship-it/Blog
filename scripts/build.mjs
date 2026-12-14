@@ -32,6 +32,7 @@ import MarkdownIt from "markdown-it";
 import katex from "katex";
 import * as sass from "sass";
 import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
+import { renderFigure } from "./figure.mjs";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -213,6 +214,24 @@ export function createMarkdown({ lines = false } = {}) {
   md.renderer.rules.math_block = (tokens, idx, _o, env) =>
     `<div class="formula"${lineAttr(tokens[idx])}>${renderTex(tokens[idx].content, true, env, tokens[idx].map[0])}</div>\n`;
 
+  // ```figure 代码块：插图（scripts/figure.mjs 画成 SVG）；其他代码块照常
+  //   插图代码的错误：正式构建记进警告；后台另外记进 env.errors（带正文行号，编辑器里标红）
+  //   后台预览（lines）里自由点可以拖动
+  const fence = md.renderer.rules.fence;
+  md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    if (token.info.trim().split(/\s+/)[0] !== "figure") return fence(tokens, idx, options, env, self);
+    const start = token.map ? token.map[0] + 1 : 0;
+    const { html, errors } = renderFigure(token.content, { katex, editable: lines, line: start, attrs: lineAttr(token) });
+    for (const e of errors) {
+      const line = e.line ? start + e.line - 1 : start - 1;
+      const code = e.line ? token.content.split("\n")[e.line - 1].trim() : "";
+      env.warnings?.push(`插图有误：第 ${line + 1} 行，${e.message}${code ? `\n      ${code.slice(0, 80)}` : ""}`);
+      env.errors?.push({ line, message: e.message, tex: code, kind: "figure" });
+    }
+    return html + "\n";
+  };
+
   // 表格包一层：窄屏横向滚动，不撑破纸张
   md.renderer.rules.table_open = (tokens, idx) => `<div class="table-wrap"${lineAttr(tokens[idx])}><table>\n`;
   md.renderer.rules.table_close = () => "</table></div>\n";
@@ -375,7 +394,7 @@ function crossRefs(md) {
 }
 
 // ============================================================
-// 语义块：定义、引理、定理、证明
+// 语义块：定义、引理、定理、证明、图
 //
 //   ::: theorem 名称 {#id}
 //   正文（普通 Markdown，可以有公式、列表）
@@ -385,6 +404,7 @@ function crossRefs(md) {
 //   证明不编号，结尾自动加 □；{status=sketch | attempt | heuristic} 换成「证明概要 / 证明尝试 / 直觉解释」，不加 □
 //   {#id} 是锚点（正文里写 [引理 2](#id) 跳过去）；不写时有编号的块用 theorem-3 这样的锚点
 //   块不能嵌套。不认识的类型、没有结尾的 :::、写错的 status 都记进构建警告
+//   图：::: figure 名称 {#id} 里放 ```figure 代码块（或图片），「图 1 · 名称」显示在图下面（_figure.scss）
 //   以后加类型（命题、推论、例、注……）只要在 BLOCK_TYPES 里加一行，再在 _reader.scss 里给它样式
 // ============================================================
 export const BLOCK_TYPES = {
@@ -392,6 +412,7 @@ export const BLOCK_TYPES = {
   lemma: { label: "引理", numbered: true },
   theorem: { label: "定理", numbered: true },
   proof: { label: "证明", numbered: false, qed: true },
+  figure: { label: "图", numbered: true },
 };
 export const PROOF_STATUS = { sketch: "证明概要", attempt: "证明尝试", heuristic: "直觉解释" };
 

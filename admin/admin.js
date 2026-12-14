@@ -397,7 +397,9 @@ $("#insert-block").onchange = event => {
     const line = state.doc.lineAt(sel.head);
     const at = line.text.trim() ? line.to : line.from;
     const before = line.text.trim() ? "\n\n" : "";
-    changes = { from: at, to: line.text.trim() ? at : line.to, insert: `${before}::: ${open}\n\n:::` };
+    // 插图：块里先放一个空的 ```figure 代码块
+    const inner = open === "figure" ? "```figure\n\n```" : "";
+    changes = { from: at, to: line.text.trim() ? at : line.to, insert: `${before}::: ${open}\n${inner}\n:::` };
     cursor = at + before.length + 4 + open.length;
   }
   // 类型后面留一个空格、光标停在空格后写名称；带 {status=…} 的证明一般不写名称，光标跳到下一行
@@ -923,7 +925,7 @@ function showIssues(out) {
   }
   const items = [
     ...out.errors.map(e => `<li data-line="${e.line ?? ""}"><span class="ln">${e.line != null ? `第 ${e.line + 1} 行` : "公式"}</span>` +
-      `<span class="msg">${esc(e.message)}<br><code>${esc(e.tex.slice(0, 120))}</code></span></li>`),
+      `<span class="msg">${e.kind === "figure" ? "插图：" : ""}${esc(e.message)}${e.tex ? `<br><code>${esc(e.tex.slice(0, 120))}</code>` : ""}</span></li>`),
     ...out.warnings.map(w => `<li class="warn"><span class="ln">提示</span><span class="msg">${esc(w)}</span></li>`),
   ];
   // 文章里引用了、知识库里还没有的条目：一键新建（保存条目后回到这里）；条目：谁引用了它
@@ -932,8 +934,10 @@ function showIssues(out) {
   const back = !out.backlinks ? "" : out.backlinks.length
     ? `<div class="kb-line"><span>被引用：</span>${out.backlinks.map(b => `<button type="button" class="btn small ghost" data-open="${esc(b.path)}" data-line="${b.lines[0]}">${esc(b.title)}${b.type === "entry" ? "（条目）" : b.draft ? "（草稿）" : ""}</button>`).join("")}</div>`
     : `<div class="kb-line"><span>还没有文章引用这个条目（不会出现在网站上）</span></div>`;
+  const figErrors = out.errors.filter(e => e.kind === "figure").length, mathErrors = out.errors.length - figErrors;
   box.innerHTML = (doc.kind === "entry" ? `<div class="sum">` : `<div class="sum"><span>${out.words} 字</span>`) +
-    (out.errors.length ? `<span class="bad">${out.errors.length} 处公式错误</span>` : `<span class="ok">公式渲染正常</span>`) +
+    (mathErrors ? `<span class="bad">${mathErrors} 处公式错误</span>` : `<span class="ok">公式渲染正常</span>`) +
+    (figErrors ? `<span class="bad">${figErrors} 处插图错误</span>` : "") +
     (out.warnings.length ? `<span>${out.warnings.length} 条提示</span>` : "") + `</div>` +
     (items.length ? `<ul>${items.join("")}</ul>` : "") + missing + back;
 }
@@ -995,7 +999,33 @@ window.addEventListener("message", e => {
     if (lastHtml) frame.contentWindow.postMessage({ type: "update", html: lastHtml }, ORIGIN);
   } else if (m.type === "preview:scroll") scrollEditorTo(m.line);
   else if (m.type === "preview:goto") gotoLine(m.line);
+  else if (m.type === "preview:figmove") figMove(m);
 });
+
+// ----- 插图：预览里拖动自由点（preview.js 发来新坐标）-----
+//   改写正文第 line 行第 from–to 个字符（原来的 (x, y)）；第一次移动还带着 viewText：先在 viewLine 行前加一行 view，
+//   这时 line 是加了之后的行号
+//   不带 userEvent：编辑器把相邻、500 毫秒以内的修改合成一步撤销（带 input.type 又会触发自动纠正、缩写展开）
+//   拖动时不等 150 毫秒的防抖：上一次渲染一回来就渲染下一次，图跟得上鼠标
+function figMove({ line, from, to, text, viewLine, viewText }) {
+  const doc = view.state.doc;
+  const n = viewText ? line - 1 : line;
+  if (n + 1 > doc.lines || (viewText && viewLine + 1 > doc.lines)) return;
+  const ln = doc.line(n + 1);
+  if (to > ln.text.length || !/^\([^()]*\)$/.test(ln.text.slice(from, to))) return;   // 那里已经不是坐标了（正文改过），不动
+  const changes = [{ from: ln.from + from, to: ln.from + to, insert: text }];
+  if (viewText) changes.unshift({ from: doc.line(viewLine + 1).from, insert: viewText + "\n" });
+  view.dispatch({ changes });
+  figRender();
+}
+let figRendering = false, figPending = false;
+async function figRender() {
+  clearTimeout(renderTimer);
+  if (figRendering) { figPending = true; return; }
+  figRendering = true;
+  try { await renderNow(); } finally { figRendering = false; }
+  if (figPending) { figPending = false; figRender(); }
+}
 
 // ----- 预览的纸张、明暗、宽度（后台自己的界面也跟着变） -----
 const PREFS_KEY = "admin-prefs";

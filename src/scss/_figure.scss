@@ -1,0 +1,131 @@
+// ============================================================
+// 插图（scripts/figure.mjs 生成；动画播放器、线宽换算在 app.js 的「插图」一节）
+//   .fig           一张图：.fig-stage 里是 SVG（线、圆、点）+ .fig-labels（KaTeX 标签，HTML 叠在上面）
+//   --fig-k        SVG 单位 / 屏幕像素，app.js 按显示宽度设置：线宽、点的大小都按屏幕像素算，图缩小了线不变细
+//   --fig-w        size 60% 写的宽度
+//   颜色           {red blue green orange purple yellow gray}：.fc-* 设 --fig-c，明暗两套
+//   .fig-anim      作图动画：app.js 加控制条 .fig-ctl 和每一步的说明 .fig-cap；还没画到的东西 .fig-off
+//   ::: figure     不铺底色，「图 1 · 名称」放在图下面
+// ============================================================
+
+:root {
+  --fig-ink: var(--ink);
+  --fig-gray: var(--muted);
+  --fig-red: #B8453A;
+  --fig-blue: #2F62A8;
+  --fig-green: #3B8A4C;
+  --fig-orange: #C47621;
+  --fig-purple: #7A4FA6;
+  --fig-yellow: #A88A1C;
+}
+:root[data-mode="dark"] {
+  --fig-red: #E58A7E;
+  --fig-blue: #8DB2E8;
+  --fig-green: #8CC898;
+  --fig-orange: #E6AA62;
+  --fig-purple: #BD9EDF;
+  --fig-yellow: #E2C35A;
+}
+
+// width: 100%：放在 ::: figure（弹性布局）里时不会缩成内容宽度
+.prose .fig { --fig-k: 1; width: 100%; margin: 1.8em auto; max-width: var(--fig-w, 100%); }
+.prose .sb-figure .fig { margin: 0 auto; }
+// 标签字号跟着图的宽度走（cqw）：整栏宽的图和正文一样大，侧栏、手机上的小图跟着缩小，最小 11px
+.fig-stage { position: relative; width: 100%; container-type: inline-size; }
+.fig-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.fe {
+  fill: none;
+  stroke: var(--fig-c, var(--fig-ink));
+  stroke-width: calc(1.25px * var(--fig-k));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fc-red { --fig-c: var(--fig-red); }
+.fc-blue { --fig-c: var(--fig-blue); }
+.fc-green { --fig-c: var(--fig-green); }
+.fc-orange { --fig-c: var(--fig-orange); }
+.fc-purple { --fig-c: var(--fig-purple); }
+.fc-yellow { --fig-c: var(--fig-yellow); }
+.fc-gray { --fig-c: var(--fig-gray); }
+.fc-ink { --fig-c: var(--fig-ink); }
+.f-thick { stroke-width: calc(2.1px * var(--fig-k)); }
+.f-thin { stroke-width: calc(.85px * var(--fig-k)); }
+.f-dashed { stroke-dasharray: calc(5px * var(--fig-k)) calc(4px * var(--fig-k)); }
+.f-dotted { stroke-dasharray: 0 calc(4px * var(--fig-k)); }
+.f-faint { stroke: var(--fig-c, var(--muted)); stroke-opacity: .5; stroke-width: calc(.9px * var(--fig-k)); }
+.fe-mark { stroke: var(--fig-c, var(--muted)); stroke-width: calc(1px * var(--fig-k)); }
+.fe-pt { stroke-width: calc(5.4px * var(--fig-k)); stroke-opacity: 1; }
+.fe-pt.f-faint { stroke-width: calc(3.6px * var(--fig-k)); }
+.fe-axis, .fe-tick { stroke: var(--muted); stroke-width: calc(1px * var(--fig-k)); }
+
+.fig-labels { position: absolute; inset: 0; pointer-events: none; }
+.fig-lb {
+  position: absolute;
+  white-space: nowrap;
+  line-height: 1;
+  font-size: clamp(11px, 2.5cqw, .9em);
+  color: var(--fig-c, var(--fig-ink));
+}
+.fig-lb .katex { font-size: 1.08em; }
+.fig-tick { font-family: var(--f-ui); font-size: clamp(9px, 1.9cqw, .68em); color: var(--muted); }
+.fig-off { visibility: hidden; }
+
+.fig-err {
+  margin-top: .6em; padding: .5em .8em;
+  font: .78em/1.6 var(--f-mono);
+  color: #B8453A; background: color-mix(in srgb, #B8453A 8%, transparent); border-radius: 4px;
+}
+
+// ::: figure：不要底色，「图 1 · 名称」放在图下面居中
+.prose .sb.sb-figure {
+  display: flex; flex-direction: column;
+  padding: 0; background: none;
+  margin: 2em 0;
+}
+.prose .sb-figure > .sb-alone { order: 2; margin: .7em 0 0; text-align: center; }
+.prose .sb.sb-figure .sb-head { display: inline; margin: 0; font-size: .88em; }
+.prose .sb-figure .sb-label { font-weight: 600; }
+.prose .sb-figure .sb-name { font-weight: 400; color: var(--muted); }
+.prose .sb-figure > p:not(.sb-alone) { order: 3; margin: .5em 0 0; font-size: .92em; }
+
+// 作图动画的控制条：重来、上一步、播放 / 暂停、下一步、每一步一格（可以直接点）
+.fig-ctl {
+  display: flex; align-items: center; gap: .3em;
+  margin-top: .55em;
+  font: 13px/1 var(--f-ui); color: var(--muted);
+  button {
+    display: inline-grid; place-items: center;
+    width: 30px; height: 30px; padding: 0;
+    border: 0; border-radius: 50%; background: none; color: var(--ink);
+    cursor: pointer; transition: background var(--t-fast);
+    &:hover { background: var(--hover); }
+    &:disabled { opacity: .3; cursor: default; background: none; }
+  }
+  svg { width: 16px; height: 16px; fill: currentColor; }
+  .fig-play { background: var(--press); }
+}
+.fig-dots {
+  display: flex; flex: 1; align-items: center; gap: 3px; margin-left: .5em; min-width: 0;
+  button {
+    flex: 1; width: auto; min-width: 4px; height: 18px; border-radius: 3px; position: relative;
+    &::after {
+      content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1.5px;
+      border-radius: 2px; background: var(--line-strong); transition: background var(--t);
+    }
+    &.on::after { background: color-mix(in srgb, var(--ink) 55%, transparent); }
+    &.cur::after { background: var(--ink); height: 5px; margin-top: -2.5px; }
+    &:hover { background: none; }
+    &:hover::after { background: color-mix(in srgb, var(--ink) 75%, transparent); }
+  }
+}
+.fig-cap {
+  margin-top: .45em; min-height: 3.2em;
+  font-size: .9em; line-height: 1.65; color: var(--ink);
+  .n { font: 600 .86em var(--f-ui); color: var(--muted); margin-right: .5em; }
+}
+
+// 写作后台的预览：自由点可以拖动（preview.js）
+.fe-free { stroke-width: calc(8px * var(--fig-k)); }
+.fig-stage.drag-near { cursor: grab; }
+.fig-stage.dragging { cursor: grabbing; }

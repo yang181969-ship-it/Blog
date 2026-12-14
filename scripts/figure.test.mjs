@@ -1,0 +1,159 @@
+// 插图（scripts/figure.mjs）的测试：npm run test:figure
+//   作图：交点、中点、垂线、旋转等算得对（用正十七边形的两种尺规作法核对）
+//   语法：循环、带下标的名字、P_0..P_16、隐式乘法、样式
+//   报错：写错的那一行有行号，其余照常画
+//   输出：动画步骤、自由点的位置（后台拖动用）、画面范围
+import test from "node:test";
+import assert from "node:assert/strict";
+import katex from "katex";
+import { evaluate, renderFigure } from "./figure.mjs";
+
+const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
+const C = k => Math.cos(2 * Math.PI * k / 17);
+
+const CARLYLE = `
+O = (0, 0)
+A = (1, 0)
+u = circle(O, A)
+xa = line(O, A)
+ya = perp(O, xa)
+B = intersect(ya, u, 2)
+A' = intersect(xa, u, 1)
+T = other(ya, circle(B, O), O)
+M = mid(O, A')
+c1 = circle(M, T)
+eta_0 = intersect(xa, c1, 2)
+eta_1 = intersect(xa, c1, 1)
+c2 = circle(mid(O, eta_0), B)
+xi_0 = intersect(xa, c2, 2)
+c3 = circle(mid(O, eta_1), B)
+xi_1 = intersect(xa, c3, 2)
+Y = intersect(ya, circle(O, xi_1), 2)
+S = intersect(perp(xi_0, xa), perp(Y, ya))
+c4 = circle(mid(B, S), B)
+R = intersect(xa, c4, 2)
+K = mid(O, R)
+P_1 = intersect(perp(K, xa), u, 2)
+for k in 2..16: P_k = rotate(P_(k-1), O, 2pi/17)
+`;
+
+test("Carlyle 圆作法：作出 2cos(2π/17) 和正十七边形的顶点", () => {
+  const { vars, errors } = evaluate(CARLYLE);
+  assert.deepEqual(errors, []);
+  near(vars.get("eta_0").x, (Math.sqrt(17) - 1) / 2);
+  near(vars.get("eta_1").x, -(Math.sqrt(17) + 1) / 2);
+  near(vars.get("xi_0").x, 2 * (C(1) + C(4)));
+  near(vars.get("xi_1").x, 2 * (C(3) + C(5)));
+  near(vars.get("R").x, 2 * C(1));
+  near(vars.get("P_1").x, C(1));
+  near(vars.get("P_1").y, Math.sin(2 * Math.PI / 17));
+  near(Math.atan2(vars.get("P_16").y, vars.get("P_16").x), -2 * Math.PI / 17, 1e-9);
+});
+
+test("Richmond 作法：N3 = cos(6π/17)，N5 = cos(10π/17)", () => {
+  const { vars, errors } = evaluate(`
+O = (0, 0)
+A = (1, 0)
+u = circle(O, A)
+xa = line(O, A)
+ya = perp(O, xa)
+B = intersect(ya, u, 2)
+J = mid(O, mid(O, B))
+W = intersect(bisector(O, J, A), xa)
+E = intersect(bisector(O, J, W), xa)
+G = rotate(E, J, -pi/2)
+F = intersect(bisector(E, J, G), xa)
+K = intersect(ya, circle(mid(A, F), A), 2)
+c2 = circle(E, K)
+N_3 = intersect(xa, c2, 2)
+N_5 = intersect(xa, c2, 1)
+`);
+  assert.deepEqual(errors, []);
+  near(vars.get("N_3").x, C(3));
+  near(vars.get("N_5").x, C(5));
+});
+
+test("三角形的心", () => {
+  const { vars } = evaluate(`
+A = (0, 3)
+B = (-2, 0)
+C = (4, 0)
+I = incenter(A, B, C)
+H = orthocenter(A, B, C)
+O = circumcenter(A, B, C)
+G = centroid(A, B, C)
+F = foot(A, line(B, C))
+`);
+  const I = vars.get("I"), H = vars.get("H"), O = vars.get("O"), G = vars.get("G");
+  // 内心到三边距离相等：到 BC（y = 0）的距离 = 到 AB 的距离
+  const dAB = Math.abs(3 * I.x - 2 * I.y + 6) / Math.hypot(3, 2);
+  near(I.y, dAB);
+  near(H.x, 0); near(H.y, 8 / 3);                       // 垂心：过 A 的高是 x = 0
+  near(G.x, (2 * O.x + H.x) / 3); near(G.y, (2 * O.y + H.y) / 3);   // Euler 线
+  near(vars.get("F").x, 0); near(vars.get("F").y, 0);
+});
+
+test("语法：隐式乘法、负号、下标、点串、列表循环", () => {
+  const { vars, errors } = evaluate(`
+a = 2pi/4
+for k in [1, 3]: Q_k = polar(1, a k)
+P_0 = (1, 0)
+P_1 = (0, 1)
+P_2 = (-1, 0)
+L = polygon(P_0..P_2)
+`);
+  assert.deepEqual(errors, []);
+  near(vars.get("a"), Math.PI / 2);
+  near(vars.get("Q_3").x, Math.cos(3 * Math.PI / 2));
+  assert.equal(vars.get("L").pts.length, 3);
+  const r = evaluate("x = -2pi/17\ny = 3(1 + 1)\nz = 2^3^2\nw = -2^2");
+  near(r.vars.get("x"), -2 * Math.PI / 17);
+  near(r.vars.get("y"), 6);
+  near(r.vars.get("z"), 512);
+  near(r.vars.get("w"), -4);
+});
+
+test("报错：指出是第几行，其余照常", () => {
+  const { errors, items } = evaluate("A = (0, 0)\nB = (1, 0\nC = mid(A, D)\nseg(A, (2, 2))\nE = intersect(line(A, (1, 0)), line((0, 1), (1, 1)))");
+  assert.deepEqual(errors.map(e => e.line), [2, 3, 5]);
+  assert.match(errors[1].message, /还没有定义「D」/);
+  assert.match(errors[2].message, /平行/);
+  assert.ok(items.some(i => i.obj.t === "seg"));
+});
+
+test("自由点：记下坐标在哪一行哪几个字符（后台拖动用）", () => {
+  const src = "# 注释\n  A = (1.5, -2)   {red}\nB = mid(A, (0, 0))\nC=(3,4)";
+  const { free } = evaluate(src);
+  assert.deepEqual(free.map(f => f.name), ["A", "C"]);
+  const lines = src.split("\n");
+  for (const f of free) assert.match(lines[f.line].slice(f.from, f.to), /^\([^()]*\)$/);
+  const { html } = renderFigure(src, { katex, editable: true, line: 10 });
+  assert.match(html, /data-free="A" data-src="11:6:15"/);
+  assert.match(html, /data-code-line="10"/);
+});
+
+test("输出：动画步骤、样式、标签、画面范围", () => {
+  const { html, errors } = renderFigure(`view -2 2 -1 1
+step 作 $O$
+O = (0, 0)
+step 作圆
+circle(O, 1) {blue dashed}
+P = polar(1, 0) {label="$\\zeta^{0}$" pos=e}`, { katex });
+  assert.deepEqual(errors, []);
+  assert.match(html, /data-steps="2"/);
+  assert.match(html, /class="fe fe-circ fc-blue f-dashed"[^>]*data-s="2"/);
+  assert.match(html, /data-view="-2,2,-1,1"/);
+  assert.match(html, /<ol class="fig-steps" hidden><li>作 <span class="katex">/);
+  assert.match(html, /class="fig-lb"[^>]*data-s="2"/);
+  // 小写名字不标，大写和希腊字母自动标
+  const auto = renderFigure("a = (0, 0)\nB = (1, 0)\neta_1 = (0, 1)", { katex }).html;
+  assert.equal((auto.match(/class="fig-lb/g) || []).length, 2);
+});
+
+test("函数图像和 L 系统", () => {
+  const { items, errors } = evaluate('plot(1/x, -1, 1)\nlsystem("F--F--F", "F=F+F--F+F", 60deg, 2)');
+  assert.deepEqual(errors, []);
+  assert.ok(items[0].obj.parts.length >= 2);        // 1/x 在 0 处断开
+  assert.equal(items[1].obj.closed, true);          // Koch 雪花是闭合的
+  assert.equal(items[1].obj.parts[0].length, 3 * 16 + 1);
+});
