@@ -91,11 +91,33 @@ async function alreadyRunning() {
     return false;
   }
 }
-if (await alreadyRunning()) {
+if (!process.env.ADMIN_CHILD && await alreadyRunning()) {
   console.log(`写作后台已经在运行：${APP_URL}`);
   if (OPEN) openWindow();
   process.exit(0);
 }
+
+// ------------------------------------------------------------
+// 守护进程：npm run admin（或桌面快捷方式）起的是它，真正的服务器是它拉起的子进程（ADMIN_CHILD）
+// 后台页面点「刷新」（api/restart）时子进程以退出码 75 退出，守护进程马上拉起一个新的：
+// 重新读所有代码、重新完整构建，改了 build.mjs、figure.mjs、样式、缩写表都不用手动重启。
+// 子进程因为别的原因退出（Ctrl+C、空闲退出、启动失败）时，守护进程跟着退出
+// ------------------------------------------------------------
+const RESTART_CODE = 75;
+if (!process.env.ADMIN_CHILD) {
+  const start = first => {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+      stdio: "inherit", windowsHide: true, env: { ...process.env, ADMIN_CHILD: first ? "first" : "restart" },
+    });
+    child.on("exit", (code, signal) => {
+      if (code === RESTART_CODE) { console.log("  正在刷新后台……"); start(false); }
+      else process.exit(code ?? (signal ? 1 : 0));
+    });
+  };
+  start(true);
+  await new Promise(() => {});   // 守护进程停在这里（子进程退出时 process.exit），下面都是子进程的代码
+}
+const BOOT = String(Date.now());   // 这一次启动的标记：页面靠它知道刷新后的新服务器起来了
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -333,7 +355,12 @@ const API = {
     name: url.searchParams.get("name") || "",
   }),
   // 页面定时报「还开着」；--open 时用它判断端口上跑的是不是这个后台
-  "GET ping": () => ({ app: "blog-admin" }),
+  "GET ping": () => ({ app: "blog-admin", boot: BOOT }),
+  // 页面的「刷新」：先回应，再以退出码 75 退出，守护进程拉起新的服务器
+  "POST restart": () => {
+    setTimeout(() => process.exit(RESTART_CODE), 100);
+    return { ok: true };
+  },
   "GET status": async () => ({ ...(await store.status()), kb: await kbStore.status() }),
   // 知识库：条目列表 + 待补清单；单个条目；预览；保存（改 id 时同时改掉所有引用）；删除；同步（只提交、推送 Knowledge）
   "GET kb": () => kbStore.listEntries(),
@@ -495,7 +522,7 @@ server.on("error", err => {
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`\n  写作后台：${APP_URL}\n  只在本机可以打开；Ctrl+C 退出${IDLE_EXIT ? "（窗口全部关掉 5 分钟后也会自动退出）" : ""}\n`);
-  if (OPEN) openWindow();
+  if (OPEN && process.env.ADMIN_CHILD !== "restart") openWindow();   // 刷新时窗口已经开着
   // 空闲退出：5 分钟没有任何请求（页面每 45 秒报一次到）就退出。发布进行中会有请求在路上，不会被打断
   if (IDLE_EXIT) {
     setInterval(() => {

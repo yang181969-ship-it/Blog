@@ -23,6 +23,7 @@ const BASE = window.ADMIN_BASE || "/";
 const ORIGIN = location.origin;
 const $ = s => document.querySelector(s);
 let lastEdit = 0;   // 最近一次改正文的时间（同步滚动用）
+let cursorMoved = 0;   // 最近一次打字、移动光标的时间（预览跟着光标走）
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const today = () => {
   const d = new Date();
@@ -423,6 +424,12 @@ const extensions = [
       insertImages(view, files, { from: pos, to: pos }, false);
       return true;
     },
+  }),
+  // 光标跟随（见「同步滚动」一节的 revealCursor）
+  EditorView.updateListener.of(u => {
+    if (!u.transactions.some(tr => ["input", "delete", "select", "undo", "redo"].some(e => tr.isUserEvent(e)))) return;
+    cursorMoved = Date.now();
+    if (!u.docChanged) requestAnimationFrame(revealCursor);
   }),
   EditorView.updateListener.of(u => {
     if (u.docChanged) {
@@ -1040,8 +1047,10 @@ async function renderNow() {
 }
 
 function pushPreview() {
-  if (frameReady) frame.contentWindow.postMessage({ type: "update", html: lastHtml }, ORIGIN);
-  else if (!frameRequested) {
+  if (frameReady) {
+    frame.contentWindow.postMessage({ type: "update", html: lastHtml }, ORIGIN);
+    if (Date.now() - cursorMoved < 5000) requestAnimationFrame(revealCursor);
+  } else if (!frameRequested) {
     frameRequested = true;
     frame.src = BASE + "preview/?t=" + Date.now();
   }
@@ -1104,15 +1113,32 @@ function topLine() {
   return n + Math.max(0, Math.min(1, (y - block.top) / Math.max(1, block.height)));
 }
 
+// 编辑器自己滚（滚轮、拖滚动条）：预览对齐顶端那一行；滚到底时预览也到底
+// 打字、移动光标带来的滚动不在这里处理，交给下面的「光标跟随」
 let scrollTicking = false;
 view.scrollDOM.addEventListener("scroll", () => {
   if (Date.now() < editorDriven || scrollTicking || !frameReady) return;
+  if (Date.now() - cursorMoved < 400) return;
   scrollTicking = true;
   requestAnimationFrame(() => {
     scrollTicking = false;
-    frame.contentWindow.postMessage({ type: "scrollTo", line: topLine() }, ORIGIN);
+    const s = view.scrollDOM;
+    const atBottom = s.scrollTop > 0 && s.scrollTop + s.clientHeight >= s.scrollHeight - 2;
+    frame.contentWindow.postMessage({ type: "scrollTo", line: topLine(), atBottom }, ORIGIN);
   });
 }, { passive: true });
+
+// 光标跟随：打字、移动光标后，让预览里光标所在的那段待在视野里（在 preview.js 的 reveal 判断要不要滚）
+//   改了正文时，等新的预览放进去以后再跟（renderPreview 末尾）；只移动光标就马上跟
+function revealCursor() {
+  if (!frameReady || !view.hasFocus) return;
+  const head = view.state.selection.main.head;
+  const line = view.state.doc.lineAt(head);
+  const c = view.coordsAtPos(head), r = view.scrollDOM.getBoundingClientRect();
+  const ratio = c ? Math.min(0.85, Math.max(0.15, (c.top - r.top) / Math.max(1, r.height))) : 0.5;
+  frame.contentWindow.postMessage({ type: "reveal", line: line.number - 1, ratio }, ORIGIN);
+}
+//   （监听写在编辑器的 extensions 里：换文章时 setState 会换掉整个状态）
 
 function scrollEditorTo(line) {
   const d = view.state.doc;
@@ -1129,6 +1155,8 @@ window.addEventListener("message", e => {
     frameReady = true;
     sendPrefs();
     if (lastHtml) frame.contentWindow.postMessage({ type: "update", html: lastHtml }, ORIGIN);
+    // 预览整页重新载入（加了标题、目录变了）后，接着跟光标
+    if (Date.now() - cursorMoved < 5000) requestAnimationFrame(revealCursor);
   } else if (m.type === "preview:scroll") {
     // 刚打过字时，预览重排、重载带来的滚动不是用户在翻页，不要拿来拽编辑器
     if (Date.now() - lastEdit > 1500) scrollEditorTo(m.line);
@@ -1751,6 +1779,12 @@ cleanDlg.addEventListener("click", e => {
 // 快捷键、离开提醒、启动
 // ============================================================
 window.addEventListener("keydown", e => {
+  // F5、Ctrl R：整个后台刷新（服务器也重新启动），不只是重新载入页面
+  if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "r")) {
+    e.preventDefault();
+    refreshAdmin();
+    return;
+  }
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
   if (writingDialog.open || taxonomyDialog.open) {
@@ -1762,8 +1796,47 @@ window.addEventListener("keydown", e => {
   else if (k === "o") { e.preventDefault(); openDrawer(); }
 });
 window.addEventListener("beforeunload", e => {
-  if (dirty()) { e.preventDefault(); e.returnValue = ""; }
+  if (dirty() && !refreshing) { e.preventDefault(); e.returnValue = ""; }
 });
+
+// ----- 刷新：保存 → 服务器重新启动（重新读代码、完整构建）→ 页面重新载入，回到同一篇、同一个位置 -----
+const REFRESH_KEY = "admin-refresh";
+let refreshing = false;
+async function refreshAdmin() {
+  if (refreshing || saving || $("#publish").open) return;
+  if (dirty()) {
+    if (doc.path) {
+      await save({ auto: true }).catch(() => {});
+      if (dirty()) { updateState("没能保存，这次没有刷新", "error"); return; }
+    } else if (!confirm("这篇新文章还没保存，刷新后内容会丢失。仍然刷新吗？")) return;
+  }
+  refreshing = true;
+  updateState("正在刷新后台……");
+  sessionStorage.setItem(REFRESH_KEY, JSON.stringify({
+    path: doc.path, head: view.state.selection.main.head, top: view.scrollDOM.scrollTop,
+  }));
+  let boot = "";
+  try { boot = (await api("ping")).boot || ""; } catch { /* 连不上就直接重新载入 */ }
+  try { await api("restart", {}); } catch { /* 旧版服务器没有这个接口：只重新载入页面 */ }
+  // 等新的服务器起来（要完整构建一次，一般两三秒），最多等 60 秒
+  for (let i = 0; boot && i < 120; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    try {
+      const p = await (await fetch(BASE + "api/ping", { cache: "no-store" })).json();
+      if (p.boot && p.boot !== boot) break;
+    } catch { /* 还在重启 */ }
+  }
+  location.reload();
+}
+$("#btn-refresh").addEventListener("click", refreshAdmin);
+function restoreAfterRefresh() {
+  const stash = JSON.parse(sessionStorage.getItem(REFRESH_KEY) || "null");
+  sessionStorage.removeItem(REFRESH_KEY);
+  if (!stash || !stash.path || stash.path !== doc.path) return;
+  view.dispatch({ selection: { anchor: Math.min(stash.head, view.state.doc.length) } });
+  view.focus();
+  requestAnimationFrame(() => { view.scrollDOM.scrollTop = stash.top; });
+}
 
 // 每 45 秒告诉服务器「页面还开着」（用快捷方式启动时，页面都关掉后服务器会自动退出）
 // 连不上时提示一下：写的内容还在编辑器里，重新双击「写作后台」后点保存就行
@@ -1787,6 +1860,7 @@ refreshSnippets();
 const start = decodeURIComponent(location.hash.slice(1));
 if (start) {
   await openAny(start).catch(() => newPost("blog"));
+  restoreAfterRefresh();
 } else {
   newPost("blog");
   openDrawer();

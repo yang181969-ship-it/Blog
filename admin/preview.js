@@ -15,13 +15,18 @@
   function post(msg) { parentWin.postMessage(msg, origin); }
 
   // ---------- 重新加载后回到原来的位置 ----------
+  // 后台随后发来的 scrollTo / reveal（比如光标跟随）优先：之后就不再用存下的位置校正
+  var steered = false;
   var saved = sessionStorage.getItem(KEY);
   if (saved !== null) {
     sessionStorage.removeItem(KEY);
     driven = Date.now() + 400;
     window.scrollTo(0, Number(saved));
     // 字体、公式排好后高度可能变，再校正一次
-    document.fonts && document.fonts.ready.then(function () { driven = Date.now() + 200; window.scrollTo(0, Number(saved)); });
+    document.fonts && document.fonts.ready.then(function () {
+      if (steered) return;
+      driven = Date.now() + 200; window.scrollTo(0, Number(saved));
+    });
   }
   function reload() {
     sessionStorage.setItem(KEY, String(window.scrollY));
@@ -99,22 +104,37 @@
   var top = function (el) { return el.getBoundingClientRect().top + window.scrollY; };
   var MARGIN = 24;
 
-  function scrollToLine(line) {
+  // 源文件第 line 行（可以带小数）在预览页里的高度：落在哪一段，就按行数在这一段里按比例取
+  function yForLine(line) {
     var list = blocks();
-    if (!list.length) return;
-    var y;
-    if (line < list[0].line) y = 0;
-    else {
-      var k = 0;
-      while (k + 1 < list.length && list[k + 1].line <= line) k++;
-      var cur = list[k], nxt = list[k + 1];
-      var y0 = top(cur.el);
-      var y1 = nxt ? top(nxt.el) : y0 + cur.el.offsetHeight;
-      var l1 = nxt ? nxt.line : cur.line + Math.max(1, Math.round(cur.el.offsetHeight / 28));
-      y = y0 + (y1 - y0) * Math.min(1, (line - cur.line) / Math.max(1, l1 - cur.line)) - MARGIN;
-    }
+    if (!list.length) return null;
+    if (line < list[0].line) return top(list[0].el) * Math.max(0, line) / Math.max(1, list[0].line);
+    var k = 0;
+    while (k + 1 < list.length && list[k + 1].line <= line) k++;
+    var cur = list[k], nxt = list[k + 1];
+    var y0 = top(cur.el);
+    var y1 = nxt ? top(nxt.el) : y0 + cur.el.offsetHeight;
+    var l1 = nxt ? nxt.line : cur.line + Math.max(1, Math.round(cur.el.offsetHeight / 28));
+    return y0 + (y1 - y0) * Math.min(1, (line - cur.line) / Math.max(1, l1 - cur.line));
+  }
+
+  function scrollToLine(line, atBottom) {
+    var y = yForLine(line);
+    if (y === null) return;
     driven = Date.now() + 250;
-    window.scrollTo(0, Math.max(0, y));
+    // 编辑器已经滚到底：预览也到底（预览比源文件高时，只对齐顶端会差一截）
+    window.scrollTo(0, atBottom ? document.documentElement.scrollHeight : Math.max(0, y - MARGIN));
+  }
+
+  // 打字、移动光标时：光标所在的那段已经在视野里（上下各留 12%）就不动；
+  // 不在就滚过去，放在和编辑器里光标差不多的高度（ratio：光标在编辑器可见区域里的比例）
+  function reveal(line, ratio) {
+    var y = yForLine(line);
+    if (y === null) return;
+    var h = window.innerHeight, rel = y - window.scrollY;
+    if (rel > h * 0.12 && rel < h * 0.88) return;
+    driven = Date.now() + 250;
+    window.scrollTo(0, Math.max(0, y - ratio * h));
   }
 
   function lineAtTop() {
@@ -234,7 +254,13 @@
     if (e.origin !== origin || !e.data) return;
     var m = e.data;
     if (m.type === "update") update(m.html);
-    else if (m.type === "scrollTo") scrollToLine(m.line);
+    else if (m.type === "scrollTo") { steered = true; scrollToLine(m.line, m.atBottom); }
+    else if (m.type === "reveal") {
+      steered = true;
+      reveal(m.line, m.ratio);
+      // 字体、公式排好后再跟一次（重新载入后的第一次，高度还会变）
+      if (document.fonts) document.fonts.ready.then(function () { reveal(m.line, m.ratio); });
+    }
     else if (m.type === "prefs" && window.blogPrefs) window.blogPrefs.set(m.prefs);
   });
 
