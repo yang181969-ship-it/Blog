@@ -25,6 +25,7 @@ import {
   parseFrontMatter, isDraft, fontFaces, SITE,
 } from "./build.mjs";
 import * as store from "./admin-store.mjs";
+import { cheatsheetPage } from "./admin-cheatsheet.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -185,6 +186,7 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
   return {
     html,
     words: post.words,
+    blocks: post.blocks,
     errors: post.mathErrors.filter(e => {
       const key = `${e.line}:${e.message}`;
       return seen.has(key) ? false : seen.add(key);
@@ -218,6 +220,9 @@ const API = {
   "GET posts": async () => ({ posts: await store.listPosts(), taxonomy: loadTaxonomy(), statuses: STATUSES }),
   // 新增学科或类型：{ group: "disciplines" | "types", name: "数学", key: "math" }
   "POST taxonomy": body => ({ ...store.addTaxonomy(body), taxonomy: loadTaxonomy() }),
+  // 写作偏好：{ prefs }，存在 content/_writing.json
+  "GET writing": () => store.readWritingPrefs(),
+  "POST writing": body => store.saveWritingPrefs(body.prefs),
   "GET post": async (_body, url) => store.readPost(url.searchParams.get("path") || ""),
   "POST render": async body => {
     try {
@@ -338,6 +343,13 @@ const server = http.createServer(async (req, res) => {
     if (pathname === `${BASE}snippets.json`) {
       const file = path.join(ADMIN, "snippets.json");
       return send(res, 200, TYPES[".json"], fs.existsSync(file) ? fs.readFileSync(file) : "{}");
+    }
+    if (pathname === `${BASE}cheatsheet/`) {
+      const file = path.join(ADMIN, "snippets.json");
+      const snippets = (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")).snippets || [] : [])
+        .filter(s => s && s.label && s.template);
+      const html = cheatsheetPage({ snippets, prefs: store.readWritingPrefs().prefs, katexCss: base.assets.katexCss, base: BASE });
+      return send(res, 200, TYPES[".html"], html);
     }
     if (pathname === `${BASE}admin.css` || pathname === `${BASE}preview.js`) {
       return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));

@@ -106,6 +106,7 @@
           <option value="proof {status=attempt}">证明尝试</option>
           <option value="proof {status=heuristic}">直觉解释</option>
         </select>
+        <a class="btn small ghost" href="cheatsheet/" target="_blank" rel="noopener" title="所有缩写、自动替换和命令的写法与效果">缩写表</a>
         <button type="button" class="btn small ghost" id="open-writing" aria-haspopup="dialog">写作偏好</button>
         <button type="button" class="btn small" id="normalize-paste" hidden></button>
       </div>
@@ -123,13 +124,15 @@
       <div id="notation-fields"></div>
       <fieldset>
         <legend>输入与检查</legend>
-        <label><input type="checkbox" name="expand"> 手打公式时自动展开首选符号</label>
+        <label><input type="checkbox" name="expand"> 手打公式时自动展开首选符号（\leq → \leqslant；&lt;= → \leqslant，-&gt; → \to 等）</label>
+        <label><input type="checkbox" name="autocorrect"> 输入时自动转换标点（中文句子里的 , . ( " 变成中文标点，英文段落里的 ，。（ 变成英文标点；公式里的全角符号变半角；￥ 变 $）</label>
+        <label><input type="checkbox" name="normalize"> 保存时自动规范（把「一键修复」里的安全修改都做掉，标题、摘要、来源也一样；Ctrl Z 可撤销）</label>
         <label><input type="checkbox" name="notation"> 检查公式符号与歧义记号</label>
         <label><input type="checkbox" name="punctuation"> 检查中文标点和标点前的空格</label>
         <label><input type="checkbox" name="english"> 中文与英文之间留一个空格</label>
         <label><input type="checkbox" name="spacing"> 中文与行内公式之间留一个空格</label>
       </fieldset>
-      <p class="muted">偏好保存在当前浏览器。已有文章可在编辑器底部查看建议，确认后再修复。</p>
+      <p class="muted">偏好保存在 content/_writing.json，随下次「发布」一起提交，换浏览器、换电脑都还在。已有文章可在编辑器底部查看建议，确认后再修复。</p>
       <p class="bad" role="alert"></p>
       <div class="modal-foot">
         <button type="button" class="btn ghost" id="writing-reset">恢复默认</button>

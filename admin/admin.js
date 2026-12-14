@@ -7,14 +7,16 @@
    所有接口地址都从 window.ADMIN_BASE 出发
    ============================================================ */
 import { EditorView, basicSetup } from "codemirror";
-import { EditorState, EditorSelection, StateField, StateEffect, Prec, RangeSetBuilder } from "@codemirror/state";
-import { keymap, Decoration, MatchDecorator, ViewPlugin } from "@codemirror/view";
+import { EditorState, EditorSelection, StateField, StateEffect, Prec, RangeSetBuilder, ChangeSet } from "@codemirror/state";
+import { keymap, Decoration, MatchDecorator, ViewPlugin, WidgetType } from "@codemirror/view";
 import { indentWithTab, isolateHistory } from "@codemirror/commands";
-import { notationFields, writingPreferences, symbolTex, preferredCommand, protectedAt, checkWriting } from "./writing.js";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { notationFields, writingPreferences, symbolTex, preferredCommand, checkWriting, fixOf, batchFixable, mergeEdits, normalizeText } from "./writing.js";
+import { mathTag, mathMarkTag } from "./tex-markdown.js";
+import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
+import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
 import { HighlightStyle, syntaxHighlighting, ensureSyntaxTree } from "@codemirror/language";
 import { snippetCompletion } from "@codemirror/autocomplete";
-import { tags as t, Tag } from "@lezer/highlight";
+import { tags as t } from "@lezer/highlight";
 
 const BASE = window.ADMIN_BASE || "/";
 const ORIGIN = location.origin;
@@ -36,78 +38,7 @@ async function api(name, body) {
   return data;
 }
 
-// ============================================================
-// 编辑器：公式语法（让 Markdown 解析器把公式当成一个整体，里面的 * _ 不再被当成强调）
-// 规则和 scripts/build.mjs 的 math_inline / math_block 一致：花括号配平 + 反斜杠转义
-// ============================================================
-const mathTag = Tag.define();
-const mathMarkTag = Tag.define();
-const INLINE = [["$$", "$$"], ["$", "$"], ["\\(", "\\)"], ["\\[", "\\]"]];
-
-function texEnd(cx, close, start) {
-  let depth = 0;
-  for (let i = start; i < cx.end; i++) {
-    if (depth <= 0 && cx.slice(i, i + close.length) === close) return i;
-    const ch = cx.char(i);
-    if (ch === 92) i++;
-    else if (ch === 123) depth++;
-    else if (ch === 125) depth--;
-  }
-  return -1;
-}
-
-const texMarkdown = {
-  defineNodes: [
-    { name: "BlockMath", block: true, style: mathTag },
-    { name: "InlineMath", style: mathTag },
-    { name: "MathMark", style: mathMarkTag },
-  ],
-  parseInline: [{
-    name: "InlineMath",
-    before: "Escape",
-    parse(cx, next, pos) {
-      if (next !== 36 /* $ */ && next !== 92 /* \ */) return -1;
-      const d = INLINE.find(([l]) => cx.slice(pos, pos + l.length) === l);
-      if (!d) return -1;
-      const [l, r] = d;
-      const end = texEnd(cx, r, pos + l.length);
-      if (end < 0) return -1;
-      return cx.addElement(cx.elt("InlineMath", pos, end + r.length, [
-        cx.elt("MathMark", pos, pos + l.length),
-        cx.elt("MathMark", end, end + r.length),
-      ]));
-    },
-  }],
-  parseBlock: [{
-    name: "BlockMath",
-    before: "FencedCode",
-    parse(cx, line) {
-      const rest = line.text.slice(line.pos);
-      const close = rest.startsWith("$$") ? "$$" : rest.startsWith("\\[") ? "\\]" : null;
-      if (!close) return false;
-      const from = cx.lineStart + line.pos;
-      const same = rest.indexOf(close, 2);
-      if (same >= 0) {
-        const to = from + same + 2;
-        cx.nextLine();
-        cx.addElement(cx.elt("BlockMath", from, to));
-        return true;
-      }
-      while (cx.nextLine()) {
-        const i = line.text.indexOf(close);
-        if (i >= 0) {
-          const to = cx.lineStart + i + 2;
-          cx.nextLine();
-          cx.addElement(cx.elt("BlockMath", from, to));
-          return true;
-        }
-      }
-      cx.addElement(cx.elt("BlockMath", from, cx.lineStart));   // 没有闭合：一直到文末，提醒还没写完
-      return true;
-    },
-    endLeaf: (_cx, line) => /^(\$\$|\\\[)/.test(line.text.slice(line.pos)),
-  }],
-};
+// 公式语法（texMarkdown）在 tex-markdown.js；判断光标在不在公式里、打字时自动纠正在 autocorrect.js
 
 const highlight = HighlightStyle.define([
   { tag: t.heading1, fontWeight: "700", fontSize: "1.18em" },
@@ -149,71 +80,41 @@ const blockFences = ViewPlugin.fromClass(class {
   }
 }, { decorations: v => v.decorations });
 
+// 语义块的编号（引理 1、定理 1……）显示在 ::: 行末尾，只是显示、不写进文件；
+// 编号来自服务器的渲染结果（和预览、线上用同一个解析器），渲染之间随编辑移动位置
+const setBlockLabels = StateEffect.define();
+class BlockLabel extends WidgetType {
+  constructor(text) { super(); this.text = text; }
+  eq(other) { return other.text === this.text; }
+  toDOM() {
+    const el = document.createElement("span");
+    el.className = "cm-sblabel";
+    el.textContent = this.text;
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  }
+  ignoreEvent() { return true; }
+}
+const blockLabels = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setBlockLabels)) continue;
+      const doc = tr.state.doc;
+      deco = Decoration.set(e.value.filter(b => b.line >= 0 && b.line < doc.lines)
+        .map(b => Decoration.widget({ widget: new BlockLabel(b.label), side: 1 }).range(doc.line(b.line + 1).to)), true);
+    }
+    return deco;
+  },
+  provide: f => EditorView.decorations.from(f),
+});
+
 // ============================================================
 // LaTeX 补全：输入 \ 后出现；带参数的命令是片段，Tab 在空位之间跳
 // ============================================================
-const SYMBOLS = {
-  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ϵ", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ",
-  iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "ϕ",
-  varphi: "φ", chi: "χ", psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π",
-  Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
-  cdot: "·", times: "×", div: "÷", pm: "±", mp: "∓", leq: "≤", geq: "≥", neq: "≠", approx: "≈", equiv: "≡", sim: "∼",
-  simeq: "≃", cong: "≅", propto: "∝", in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆", supset: "⊃", supseteq: "⊇",
-  cup: "∪", cap: "∩", setminus: "∖", emptyset: "∅", varnothing: "∅", infty: "∞", partial: "∂", nabla: "∇",
-  forall: "∀", exists: "∃", neg: "¬", land: "∧", lor: "∨", implies: "⟹", iff: "⟺", to: "→", mapsto: "↦",
-  rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐", Leftrightarrow: "⇔", ldots: "…", cdots: "⋯",
-  vdots: "⋮", ddots: "⋱", mid: "∣", parallel: "∥", perp: "⊥", angle: "∠", triangle: "△", circ: "∘",
-  langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉",
-  sum: "∑", prod: "∏", int: "∫", iint: "∬", oint: "∮", quad: "空格", qquad: "两个空格",
-  lim: "极限", sup: "上确界", inf: "下确界", max: "", min: "", log: "", ln: "", exp: "", sin: "", cos: "", tan: "",
-  det: "", gcd: "", bmod: "mod", bigl: "", bigr: "", Bigl: "", Bigr: "",
-  varpi: "ϖ", varrho: "ϱ", varsigma: "ς", upsilon: "υ", Upsilon: "Υ",
-  leqslant: "⩽", geqslant: "⩾", ll: "≪", gg: "≫", prec: "≺", succ: "≻", subsetneq: "⊊", ni: "∋", nsubseteq: "⊈",
-  bigcup: "⋃", bigcap: "⋂", bigoplus: "⨁", bigotimes: "⨂", coprod: "∐", oplus: "⊕", otimes: "⊗", odot: "⊙",
-  wedge: "∧", vee: "∨", star: "⋆", ast: "∗", dagger: "†", bullet: "•", therefore: "∴", because: "∵",
-  top: "⊤", bot: "⊥", vdash: "⊢", models: "⊨", prime: "′", hbar: "ℏ", ell: "ℓ", Re: "ℜ", Im: "ℑ", aleph: "ℵ",
-  longrightarrow: "⟶", Longrightarrow: "⟹", leftrightarrow: "↔", longleftrightarrow: "⟷", Longleftrightarrow: "⟺",
-  longmapsto: "⟼", hookrightarrow: "↪", uparrow: "↑", downarrow: "↓", nearrow: "↗", searrow: "↘", iiint: "∭",
-  lVert: "‖", rVert: "‖", vert: "|", Vert: "‖", colon: ":", dots: "…", not: "否定（\\not\\in）",
-  displaystyle: "按块级大小排版", textstyle: "按行内大小排版", limits: "上下限放在正上下方", nolimits: "上下限放在右侧",
-  arg: "", deg: "", dim: "", ker: "", hom: "", Pr: "", arcsin: "", arccos: "", arctan: "", sinh: "", cosh: "", tanh: "",
-  sec: "", csc: "", cot: "", liminf: "下极限", limsup: "上极限", mod: "mod",
-};
-const SNIPPETS = [
-  ["frac", "\\frac{#{}}{#{}}", "分数"], ["dfrac", "\\dfrac{#{}}{#{}}", "大分数"], ["tfrac", "\\tfrac{#{}}{#{}}", "小分数"],
-  ["sqrt", "\\sqrt{#{}}", "根号"], ["sqrt[]", "\\sqrt[#{n}]{#{}}", "n 次根号"],
-  ["binom", "\\binom{#{n}}{#{k}}", "组合数"], ["dbinom", "\\dbinom{#{n}}{#{k}}", "大组合数"],
-  ["overline", "\\overline{#{}}", "上划线"], ["underline", "\\underline{#{}}", "下划线"],
-  ["hat", "\\hat{#{}}", "x̂"], ["bar", "\\bar{#{}}", "x̄"], ["vec", "\\vec{#{}}", "向量"], ["tilde", "\\tilde{#{}}", "x̃"],
-  ["dot", "\\dot{#{}}", "ẋ"], ["ddot", "\\ddot{#{}}", "ẍ"],
-  ["mathbb", "\\mathbb{#{R}}", "ℝ"], ["mathbf", "\\mathbf{#{}}", "粗体"], ["mathrm", "\\mathrm{#{}}", "正体"],
-  ["mathcal", "\\mathcal{#{}}", "花体"], ["text", "\\text{#{}}", "公式里的文字"], ["operatorname", "\\operatorname{#{}}", "自定义算子"],
-  ["left(", "\\left( #{} \\right)", "自动大小的括号"], ["left[", "\\left[ #{} \\right]", "自动大小的方括号"],
-  ["left\\{", "\\left\\{ #{} \\right\\}", "自动大小的花括号"], ["left|", "\\left| #{} \\right|", "自动大小的绝对值"],
-  ["overbrace", "\\overbrace{#{}}^{#{}}", "上花括号"], ["underbrace", "\\underbrace{#{}}_{#{}}", "下花括号"],
-  ["tag", "\\tag{#{}}", "公式编号"], ["boxed", "\\boxed{#{}}", "方框"], ["xrightarrow", "\\xrightarrow{#{}}", "带字箭头"],
-  ["pmod", "\\pmod{#{}}", "(mod n)"],
-  ["cfrac", "\\cfrac{#{}}{#{}}", "连分数"], ["overset", "\\overset{#{上}}{#{}}", "上方加字"], ["underset", "\\underset{#{下}}{#{}}", "下方加字"],
-  ["stackrel", "\\stackrel{#{上}}{#{}}", "符号上方加字"], ["widehat", "\\widehat{#{}}", "宽帽子"], ["widetilde", "\\widetilde{#{}}", "宽波浪"],
-  ["overrightarrow", "\\overrightarrow{#{AB}}", "向量箭头"], ["overleftarrow", "\\overleftarrow{#{}}", "左箭头"],
-  ["mathfrak", "\\mathfrak{#{}}", "哥特体"], ["mathsf", "\\mathsf{#{}}", "无衬线"], ["mathscr", "\\mathscr{#{}}", "手写体"],
-  ["mathit", "\\mathit{#{}}", "斜体"], ["textbf", "\\textbf{#{}}", "粗体文字"], ["operatorname*", "\\operatorname*{#{}}", "算子（上下限在正下方）"],
-  ["color", "\\color{#{red}}{#{}}", "颜色"], ["textcolor", "\\textcolor{#{red}}{#{}}", "文字颜色"],
-  ["cancel", "\\cancel{#{}}", "斜线划掉"], ["bcancel", "\\bcancel{#{}}", "反斜线划掉"], ["phantom", "\\phantom{#{}}", "占位（不显示）"],
-  ["hspace", "\\hspace{#{1em}}", "水平空白"], ["xleftarrow", "\\xleftarrow{#{}}", "带字左箭头"], ["xRightarrow", "\\xRightarrow{#{}}", "带字双箭头"],
-  ["substack", "\\substack{#{} \\\\ #{}}", "多行下标"],
-  ["left\\langle", "\\left\\langle #{} \\right\\rangle", "尖括号 ⟨⟩"], ["left\\lfloor", "\\left\\lfloor #{} \\right\\rfloor", "下取整 ⌊⌋"],
-  ["left\\lceil", "\\left\\lceil #{} \\right\\rceil", "上取整 ⌈⌉"], ["left\\|", "\\left\\| #{} \\right\\|", "自动大小的范数"],
-  ["bigl(", "\\bigl( #{} \\bigr)", "大一号的括号"],
-  ["iint_", "\\iint_{#{D}}", "二重积分"], ["oint_", "\\oint_{#{C}}", "环路积分"],
-  ["sup_", "\\sup_{#{}}", "上确界"], ["inf_", "\\inf_{#{}}", "下确界"], ["max_", "\\max_{#{}}", "最大值"], ["min_", "\\min_{#{}}", "最小值"],
-  ["sum_", "\\sum_{#{i=1}}^{#{n}}", "求和（带上下限）"], ["prod_", "\\prod_{#{i=1}}^{#{n}}", "连乘（带上下限）"],
-  ["int_", "\\int_{#{a}}^{#{b}}", "定积分"], ["lim_", "\\lim_{#{n \\to \\infty}}", "极限"],
-  ...["aligned", "cases", "rcases", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "matrix", "smallmatrix",
-    "gathered", "split", "align*", "gather*"].map(env =>
-    [`begin{${env}}`, `\\begin{${env}}\n\t#{}\n\\end{${env}}`, "环境"]),
-  ["begin{array}", "\\begin{array}{#{cc}}\n\t#{}\n\\end{array}", "环境"],
-];
+// 命令表（SYMBOLS 符号、SNIPPETS 带参数的模板）在 latex-commands.js，缩写表页面也用它
+//
 // CodeMirror 的片段模板里 \{ \} 表示「字面的花括号」（反斜杠会被吃掉），而 LaTeX 的 \{ \} 要原样保留：
 // 先把反斜杠加倍。这样内置片段和 snippets.json 都可以照常写 LaTeX
 const template = tpl => tpl.replace(/\\([{}])/g, "\\\\$1");
@@ -227,9 +128,7 @@ let snippets = [];
 function refreshSnippets() {
   userOptions = snippets.map(s => {
     const label = "\\" + String(s.label).replace(/^\\/, "");
-    const tpl = ["\\dd", "\\dv"].includes(label)
-      ? s.template.replaceAll("\\mathrm{d}", symbolTex("diff", writing)) : s.template;
-    return snippetCompletion(template(tpl), { label, detail: s.detail || "", type: "variable", boost: 10 });
+    return snippetCompletion(template(snippetTemplate(s.template, writing)), { label, detail: s.detail || "", type: "variable", boost: 10 });
   });
 }
 async function loadSnippets() {
@@ -284,31 +183,24 @@ const errorLines = StateField.define({
   provide: f => EditorView.decorations.from(f),
 });
 
-const writingKey = "admin-writing-v1";
+// 写作偏好存在 content/_writing.json（换浏览器也不丢）；启动时读取，读不到先用默认值
 let writing = writingPreferences();
-try {
-  writing = writingPreferences(JSON.parse(localStorage.getItem(writingKey)));
-} catch { /* 无法读取本机偏好时使用默认值 */ }
-const mathLanguage = markdown({ base: markdownLanguage, extensions: [texMarkdown] });
-
-function mathAt(tree, pos) {
-  let node = tree.resolveInner(pos, -1);
-  while (node && node.name !== "InlineMath" && node.name !== "BlockMath") node = node.parent;
-  return node;
-}
-
-function inFormula(state, pos) {
-  const tree = ensureSyntaxTree(state, pos, 100) || mathLanguage.language.parser.parse(state.doc.toString());
-  if (protectedAt(tree.resolveInner(pos, -1))) return false;
-  const node = mathAt(tree, pos);
-  if (node && pos < node.to) return true;
-  // While typing an unfinished formula, try its closing delimiter in a private parse.
-  const before = state.sliceDoc(0, pos);
-  for (const close of ["$", "$$", "\\)", "\\]"]) {
-    const probe = mathAt(mathLanguage.language.parser.parse(before + close + state.sliceDoc(pos)), pos);
-    if (probe && probe.to === pos + close.length && probe.from < pos) return true;
+const oldWritingKey = "admin-writing-v1";   // 以前存在浏览器里：第一次打开时搬进文件
+async function loadWriting() {
+  try {
+    const out = await api("writing");
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem(oldWritingKey)); } catch { /* 没有旧偏好 */ }
+    if (!out.saved && old) {
+      writing = writingPreferences((await api("writing", { prefs: old })).prefs);
+    } else {
+      writing = writingPreferences(out.prefs);
+    }
+    localStorage.removeItem(oldWritingKey);
+  } catch (err) {
+    console.warn("写作偏好读取失败", err);
+    setTimeout(() => updateState("写作偏好读取失败，暂时使用默认值", "error"), 0);
   }
-  return false;
 }
 
 const expandTypedTex = EditorState.transactionFilter.of(tr => {
@@ -348,10 +240,13 @@ const extensions = [
   EditorView.lineWrapping,
   mathLanguage,
   expandTypedTex,
+  // 打字时自动纠正（中文后的标点、公式里的全角符号和 <= 等），见 autocorrect.js
+  autoCorrect(() => writing),
   pastedStyles,
   syntaxHighlighting(highlight),
   texCommands,
   blockFences,
+  blockLabels,
   errorLines,
   // Leave dollar delimiters to the author or the formula shortcuts.
   EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } }]),
@@ -475,17 +370,16 @@ $("#open-writing").onclick = () => {
 };
 $("#writing-reset").onclick = () => showWritingPrefs(writingPreferences());
 $("#writing-cancel").onclick = () => writingDialog.close();
-writingForm.onsubmit = event => {
+writingForm.onsubmit = async event => {
   event.preventDefault();
   const next = Object.fromEntries(new FormData(writingForm));
   for (const field of writingForm.querySelectorAll("[type=checkbox]")) next[field.name] = field.checked;
   try {
-    localStorage.setItem(writingKey, JSON.stringify(next));
-  } catch {
-    writingForm.querySelector(".bad").textContent = "浏览器无法保存偏好，请检查本地存储权限。";
+    writing = writingPreferences((await api("writing", { prefs: next })).prefs);
+  } catch (err) {
+    writingForm.querySelector(".bad").textContent = "偏好没有保存：" + err.message;
     return;
   }
-  writing = writingPreferences(next);
   $("#vector-form").value = writing.vector;
   refreshSnippets();
   writingDialog.close();
@@ -510,7 +404,7 @@ function selectedPasteFixes() {
   if (state.doc !== checkedDoc) return [];
   const range = state.selection.main;
   const pasted = state.field(pastedStyles);
-  return writingIssues.filter(issue => issue.kind === "symbol" &&
+  return writingIssues.filter(issue => issue.kind === "symbol" && fixOf(issue) && issue.batch !== false &&
     (range.empty || (range.from <= issue.from && issue.to <= range.to)) &&
     pasted.some(span => span.from <= issue.from && issue.to <= span.to));
 }
@@ -533,22 +427,50 @@ function runWritingCheck() {
   let count = 0;
   for (const [index, issue] of writingIssues.entries()) {
     if (!writing.notation && issue.kind !== "text") continue;
-    const fixable = issue.insert !== undefined;
-    if (fixable) count++;
+    const fixable = !!fixOf(issue);
+    if (batchFixable(issue, writing)) count++;
     const line = checkedDoc.lineAt(issue.from).number;
+    // batch: false 的建议可能改变含义，只能逐条确认修复，不进「一键修复」
     rows.push('<li class="warn"><button type="button" class="locate" data-locate="' + index +
       '"><span class="ln">第 ' + line + ' 行</span>' + esc(issue.message) + '</button>' +
-      (fixable ? '<button type="button" data-fix="' + index + '">修复</button>' : '') + '</li>');
+      (fixable ? '<button type="button" data-fix="' + index + '"' + (issue.batch === false ? ' title="请确认含义后再修复"' : '') + '>' +
+        (issue.batch === false ? '确认修复' : '修复') + '</button>' : '') + '</li>');
   }
   checkBox.innerHTML = rows.length ? '<div class="sum"><span>写作建议 · ' + rows.length + '</span>' +
     (count ? '<button type="button" data-fix="all">一键修复 ' + count + ' 处</button>' : '') +
     '</div><ul>' + rows.join("") + '</ul>' : "";
 }
 
+// 保存时自动规范：把「一键修复」反复做到没有可改的，正文合成一步（Ctrl Z 整体撤销）；
+// 标题、摘要、来源、用时也一样处理。返回改了几处
+const parseMarkdown = text => mathLanguage.language.parser.parse(text);
+const NORMALIZED_FIELDS = ["title", "summary", "source", "time"];
+function normalizeOnSave() {
+  if (!writing.normalize) return 0;
+  let count = 0;
+  const { passes } = normalizeText(body(), parseMarkdown, writing);
+  if (passes.length) {
+    let changes = ChangeSet.empty(view.state.doc.length);
+    for (const pass of passes) changes = changes.compose(ChangeSet.of(pass, changes.newLength));
+    view.dispatch({ changes, annotations: isolateHistory.of("full"), userEvent: "input.normalize" });
+    count += passes.reduce((n, pass) => n + pass.length, 0);
+  }
+  for (const name of NORMALIZED_FIELDS) {
+    const input = F(name);
+    if (!input || !input.value) continue;
+    const { text, passes } = normalizeText(input.value, parseMarkdown, writing);
+    if (text !== input.value) { input.value = text; count += passes.reduce((n, pass) => n + pass.length, 0); }
+  }
+  if (count) runWritingCheck();
+  return count;
+}
+
 function applyWritingFixes(fixes) {
   if (checkedDoc !== view.state.doc || !fixes.length) return;
+  // 一条建议可以有几处修改（比如一对括号）；几条建议改到同一处时只取第一条，其余的下次检查再给
+  const changes = mergeEdits(fixes);
   view.dispatch({
-    changes: fixes.map(({ from, to, insert }) => ({ from, to, insert })),
+    changes,
     annotations: isolateHistory.of("full"),
     userEvent: "input",
   });
@@ -565,7 +487,7 @@ checkBox.onclick = event => {
     view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
     view.focus();
   } else if (fix === "all") {
-    applyWritingFixes(writingIssues.filter(i => i.insert !== undefined && (writing.notation || i.kind === "text")));
+    applyWritingFixes(writingIssues.filter(i => batchFixable(i, writing)));
   } else {
     applyWritingFixes([writingIssues[fix]]);
   }
@@ -862,7 +784,10 @@ async function renderNow() {
   if (seq !== renderSeq) return;   // 已经有更新的一次渲染
   showIssues(out);
   if (!out.ok) return;
-  view.dispatch({ effects: setErrors.of(out.errors.map(e => e.line).filter(l => l != null)) });
+  view.dispatch({ effects: [
+    setErrors.of(out.errors.map(e => e.line).filter(l => l != null)),
+    setBlockLabels.of(out.blocks || []),
+  ] });
   lastHtml = out.html;
   pushPreview();
 }
@@ -996,6 +921,7 @@ async function save() {
     data.slug = slug;
     F("slug").value = slug;
   }
+  const normalized = normalizeOnSave();
   saving = true;
   updateState();
   try {
@@ -1006,7 +932,7 @@ async function save() {
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
     saving = false;
     updateCrumb();
-    updateState();
+    updateState(normalized ? `已保存，自动规范了 ${normalized} 处（Ctrl Z 可撤销）` : "");
     render(0);   // 保存时可能自动补了日期 / slug，提示要跟着更新
     if (kind !== "diary") localStorage.setItem("admin-last-folder", folder);
     if (kind === "blog") localStorage.setItem("admin-last-type", data.type);
@@ -1344,7 +1270,9 @@ setInterval(async () => {
 }, 45 * 1000);
 
 applyPrefs();
-await Promise.all([loadList(), loadSnippets()]);
+await Promise.all([loadList(), loadSnippets(), loadWriting()]);
+$("#vector-form").value = writing.vector;
+refreshSnippets();
 const start = decodeURIComponent(location.hash.slice(1));
 if (start) {
   await openPost(start).catch(() => newPost("blog"));

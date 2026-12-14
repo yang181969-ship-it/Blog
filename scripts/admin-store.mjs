@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, parseTags } from "./build.mjs";
+import { writingPreferences } from "../admin/writing.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = path.join(ROOT, "content");
@@ -49,6 +50,31 @@ export function addTaxonomy({ group, name, key }) {
     fs.rmSync(temp, { force: true });
   }
   return { group, key };
+}
+
+// ------------------------------------------------------------
+// 写作偏好（首选符号、检查开关）：写进 content/_writing.json，和学科表一样随「发布」提交，
+// 换浏览器、换电脑都还在。文件不存在时用 admin/writing.js 里的默认值
+// ------------------------------------------------------------
+const WRITING_FILE = path.join(CONTENT, "_writing.json");
+
+export function readWritingPrefs() {
+  if (!fs.existsSync(WRITING_FILE)) return { saved: false, prefs: writingPreferences() };
+  const raw = JSON.parse(fs.readFileSync(WRITING_FILE, "utf8"));
+  return { saved: true, prefs: writingPreferences(raw.prefs) };
+}
+
+export function saveWritingPrefs(stored) {
+  const prefs = writingPreferences(stored);
+  const raw = { _说明: "写作后台的写作偏好（首选符号、检查开关），在后台「写作偏好」里修改。", prefs };
+  const temp = WRITING_FILE + "." + crypto.randomUUID() + ".tmp";
+  try {
+    fs.writeFileSync(temp, JSON.stringify(raw, null, 2) + "\n");
+    fs.renameSync(temp, WRITING_FILE);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+  return { saved: true, prefs };
 }
 
 // 杂题编号：content/problems/ 里已有的最大编号 + 1（草稿也算，编号不重复使用）

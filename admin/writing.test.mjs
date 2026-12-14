@@ -1,0 +1,181 @@
+// 写作检查的测试：npm run test:writing
+//   修复：「一键修复」之后应该得到的结果（只用默认偏好、只应用可批量修复的建议）
+//   只提示：会报出来、但不自动改的写法
+//   不报：容易误报的写法，一条建议都不应该有
+//   幂等：修复过的内容再检查，不再有可批量修复的建议；现有文章也一样
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { texMarkdown } from "./tex-markdown.js";
+import { checkWriting, writingPreferences, fixOf, normalizeText } from "./writing.js";
+
+const parser = markdown({ base: markdownLanguage, extensions: [texMarkdown] }).language.parser;
+const check = (src, prefs = writingPreferences()) => checkWriting(src, parser.parse(src), prefs);
+
+// 和后台的「一键修复」一样：合并所有可批量修复的修改，重叠的只取第一条
+function fixOnce(src, prefs) {
+  const edits = check(src, prefs).filter(i => i.batch !== false).flatMap(i => fixOf(i) || [])
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+  let out = "", pos = 0, last = null;
+  for (const e of edits) {
+    if (last && (e.from < last.to || (e.from === last.from && e.to === last.to))) continue;
+    out += src.slice(pos, e.from) + e.insert;
+    pos = e.to;
+    last = e;
+  }
+  return out + src.slice(pos);
+}
+function fixAll(src, prefs) {
+  for (let round = 0; round < 3; round++) {
+    const next = fixOnce(src, prefs);
+    if (next === src) return src;
+    src = next;
+  }
+  throw new Error("修复三轮后仍有可批量修复的建议：\n" + src);
+}
+
+const FIXES = [
+  // 混排空格
+  ["中文English中文", "中文 English 中文"],
+  ["中文  English", "中文 English"],
+  ["这是**加粗**English", "这是**加粗** English"],
+  ["中**English**文", "中 **English** 文"],
+  ["原题见*AMM*期刊", "原题见 *AMM* 期刊"],
+  ["设$x$为实数", "设 $x$ 为实数"],
+  // 标点
+  ["中文,再看", "中文，再看"],
+  ["用到了 Gauss, 然后", "用到了 Gauss，然后"],
+  // 英文段落里的全角标点
+  ["Hello，world。This is fine！", "Hello, world. This is fine!"],
+  ["## Part 1：Intro", "## Part 1: Intro"],
+  ["$f$ is continuous（by Lemma）。", "$f$ is continuous (by Lemma)."],
+  ["Hello， world", "Hello, world"],
+  ["中文段落。\n\nSecond paragraph，ok", "中文段落。\n\nSecond paragraph, ok"],
+  ["结束.", "结束。"],
+  ["所以:", "所以："],
+  ["设 $x \\geqslant 0$,则成立", "设 $x \\geqslant 0$，则成立"],
+  ["设 $x \\geqslant 0$ , 则成立", "设 $x \\geqslant 0$，则成立"],
+  ["于是得到 $x = 1$.", "于是得到 $x = 1$。"],
+  ["则,$x$ 成立", "则，$x$ 成立"],
+  ["见 $A$ 。", "见 $A$。"],
+  ["好的 ， 继续", "好的，继续"],
+  ["此处(利用 Gauss 和公式)成立", "此处（利用 Gauss 和公式）成立"],
+  ["公式 $x$ (其中 $f(x)$ 连续) 成立", "公式 $x$（其中 $f(x)$ 连续）成立"],
+  ["他说\"你好\"。", "他说“你好”。"],
+  ["等等...", "等等……"],
+  ["然后…再", "然后……再"],
+  // 公式：首选写法
+  ["设 $a \\leq b$ 且 $c \\geq d$，$\\emptyset$。", "设 $a \\leqslant b$ 且 $c \\geqslant d$，$\\varnothing$。"],
+  ["$a<=b$，$a>=b$，$p<=>q$，$p=>q$，$f: A->B$", "$a\\leqslant b$，$a\\geqslant b$，$p\\iff q$，$p\\implies q$，$f: A\\to B$"],
+  // 公式：运算符、花括号
+  ["$sin x + cos(x) + log_2 n$", "$\\sin x + \\cos(x) + \\log_2 n$"],
+  ["$x_{max}$", "$x_{\\max}$"],
+  ["$\\frac12 + \\frac 1 2 + \\frac{a}2$", "$\\frac{1}{2} + \\frac{1}{2} + \\frac{a}{2}$"],
+  ["$\\mathbb R$ 和 $\\sqrt2$ 和 $\\sqrt[3]x$", "$\\mathbb{R}$ 和 $\\sqrt{2}$ 和 $\\sqrt[3]{x}$"],
+  ["$\\frac\\alpha\\beta$", "$\\frac{\\alpha}{\\beta}$"],
+  ["$1, 2, ..., n$ 与 $1 + 2 + ... + n$", "$1, 2, \\ldots, n$ 与 $1 + 2 + \\cdots + n$"],
+  ["$x，y：z$", "$x,y:z$"],
+  ["$a·b + f‘(x) + 【1】$", "$a\\cdot b + f'(x) + [1]$"],
+  ["$\\mathrm{d}x$ 与 $\\cdot\\mathrm{e}^x$ 与 $2\\mathrm{i}$", "$dx$ 与 $\\cdot e^x$ 与 $2i$"],
+];
+
+for (const [input, expected] of FIXES) {
+  test("修复：" + input, () => assert.equal(fixAll(input), expected));
+}
+
+// [写法, 建议里应出现的文字]：会提示，但「一键修复」不改它
+const HINTS = [
+  ["$A \\subset B$", "是否允许相等"],
+  ["$x^10$", "^{10}"],
+  ["$a_12$", "_{12}"],
+  ["$x^-1$", "^{-1}"],
+  ["$sinx$", "\\sin x"],
+  ["$n!=120$", "阶乘"],
+  ["$2*3$", "星号"],
+  ["$x 为正数$", "公式里的中文"],
+  ["$x=1。$", "句末标点"],
+  ["设 $a$, $b$ 为实数", "两个公式之间"],
+  ["$a ... b$", "\\ldots"],
+  ["$x……2$", "「^」"],
+  ["$a——1$", "「_」"],
+  ["$、alpha$", "「\\」"],
+];
+for (const [input, needle] of HINTS) {
+  test("只提示：" + input, () => {
+    const issues = check(input);
+    assert.ok(issues.some(i => i.message.includes(needle) || (fixOf(i) || []).some(e => e.insert.includes(needle))),
+      "没有报出：" + needle + "\n" + JSON.stringify(issues, null, 1));
+    assert.equal(fixAll(input), input);
+  });
+}
+
+const CLEAN = [
+  "见 Gauss，Euler 的书。",
+  "$x$，$y$。",
+  "1，2，3",
+  "中文\nHello，world",
+  "> Hello，world",
+  "Hello, world. This is fine!",
+  "1. 第一项\n2. 第二项",
+  "## 1. 引言\n\n### 2.1 推导",
+  "- (i) 若 $x > 0$，则成立。",
+  "* 列表项（注）",
+  "::: theorem Cauchy–Schwarz 不等式 {#cs}\n设 $a, b$ 为实数。\n:::",
+  "::: proof {status=sketch}\n略。\n:::",
+  "见 [引理 2](#lemma-2)，网址 https://blog.yang181969.com/notes/a,b 中。",
+  "时间为 10:30，版本 2.0 发布，例如 e.g. 中文。",
+  "作者 V. N. Murty 提出。",
+  "`code,中文` 和 **加粗** English。",
+  "$$\nf(x) = x, \\quad x \\in \\mathbb{R}.\n$$",
+  "他说“hello,世界”。",
+  "> 引用,中文。",
+  "```\n中文,代码 x<=y\n```",
+  "$\\sin x + \\cosh y + \\arctan z + \\operatorname{rank} A + \\text{if } x$",
+  "$A^* + x_*$ 与 $f^{*}$",
+  "$\\left\\{ x \\mid x \\geqslant 0 \\right\\}$",
+  "$e^{i\\pi} + 1 = 0$，$\\int_0^1 f(x)\\,dx$",
+  "这是 (i) 和 (a) 两种情形。",
+  "English sentence, with commas. And periods!",
+  "中文……省略。",
+  "$\\text{当 } x > 0 \\text{ 时}$",
+  "第一行  \n第二行",
+];
+for (const input of CLEAN) {
+  test("不报：" + JSON.stringify(input).slice(0, 40), () => assert.deepEqual(check(input), []));
+}
+
+test("偏好：选 \\leq、正体 d 时不改它们", () => {
+  const prefs = writingPreferences({ leq: "leq", diff: "upright" });
+  assert.equal(fixAll("$a \\leq b$，$\\mathrm{d}x$", prefs), "$a \\leq b$，$\\mathrm{d}x$");
+  assert.equal(fixAll("$a<=b$", prefs), "$a\\leq b$");
+});
+
+test("偏好：关掉标点、空格检查后不再提示", () => {
+  const prefs = writingPreferences({ punctuation: false, english: false, spacing: false });
+  assert.deepEqual(check("中文English,设$x$为", prefs), []);
+});
+
+// 现有文章：修复一次后应该稳定（第二次检查没有可批量修复的建议），说明规则之间不打架
+const ROOT = path.resolve(import.meta.dirname, "..", "content");
+const articles = [];
+for (const dir of ["notes/math", "notes/tools", "problems"]) {
+  const full = path.join(ROOT, dir);
+  if (fs.existsSync(full)) for (const f of fs.readdirSync(full)) if (f.endsWith(".md")) articles.push(path.join(full, f));
+}
+for (const file of articles) {
+  test("幂等：" + path.basename(file), () => {
+    const body = fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n").replace(/^---\n[\s\S]*?\n---\n+/, "");
+    const fixed = fixAll(body);
+    assert.equal(fixOnce(fixed), fixed);
+  });
+}
+
+test("保存时自动规范：和反复一键修复的结果一样，并给出每一轮的修改", () => {
+  const src = "设$x$为实数,用到了 Gauss, 然后(注)\n\nHello，world";
+  const { text, passes } = normalizeText(src, t => parser.parse(t), writingPreferences());
+  assert.equal(text, fixAll(src));
+  assert.ok(passes.length >= 1);
+  assert.deepEqual(normalizeText(text, t => parser.parse(t), writingPreferences()).passes, []);
+});

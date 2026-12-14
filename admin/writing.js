@@ -17,7 +17,7 @@ export function writingPreferences(stored = {}) {
     const value = stored?.[key];
     prefs[key] = typeof value === "string" && Object.hasOwn(options, value) ? value : Object.keys(options)[0];
   }
-  for (const key of ["expand", "notation", "punctuation", "english", "spacing"]) {
+  for (const key of ["expand", "autocorrect", "normalize", "notation", "punctuation", "english", "spacing"]) {
     prefs[key] = stored?.[key] !== false;
   }
   return prefs;
@@ -37,9 +37,11 @@ export function preferredCommand(name, prefs) {
   return name;
 }
 
+// ListMark / HeaderMark：「1. 」「## 」这些标记不是正文，不能当成句号、也不能删掉后面的空格
 const protectedNodes = new Set([
   "InlineCode", "CodeBlock", "FencedCode", "Blockquote", "URL", "Autolink",
   "Link", "Image", "LinkReference", "HTMLBlock", "HTMLTag", "Comment", "Escape",
+  "ListMark", "HeaderMark",
 ]);
 export function protectedAt(node) {
   for (let part = node; part; part = part.parent) {
@@ -48,57 +50,99 @@ export function protectedAt(node) {
   return false;
 }
 
+// 一条建议怎么改：edits（几处一起改，比如一对括号）或 insert（改一处）；都没有就是只提示
+// batch: false 表示可能改变含义，只能逐条确认，不进「一键修复」
+export const fixOf = issue => issue.edits
+  || (issue.insert !== undefined ? [{ from: issue.from, to: issue.to, insert: issue.insert }] : null);
+
+// 能不能放进「一键修复」（保存时自动规范也只做这些）
+export const batchFixable = (issue, prefs) => !!fixOf(issue) && issue.batch !== false && (prefs.notation || issue.kind === "text");
+
+// 几条建议的修改合在一起：按位置排好；改到同一处的只取第一条，其余的下一轮检查再给
+export function mergeEdits(issues) {
+  const edits = issues.flatMap(i => fixOf(i) || []).sort((a, b) => a.from - b.from || a.to - b.to);
+  const out = [];
+  for (const e of edits) {
+    const last = out[out.length - 1];
+    if (last && (e.from < last.to || (e.from === last.from && e.to === last.to))) continue;
+    out.push({ from: e.from, to: e.to, insert: e.insert });
+  }
+  return out;
+}
+
+// 反复做「一键修复」直到没有可改的（最多 4 轮）。parse(text) 返回 Markdown 语法树
+// 返回规范后的文字，和每一轮的修改（后台用它们合成一步可撤销的修改）
+export function normalizeText(text, parse, prefs) {
+  const passes = [];
+  for (let round = 0; round < 4; round++) {
+    const edits = mergeEdits(checkWriting(text, parse(text), prefs).filter(i => batchFixable(i, prefs)));
+    if (!edits.length) break;
+    passes.push(edits);
+    let out = "", pos = 0;
+    for (const e of edits) { out += text.slice(pos, e.from) + e.insert; pos = e.to; }
+    text = out + text.slice(pos);
+  }
+  return { text, passes };
+}
+
+const isHan = ch => !!ch && /\p{Script=Han}/u.test(ch);
+const isLetter = ch => !!ch && /[A-Za-z]/.test(ch);
 const punctuation = { ",": "，", ".": "。", ";": "；", ":": "：", "!": "！", "?": "？" };
+const HALF_PUNCT = { "，": ",", "、": ",", "；": ";", "：": ":", "！": "!", "？": "?", "。": ".", "（": "(", "）": ")" };
+const FULL_PUNCT = "，。；：！？、）》」』”’（《「『“‘";
+// 英文缩写和人名首字母后面的点不是句号
+const ABBREVIATION = /(?:^|[^A-Za-z])(?:e\.g|i\.e|etc|vs|cf|al|Fig|Eq|No|Vol|pp|Mr|Mrs|Dr|St|Jr|[A-Z])$/;
+
+// ---- 公式里的规则用到的表 ----
+// 必须写成命令的运算符（长的放前面）
+const OPERATORS = ["arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "limsup", "liminf",
+  "sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "exp", "lim", "max", "min", "sup", "inf",
+  "det", "gcd", "deg", "dim", "ker", "arg"];
+const OPERATOR_RE = new RegExp(`(?<![\\\\A-Za-z])(${OPERATORS.join("|")})(?![A-Za-z])`, "g");
+const GLUED_OPERATOR_RE = /(?<![\\A-Za-z])(sin|cos|tan|cot|sec|csc|ln|log|exp)([A-Za-z])(?![A-Za-z])/g;
+// 必选参数个数：参数没写花括号时补上
+const ARITY = {
+  frac: 2, dfrac: 2, tfrac: 2, cfrac: 2, binom: 2, dbinom: 2, tbinom: 2,
+  sqrt: 1, mathbb: 1, mathbf: 1, mathrm: 1, mathcal: 1, mathfrak: 1, mathscr: 1, mathsf: 1, mathit: 1,
+  boldsymbol: 1, vec: 1, hat: 1, bar: 1, tilde: 1, dot: 1, ddot: 1, overline: 1, underline: 1,
+  widehat: 1, widetilde: 1, overrightarrow: 1, overleftarrow: 1,
+};
+// 这些命令的参数是文字、名字或选项，不按公式检查
+const TEXT_ARG = /\\(?:text(?:bf|it|rm|sf|tt|normal|up)?|mbox|operatorname\*?|mathrm|label|tag\*?|color|textcolor|href|url|hspace|vspace|begin|end)\s*\{/g;
+// 公式里用输入法打出的全角符号 → 半角（中文输入法下 Shift 6 是「……」、Shift - 是「——」、\ 是「、」、` 是「·」）
+// 编辑器打字时自动换，检查器也报；「……」「——」「、」也可能是有意写的，检查器只提示、不批量改
+export const IME_IN_MATH = {
+  "，": ",", "；": ";", "：": ":", "。": ".", "（": "(", "）": ")", "！": "!", "？": "?", "【": "[", "】": "]",
+  "｛": "{", "｝": "}", "《": "<", "》": ">", "＜": "<", "＞": ">", "‘": "'", "’": "'", "｜": "|", "＝": "=",
+  "＋": "+", "－": "-", "……": "^", "——": "_", "、": "\\", "·": "\\cdot ",
+};
+// 公式里直接用键盘打的关系符号 → 命令。编辑器打字时自动替换（!= 除外：可能是阶乘 n! 后面接等号），检查器也用它
+export const ASCII_RELATIONS = ["<=>", "<=", ">=", "=>", "->", "!="];
+export function asciiCommand(seq, prefs) {
+  return { "<=>": "\\iff", "<=": "\\" + prefs.leq, ">=": "\\" + prefs.geq, "=>": "\\implies", "->": "\\to", "!=": "\\neq" }[seq];
+}
+const UPRIGHT_LETTER = { e: "euler", i: "imaginary", d: "diff" };
+
+// s[i] 是 {：返回配对的 } 之后的位置；没有配对返回 -1
+function groupEnd(s, i) {
+  let depth = 0;
+  for (let j = i; j < s.length; j++) {
+    const c = s[j];
+    if (c === "\\") j++;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return j + 1;
+  }
+  return -1;
+}
 
 // 位置都相对于同一份 Markdown，供逐条定位、批量修改和粘贴整理共用。
 export function checkWriting(text, tree, prefs) {
   const issues = [];
-  function report(from, to, message, insert, kind = "text") {
-    issues.push({ from, to, message, insert, kind });
+  function report(from, to, message, insert, kind = "text", extra) {
+    issues.push({ from, to, message, insert, kind, ...extra });
   }
-  function checkProse(start, end) {
-    const prose = text.slice(start, end);
-    if (prefs.english) {
-      for (const m of prose.matchAll(/(?<=\p{Script=Han}) *(?=[A-Za-z])|(?<=[A-Za-z]) *(?=\p{Script=Han})/gu)) {
-        if (m[0] !== " ") report(start + m.index, start + m.index + m[0].length, "中英文之间留一个空格", " ");
-      }
-    }
-    if (prefs.punctuation) {
-      for (const m of prose.matchAll(/ +(?=[，。；：！？、])/g)) {
-        if (start + m.index && !/[\r\n]/.test(text[start + m.index - 1])) {
-          report(start + m.index, start + m.index + m[0].length, "删除中文标点前的空格", "");
-        }
-      }
-      for (const m of prose.matchAll(/(?<=[\p{Script=Han}A-Za-z0-9]) *([,.;:!?])(?: *(?=\p{Script=Han})|(?=$|\r?\n))/gu)) {
-        const after = start + m.index + m[0].length;
-        const before = prose[m.index - 1];
-        if (!/\p{Script=Han}/u.test(before) && !/\p{Script=Han}/u.test(text[after] || "")) continue;
-        if (after === end && end < text.length && !/[$“「]/.test(text[end])) continue;
-        const replacement = punctuation[m[1]];
-        report(start + m.index, start + m.index + m[0].length, "中文标点改为「" + replacement + "」", replacement);
-      }
-    }
-  }
-  function checkMath(from, to, inline) {
-    const formula = text.slice(from, to);
-    if (inline && prefs.spacing && !formula.startsWith("$$") && !formula.startsWith("\\[")) {
-      const left = text.slice(text.lastIndexOf("\n", from - 1) + 1, from).match(/\p{Script=Han}( *)$/u);
-      const right = text.slice(to).match(/^( *)\p{Script=Han}/u);
-      if (left && left[1] !== " ") report(from - left[1].length, from, "行内公式前留一个空格", " ");
-      if (right && right[1] !== " ") report(to, to + right[1].length, "行内公式后留一个空格", " ");
-    }
-    for (const m of formula.matchAll(/\\([A-Za-z]+|.)|%[^\n]*/g)) {
-      const name = m[1];
-      if (!name) continue;
-      const pos = from + m.index;
-      const preferred = preferredCommand(name, prefs);
-      if (preferred !== name) {
-        report(pos, pos + m[0].length, m[0] + " → \\" + preferred, "\\" + preferred, "symbol");
-      } else if (name === "subset" || name === "supset") {
-        report(pos, pos + m[0].length, m[0] + " 是否允许相等？请核对 \\" + name + "eq 或 \\" + name + "neq", undefined, "notation");
-      }
-    }
-  }
+
+  // ---- 先把全文分成三类：公式、不检查的部分（代码、链接、引文……）、正文 ----
   // Markdown 语法树之外的裸网址、邮箱和引文也原样保留。
   const excluded = /(?:https?:\/\/|www\.)[^\s，。；！？]+|[\w.+-]+@[\w.-]+|“[^”]*”|「[^」]*」/g;
   const spans = [];
@@ -114,14 +158,281 @@ export function checkWriting(text, tree, prefs) {
     spans.push({ from: match.index, to: match.index + match[0].length });
   }
   spans.sort((a, b) => a.from - b.from || b.to - a.to);
+  const prose = [];
+  const formulas = [];
   let cursor = 0;
   for (const span of spans) {
     if (span.from >= cursor) {
-      checkProse(cursor, span.from);
-      if (span.math) checkMath(span.from, span.to, span.inline);
+      if (span.from > cursor) prose.push([cursor, span.from]);
+      if (span.math) formulas.push(span);
     }
     cursor = Math.max(cursor, span.to);
   }
-  checkProse(cursor, text.length);
+  if (cursor < text.length) prose.push([cursor, text.length]);
+
+  // [a, b) 整段都在同一块正文里
+  function inProse(a, b) {
+    let lo = 0, hi = prose.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (a < prose[mid][0]) hi = mid - 1;
+      else if (a >= prose[mid][1]) lo = mid + 1;
+      else return b <= prose[mid][1];
+    }
+    return false;
+  }
+  // 正则在全文上跑（前后文看得到公式和引号），只保留落在正文里的匹配
+  function* proseMatches(re) {
+    for (const m of text.matchAll(re)) if (inProse(m.index, m.index + m[0].length)) yield m;
+  }
+  // 英文段落：段落或标题的正文里没有汉字、有英文单词（只有公式和标点的不算）
+  const english = [];
+  tree.iterate({
+    enter(node) {
+      if (node.name !== "Paragraph" && !/^(ATX|Setext)Heading/.test(node.name)) return;
+      let words = "";
+      for (const [a, b] of prose) {
+        if (b <= node.from || a >= node.to) continue;
+        words += text.slice(Math.max(a, node.from), Math.min(b, node.to));
+      }
+      if (!/\p{Script=Han}/u.test(words) && /[A-Za-z]{2}/.test(words)) english.push([node.from, node.to]);
+      return false;
+    },
+  });
+  const inEnglish = pos => english.some(([a, b]) => a <= pos && pos < b);
+
+  const lineStartOf = pos => text.lastIndexOf("\n", pos - 1) + 1;
+  // pos 处的字符是不是可以和后面的标点「贴在一起」：行首、列表符号、标题的 # 不行
+  const joinable = pos => {
+    const c = text[pos];
+    return !!c && c !== "\n" && c !== "\r" && !/^(ListMark|HeaderMark|QuoteMark)$/.test(tree.resolveInner(pos, 1).name);
+  };
+
+  // ---- 正文：中英文之间的空格（含 **粗体**、*斜体* 的标记） ----
+  if (prefs.english) {
+    for (const m of proseMatches(/(\p{Script=Han})([*_~]*)( *)(?=[A-Za-z])|([A-Za-z])([*_~]*)( *)(?=\p{Script=Han})/gu)) {
+      const first = m[1] ?? m[4], marks = m[2] ?? m[5], spaces = m[3] ?? m[6];
+      const markFrom = m.index + first.length, spaceFrom = markFrom + marks.length;
+      if (!marks) {
+        if (spaces !== " ") report(spaceFrom, spaceFrom + spaces.length, "中英文之间留一个空格", " ");
+        continue;
+      }
+      if (spaces) continue;
+      // 强调标记：开头的标记前面加空格，结尾的标记后面加空格（否则 ** 不再生效）
+      const node = tree.resolveInner(markFrom, 1);
+      if (!/Mark$/.test(node.name) || !node.parent) continue;
+      const at = node.from === node.parent.from ? markFrom : spaceFrom;
+      report(at, at, "中英文之间留一个空格", " ");
+    }
+  }
+
+  if (prefs.punctuation) {
+    // 中文标点前后不留空格
+    for (const m of proseMatches(new RegExp(`( +)(?=[${FULL_PUNCT}])`, "gu"))) {
+      if (joinable(m.index - 1) && !inEnglish(m.index)) report(m.index, m.index + m[0].length, "删除中文标点前的空格", "");
+    }
+    for (const m of proseMatches(new RegExp(`(?<=[${FULL_PUNCT}])( +)(?=[^\\s])`, "gu"))) {
+      if (!inEnglish(m.index)) report(m.index, m.index + m[0].length, "删除中文标点后的空格", "");
+    }
+    // 英文段落里输入法打出的全角标点 → 英文标点（后面接着字母、数字时补一个空格）
+    for (const m of proseMatches(/( *)([，、；：！？。）])|(（)/gu)) {
+      if (!inEnglish(m.index)) continue;
+      const mark = m[2] || m[3], at = m.index + m[0].length;
+      const half = HALF_PUNCT[mark];
+      if (mark === "（") {
+        report(m.index, at, "英文段落用英文括号「(」", (/[A-Za-z0-9.,;:!?$]/.test(text[m.index - 1] || "") ? " " : "") + half);
+      } else {
+        report(m.index, at, "英文段落用英文标点「" + half + "」", half + (/[A-Za-z0-9$(*_]/.test(text[at] || "") ? " " : ""));
+      }
+    }
+    // 半角标点 → 中文标点（前或后是中文时）
+    for (const m of proseMatches(/(?<=[\p{Script=Han}A-Za-z0-9])( *)([,.;:!?])(?![.\d])(?:( *)(?=[\p{Script=Han}$“「（])|(?=\r?\n|$))/gu)) {
+      const from = m.index, to = from + m[0].length;
+      if (!isHan(text[from - 1]) && !isHan(text[to])) continue;
+      if (m[2] === ".") {
+        const before = text.slice(lineStartOf(from), from);
+        if (/^[ \t]*(?:#{1,6}[ \t]+)?\d+(?:\.\d+)*$/.test(before) || ABBREVIATION.test(before)) continue;
+      }
+      const full = punctuation[m[2]];
+      report(from, to, "中文标点改为「" + full + "」", full);
+    }
+    // 中文省略号
+    for (const m of proseMatches(/(?<![.…])(?:\.{3,}|…)(?![.…])/g)) {
+      const before = text[m.index - 1], after = text[m.index + m[0].length];
+      if (isHan(before) || isHan(after) || /[，。；：！？、]/.test(before || "")) {
+        report(m.index, m.index + m[0].length, "中文省略号用「……」", "……");
+      }
+    }
+    // 括号里有中文：半角括号改全角，括号外的空格去掉
+    const stack = [];
+    for (const [a, b] of prose) {
+      for (let i = a; i < b; i++) {
+        if (text[i] === "\n") stack.length = 0;
+        else if (text[i] === "(") stack.push(i);
+        else if (text[i] === ")" && stack.length) {
+          const open = stack.pop();
+          if (!/\p{Script=Han}/u.test(text.slice(open + 1, i))) continue;
+          let before = 0, after = 0;
+          while (text[open - 1 - before] === " ") before++;
+          while (text[i + 1 + after] === " ") after++;
+          if (!before || !joinable(open - before - 1)) before = 0;
+          if (!after || !text[i + 1 + after] || /\s/.test(text[i + 1 + after])) after = 0;
+          report(open - before, i + 1 + after, "括号里有中文，改用全角括号「（）」", undefined, "text", {
+            edits: [{ from: open - before, to: open + 1, insert: "（" }, { from: i, to: i + 1 + after, insert: "）" }],
+          });
+        }
+      }
+    }
+    // 直引号里有中文：改成弯引号
+    let quote = -1;
+    for (const [a, b] of prose) {
+      for (let i = a; i < b; i++) {
+        if (text[i] === "\n" && text[i + 1] === "\n") quote = -1;
+        if (text[i] !== '"') continue;
+        if (quote < 0) { quote = i; continue; }
+        if (/\p{Script=Han}/u.test(text.slice(quote + 1, i))) {
+          report(quote, i + 1, "中文引号用「“”」", undefined, "text", {
+            edits: [{ from: quote, to: quote + 1, insert: "“" }, { from: i, to: i + 1, insert: "”" }],
+          });
+        }
+        quote = -1;
+      }
+    }
+  }
+
+  for (const span of formulas) checkMath(span.from, span.to, span.inline);
+
+  function checkMath(from, to, inline) {
+    const formula = text.slice(from, to);
+    const display = formula.startsWith("$$") || formula.startsWith("\\[");
+    // 行内公式和中文之间的空格
+    if (inline && prefs.spacing && !display) {
+      const left = text.slice(lineStartOf(from), from).match(/\p{Script=Han}( *)$/u);
+      const right = text.slice(to).match(/^( *)\p{Script=Han}/u);
+      if (left && left[1] !== " ") report(from - left[1].length, from, "行内公式前留一个空格", " ");
+      if (right && right[1] !== " ") report(to, to + right[1].length, "行内公式后留一个空格", " ");
+    }
+    // 行内公式后面紧跟的半角标点：中文句子里改成中文标点
+    if (inline && !display && prefs.punctuation) {
+      const m = text.slice(to).match(/^( *)([,.;:!?])(?![.\w])( *)/);
+      if (m && inProse(to, to + m[0].length)) {
+        const end = to + m[0].length, next = text[end];
+        const leftHan = /\p{Script=Han}[ *_]*$/u.test(text.slice(lineStartOf(from), from));
+        const full = punctuation[m[2]];
+        if (isHan(next) || ((next === undefined || next === "\n" || next === "\r") && leftHan)) {
+          report(to, end, "中文标点改为「" + full + "」", full);
+        } else if (next === "$" && leftHan && m[2] === ",") {
+          report(to, end, "两个公式之间用中文标点「，」或「、」", "，", "text", { batch: false });
+        }
+      }
+    }
+
+    const open = /^(\$\$|\$|\\\(|\\\[)/.exec(formula)?.[0] || "";
+    const close = { "$$": "$$", "$": "$", "\\(": "\\)", "\\[": "\\]" }[open] || "";
+    const end = close && formula.length >= open.length + close.length && formula.endsWith(close) ? formula.length - close.length : formula.length;
+    const s = formula.slice(open.length, end), base = from + open.length;
+    const textRanges = [];
+    for (const m of s.matchAll(TEXT_ARG)) {
+      const stop = groupEnd(s, m.index + m[0].length - 1);
+      textRanges.push([m.index, stop < 0 ? s.length : stop]);
+    }
+    const inText = i => textRanges.some(([a, b]) => i >= a && i < b);
+    const at = (i, len, message, insert, kind, extra) => report(base + i, base + i + len, message, insert, kind, extra);
+    const spaceIfLetter = i => isLetter(s[i]) ? " " : "";
+
+    // 首选写法（\leq → \leqslant 等）、\subset 歧义
+    for (const m of s.matchAll(/\\([A-Za-z]+|.)|%[^\n]*/g)) {
+      const name = m[1];
+      if (!name || inText(m.index)) continue;
+      const preferred = preferredCommand(name, prefs);
+      if (preferred !== name) {
+        at(m.index, m[0].length, m[0] + " → \\" + preferred, "\\" + preferred, "symbol");
+      } else if (name === "subset" || name === "supset") {
+        at(m.index, m[0].length, m[0] + " 是否允许相等？请核对 \\" + name + "eq 或 \\" + name + "neq", undefined, "notation");
+      } else if (ARITY[name]) {
+        // 必选参数补花括号：\frac12 → \frac{1}{2}，\mathbb R → \mathbb{R}
+        let p = m.index + m[0].length, out = m[0], wrapped = false, ok = true;
+        const skip = () => { while (p < s.length && /\s/.test(s[p])) p++; };
+        if (name === "sqrt") {
+          const q = p;
+          skip();
+          const e = s[p] === "[" ? s.indexOf("]", p) : -1;
+          if (e >= 0) { out += s.slice(p, e + 1); p = e + 1; } else p = q;
+        }
+        for (let k = 0; k < ARITY[name] && ok; k++) {
+          skip();
+          const c = s[p];
+          if (c === "{") {
+            const e = groupEnd(s, p);
+            if (e < 0) ok = false;
+            else { out += s.slice(p, e); p = e; }
+          } else if (c === "\\") {
+            const t = /^\\(?:[A-Za-z]+|.)/.exec(s.slice(p))[0];
+            out += "{" + t + "}"; p += t.length; wrapped = true;
+          } else if (c && !/[}&^_$\s]/.test(c)) {
+            const ch = String.fromCodePoint(s.codePointAt(p));
+            out += "{" + ch + "}"; p += ch.length; wrapped = true;
+          } else ok = false;
+        }
+        if (ok && wrapped) at(m.index, p - m.index, m[0] + " 的参数加上花括号：" + out, out, "symbol");
+      }
+    }
+    // 运算符要用命令：sin x → \sin x
+    for (const m of s.matchAll(OPERATOR_RE)) {
+      if (!inText(m.index)) at(m.index, m[0].length, m[0] + " → \\" + m[0] + "（运算符用命令，显示为正体）", "\\" + m[0], "notation");
+    }
+    for (const m of s.matchAll(GLUED_OPERATOR_RE)) {
+      if (inText(m.index) || OPERATORS.includes(m[1] + m[2])) continue;
+      at(m.index, m[0].length, m[0] + " 是不是 \\" + m[1] + " " + m[2] + "？", "\\" + m[1] + " " + m[2], "notation", { batch: false });
+    }
+    // 键盘上的 <= >= != => -> 换成命令
+    for (const m of s.matchAll(/<=>|<=|>=|!=|=>|->/g)) {
+      if (inText(m.index) || s[m.index - 1] === "\\") continue;
+      const cmd = asciiCommand(m[0], prefs);
+      const factorial = m[0] === "!=";
+      at(m.index, m[0].length, m[0] + " → " + cmd + (factorial ? "（如果是阶乘 n! 后面接等号，请忽略）" : ""),
+        cmd + spaceIfLetter(m.index + m[0].length), "symbol", factorial ? { batch: false } : undefined);
+    }
+    // 多位数的上下标没加花括号：x^10 只把 1 放进上标
+    for (const m of s.matchAll(/(?<!\\)([_^])(\d{2,}|-(?:\d+|[A-Za-z]))/g)) {
+      if (inText(m.index)) continue;
+      const where = m[1] === "^" ? "上标" : "下标";
+      at(m.index, m[0].length, m[0] + " 只把第一个字符放进" + where + "，是否要写成 " + m[1] + "{" + m[2] + "}？",
+        m[1] + "{" + m[2] + "}", "notation", { batch: false });
+    }
+    // 公式里的 ...：逗号之间 \ldots，运算符之间 \cdots
+    for (const m of s.matchAll(/(?<![.\\])\.{3}(?!\.)/g)) {
+      if (inText(m.index)) continue;
+      const prev = s.slice(0, m.index).trimEnd().slice(-1), next = s.slice(m.index + 3).trimStart()[0] || "";
+      const cmd = prev === "," || next === "," ? "\\ldots" : /[+\-=<>]/.test(prev + next) ? "\\cdots" : "";
+      at(m.index, 3, cmd ? "... → " + cmd : "公式里的 ... 请改成 \\ldots（逗号之间）或 \\cdots（运算符之间）",
+        cmd ? cmd + spaceIfLetter(m.index + 3) : undefined, "symbol");
+    }
+    // * 会显示成星号
+    for (const m of s.matchAll(/(?<=[A-Za-z0-9)\]}])\s*\*\s*(?=[A-Za-z0-9(\\{])/g)) {
+      if (!inText(m.index)) at(m.index, m[0].length, "公式里的 * 显示为星号；乘号请用 \\cdot 或 \\times", undefined, "notation");
+    }
+    // 输入法留下的全角符号
+    for (const m of s.matchAll(/……|——|[，；：（）！？【】｛｝《》＜＞‘’｜＝＋－、·。]/g)) {
+      if (inText(m.index)) continue;
+      if (m[0] === "。") { at(m.index, 1, "公式里有「。」：句末标点请放在公式外", undefined, "symbol"); continue; }
+      const half = IME_IN_MATH[m[0]];
+      const unsure = m[0].length > 1 || m[0] === "、";
+      at(m.index, m[0].length, "公式里的「" + m[0] + "」改为「" + half.trim() + "」" + (unsure ? "？（像是中文输入法打出来的）" : ""),
+        half, "symbol", unsure ? { batch: false } : undefined);
+    }
+    // 公式里的中文
+    for (const m of s.matchAll(/\p{Script=Han}+/gu)) {
+      if (!inText(m.index)) at(m.index, m[0].length, "公式里的中文「" + m[0] + "」请移到公式外，或放进 \\text{}", undefined, "notation");
+    }
+    // e、i、d 的字体跟随偏好（偏好斜体时把 \mathrm{d} 改回 d）
+    for (const m of s.matchAll(/\\mathrm\s*\{\s*([eid])\s*\}/g)) {
+      const key = UPRIGHT_LETTER[m[1]];
+      if (prefs[key] !== "italic") continue;
+      at(m.index, m[0].length, m[0] + " → " + m[1] + "（" + notationFields[key][0] + "用斜体）",
+        (isLetter(s[m.index - 1]) ? " " : "") + m[1], "symbol");
+    }
+  }
+
   return issues.sort((a, b) => a.from - b.from);
 }

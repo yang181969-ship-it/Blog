@@ -254,7 +254,7 @@ export function createMarkdown({ lines = false } = {}) {
 //   正文（普通 Markdown，可以有公式、列表）
 //   :::
 //
-//   类型用英文；编号全文一个计数器，定义、引理、定理共用（定义 1、引理 2、定理 3）
+//   类型用英文；每种类型各自编号（引理 1、定义 1、定理 1、引理 2……），编号不写进源文件
 //   证明不编号，结尾自动加 □；{status=sketch | attempt | heuristic} 换成「证明概要 / 证明尝试 / 直觉解释」，不加 □
 //   {#id} 是锚点（正文里写 [引理 2](#id) 跳过去）；不写时有编号的块用 theorem-3 这样的锚点
 //   块不能嵌套。不认识的类型、没有结尾的 :::、写错的 status 都记进构建警告
@@ -327,7 +327,7 @@ function semanticBlocks(md) {
       else if (/^:::/m.test(token.content)) warnings.push(`第 ${token.map[0] + 1} 行附近：多了一行 :::，它不是任何语义块的开头或结尾`);
     }
     const ids = new Set();
-    let counter = 0;
+    const counters = {};
     for (let i = 0; i < tokens.length; i++) {
       if (tokens[i].type !== "semantic_open") continue;
       const meta = tokens[i].meta;
@@ -339,13 +339,15 @@ function semanticBlocks(md) {
         warnings.push(`${where}：status 只能用在 proof 上，取值 ${Object.keys(PROOF_STATUS).join("、")}`);
       }
       const status = meta.type === "proof" && PROOF_STATUS[meta.attrs.status] ? meta.attrs.status : "";
-      if (def?.numbered) meta.number = ++counter;
+      if (def?.numbered) meta.number = counters[meta.type] = (counters[meta.type] || 0) + 1;
       meta.status = status;
       meta.label = status ? PROOF_STATUS[status] : (def?.label || meta.type) + (meta.number ? ` ${meta.number}` : "");
       meta.qed = !!def?.qed && !status;
       meta.id = meta.attrs.id || (meta.number ? `${meta.type}-${meta.number}` : "");
       if (meta.id && ids.has(meta.id)) warnings.push(`${where}：锚点 #${meta.id} 重复了`);
       ids.add(meta.id);
+      // 写作后台在 ::: 行末尾显示编号（行号相对正文）
+      if (meta.number) state.env.blocks?.push({ line: tokens[i].map[0], label: meta.label });
 
       let j = i + 1;
       while (tokens[j].type !== "semantic_close") j++;
@@ -496,7 +498,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
   }
 
-  const env = { headings: [], warnings: [], errors: [] };
+  const env = { headings: [], warnings: [], errors: [], blocks: [] };
   let html = markdown.render(body, env);
   if (kind === "problem") html = foldSections(html);
   const summarySource = data.summary || firstParagraph(kind === "problem" ? body.replace(/^\s*##\s*题目\s*\n/, "") : body);
@@ -529,6 +531,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     html,
     headings: env.headings,
     mathErrors: env.errors,
+    blocks: env.blocks,
     summaryHtml: md.renderInline(summarySource, { warnings: [] }),
     summaryText: plainText(summarySource),
     text,

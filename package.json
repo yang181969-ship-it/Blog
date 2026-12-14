@@ -9,6 +9,8 @@
     "dev": "node scripts/dev.mjs",
     "admin": "node scripts/admin.mjs",
     "admin:shortcut": "node scripts/admin-shortcut.mjs",
+    "test:writing": "node --test admin/writing.test.mjs",
+    "test:autocorrect": "node scripts/test-autocorrect.mjs",
     "prepare": "node scripts/version.mjs --install",
     "release:major": "node scripts/version.mjs --major"
   },

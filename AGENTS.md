@@ -61,6 +61,14 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 后台所有地址从 `ADMIN_BASE`（默认 `/`）出发，以后可能挂到 `admin.yang181969.com/blog/`；
   读写文件和 git 只放在 `admin-store.mjs` 里。发布只提交 `content/` 和 `src/assets/`。
 - 文件头 `draft: true` = 草稿：正式构建跳过。
+- 写作偏好（首选符号、检查开关）存在 `content/_writing.json`，随发布提交；缩写在 `admin/snippets.json`。
+  写作检查的规则在 `admin/writing.js`，改了以后跑 `npm run test:writing`（`admin/writing.test.mjs`：修复结果、只提示、不误报、幂等）。
+  编辑器的公式语法在 `admin/tex-markdown.js`，编辑器和测试共用。
+  输入时的自动纠正（公式里 `<=` → `\leqslant`、全角符号转半角；正文里按上下文转全角标点）在 `admin/autocorrect.js`，
+  每次纠正单独进撤销记录，紧接着按退格恢复原样；改了以后跑 `npm run test:autocorrect`（无头浏览器里真实输入）。
+  保存时自动规范（偏好 `normalize`，默认开）：用 `normalizeText` 把「一键修复」反复做到没有可改的，正文合成一步可撤销的修改，
+  标题、摘要、来源、用时也处理；只做 `batchFixable` 的修改，可能改变含义的（batch: false）永远不自动做。
+  内置命令表在 `admin/latex-commands.js`；缩写表页面 `/cheatsheet/` 由 `scripts/admin-cheatsheet.mjs` 生成，改了要重启后台。
 
 - 分类：一级是学科（文件夹），二级是类型（文件头 type），用到的知识写成标签（tags）。
   学科和类型只在 `_taxonomy.json` 里登记一次，写作后台可以新增；没有文章的学科、类型不在前台显示。
@@ -76,7 +84,8 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   正文（普通 Markdown）
   :::
   ```
-  类型用英文：definition / lemma / theorem / proof；全文一个编号（定义 1、引理 2、定理 3），证明不编号。
+  类型用英文：definition / lemma / theorem / proof；每种类型各自编号（引理 1、定义 1、定理 1、引理 2），证明不编号。
+  编号不写进源文件：写作后台在 `:::` 行末尾显示灰色的编号（来自渲染结果，和预览一致）。
   证明结尾自动加 □；`::: proof {status=sketch | attempt | heuristic}` 是「证明概要 / 证明尝试 / 直觉解释」，不加 □。
   块不能嵌套。正文里引用写 `[引理 2](#id)`（手写编号，跨引用以后再做）。
   样式：定义、引理、定理是浅底色块，标题「定理 3 · 名称」；证明是左边一条细线（概要等是虚线）。

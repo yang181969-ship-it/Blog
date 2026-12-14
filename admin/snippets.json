@@ -1,21 +1,44 @@
 {
-  "_说明": "写作后台的自定义缩写：输入 \\ 加缩写名，从补全列表里选中（回车或 Tab）就展开成完整的命令。写进文章的是展开后的内容，网站不需要认识这些缩写。template 里 #{} 是光标停留的空位，按 Tab 跳到下一个；#{x} 表示空位里预先填了 x。JSON 里的反斜杠要写两个。改完刷新后台页面生效。",
+  "_说明": "写作后台的自定义缩写：输入 \\ 加缩写名，从补全列表里选中（回车或 Tab）就展开成完整的命令。写进文章的是展开后的标准 LaTeX，网站不需要认识这些缩写。template 里 #{} 是光标停留的空位，按 Tab 跳到下一个；#{x} 表示空位里预先填了 x。\\mathrm{d}、\\leqslant、\\geqslant 会按写作偏好换成首选写法。group 是缩写表里的分组。JSON 里的反斜杠要写两个。改完刷新后台页面生效。",
   "snippets": [
-    { "label": "R", "template": "\\mathbb{R}", "detail": "实数集 ℝ" },
-    { "label": "N", "template": "\\mathbb{N}", "detail": "自然数集 ℕ" },
-    { "label": "Z", "template": "\\mathbb{Z}", "detail": "整数集 ℤ" },
-    { "label": "Q", "template": "\\mathbb{Q}", "detail": "有理数集 ℚ" },
-    { "label": "C", "template": "\\mathbb{C}", "detail": "复数集 ℂ" },
-    { "label": "eps", "template": "\\varepsilon", "detail": "ε" },
-    { "label": "dd", "template": "\\mathrm{d}", "detail": "微分的 d" },
-    { "label": "dv", "template": "\\frac{\\mathrm{d} #{}}{\\mathrm{d} #{x}}", "detail": "导数 d/dx" },
-    { "label": "pd", "template": "\\frac{\\partial #{}}{\\partial #{x}}", "detail": "偏导数 ∂/∂x" },
-    { "label": "abs", "template": "\\left| #{} \\right|", "detail": "绝对值 |x|" },
-    { "label": "norm", "template": "\\left\\| #{} \\right\\|", "detail": "范数 ‖x‖" },
-    { "label": "set", "template": "\\left\\{ #{} \\right\\}", "detail": "集合 {x}" },
-    { "label": "inv", "template": "^{-1}", "detail": "逆 ⁻¹" },
-    { "label": "seq", "template": "\\{#{x}_n\\}", "detail": "数列 {xₙ}" },
-    { "label": "sumn", "template": "\\sum_{#{i}=#{1}}^{#{n}}", "detail": "求和 Σ" },
-    { "label": "limn", "template": "\\lim_{#{n} \\to \\infty}", "detail": "n→∞ 的极限" }
+    { "label": "N", "template": "\\mathbb{N}", "detail": "自然数集 ℕ（含 0）", "group": "数集" },
+    { "label": "Npos", "template": "\\mathbb{N}_{>0}", "detail": "正整数集", "group": "数集" },
+    { "label": "Z", "template": "\\mathbb{Z}", "detail": "整数集 ℤ", "group": "数集" },
+    { "label": "Q", "template": "\\mathbb{Q}", "detail": "有理数集 ℚ", "group": "数集" },
+    { "label": "R", "template": "\\mathbb{R}", "detail": "实数集 ℝ", "group": "数集" },
+    { "label": "Rpos", "template": "\\mathbb{R}_{>0}", "detail": "正实数集", "group": "数集" },
+    { "label": "Rnn", "template": "\\mathbb{R}_{\\geqslant 0}", "detail": "非负实数集", "group": "数集" },
+    { "label": "C", "template": "\\mathbb{C}", "detail": "复数集 ℂ", "group": "数集" },
+
+    { "label": "defeq", "template": ":=", "detail": "定义为 :=", "group": "关系与逻辑" },
+    { "label": "sse", "template": "\\subseteq", "detail": "子集 ⊆", "group": "关系与逻辑" },
+    { "label": "ssne", "template": "\\subsetneq", "detail": "真子集 ⊊", "group": "关系与逻辑" },
+    { "label": "imp", "template": "\\implies", "detail": "推出 ⟹", "group": "关系与逻辑" },
+    { "label": "fwd", "template": "(\\Longrightarrow)", "detail": "充要条件：必要性方向 (⟹)", "group": "关系与逻辑" },
+    { "label": "bwd", "template": "(\\Longleftarrow)", "detail": "充要条件：充分性方向 (⟸)", "group": "关系与逻辑" },
+    { "label": "inv", "template": "^{-1}", "detail": "逆 ⁻¹", "group": "关系与逻辑" },
+
+    { "label": "lr", "template": "\\left( #{} \\right)", "detail": "自动大小的括号 ( )", "group": "括号" },
+    { "label": "set", "template": "\\left\\{ #{} \\right\\}", "detail": "集合 {x}", "group": "括号" },
+    { "label": "abs", "template": "\\lvert #{} \\rvert", "detail": "绝对值 |x|", "group": "括号" },
+    { "label": "norm", "template": "\\lVert #{} \\rVert", "detail": "范数 ‖x‖", "group": "括号" },
+    { "label": "floor", "template": "\\left\\lfloor #{} \\right\\rfloor", "detail": "下取整 ⌊x⌋", "group": "括号" },
+    { "label": "ceil", "template": "\\left\\lceil #{} \\right\\rceil", "detail": "上取整 ⌈x⌉", "group": "括号" },
+    { "label": "ip", "template": "\\left\\langle #{u}, #{v} \\right\\rangle", "detail": "内积 ⟨u, v⟩", "group": "括号" },
+
+    { "label": "eps", "template": "\\varepsilon", "detail": "ε", "group": "微积分" },
+    { "label": "dd", "template": "\\mathrm{d}", "detail": "微分的 d", "group": "微积分" },
+    { "label": "dv", "template": "\\frac{\\mathrm{d} #{}}{\\mathrm{d} #{x}}", "detail": "导数 d/dx", "group": "微积分" },
+    { "label": "pd", "template": "\\frac{\\partial #{}}{\\partial #{x}}", "detail": "偏导数 ∂/∂x", "group": "微积分" },
+    { "label": "intab", "template": "\\int_{#{a}}^{#{b}} #{f(x)} \\,\\mathrm{d}#{x}", "detail": "定积分 ∫ f dx", "group": "微积分" },
+    { "label": "limn", "template": "\\lim_{#{n} \\to \\infty}", "detail": "n→∞ 的极限", "group": "微积分" },
+
+    { "label": "seq", "template": "\\{#{x}_n\\}", "detail": "数列 {xₙ}", "group": "数列与求和" },
+    { "label": "seqn", "template": "\\left\\{#{a}_n\\right\\}_{n \\geqslant 1}", "detail": "带指标范围的数列", "group": "数列与求和" },
+    { "label": "sumn", "template": "\\sum_{#{i}=#{1}}^{#{n}}", "detail": "求和 Σ", "group": "数列与求和" },
+
+    { "label": "ali", "template": "\\begin{aligned}\n\t#{} &= #{} \\\\\n\t&= #{}\n\\end{aligned}", "detail": "多行推导，按 = 对齐", "group": "模板" },
+    { "label": "cas", "template": "\\begin{cases}\n\t#{} \\\\\n\t#{}\n\\end{cases}", "detail": "方程组 / 分情况", "group": "模板" },
+    { "label": "uroot", "template": "e^{i\\frac{2\\pi}{#{n}}}", "detail": "n 次单位根", "group": "模板" }
   ]
 }
