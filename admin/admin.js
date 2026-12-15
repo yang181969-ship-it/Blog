@@ -10,12 +10,13 @@ import { EditorView, basicSetup } from "codemirror";
 import { EditorState, EditorSelection, StateField, StateEffect, Prec, RangeSetBuilder, ChangeSet } from "@codemirror/state";
 import { keymap, Decoration, MatchDecorator, ViewPlugin, WidgetType } from "@codemirror/view";
 import { indentWithTab, isolateHistory } from "@codemirror/commands";
-import { notationFields, writingPreferences, symbolTex, preferredCommand, checkWriting, fixOf, batchFixable, mergeEdits, normalizeText } from "./writing.js";
+import { notationFields, writingPreferences, preferredCommand, checkWriting, fixOf, batchFixable, mergeEdits, normalizeText } from "./writing.js";
 import { mathTag, mathMarkTag } from "./tex-markdown.js";
 import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
 import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
 import { jumpOutTarget } from "./jump-out.js";
 import { linkLabel } from "../scripts/link-label.mjs";
+import { initToolbar } from "./toolbar.js";
 import { attachPicker, splitList as listOf } from "./picker.js";
 import { placeFigure } from "./board-core.js";
 import { FIGURE_TOOLS, figureTool, findFigure, insertAt } from "./figure-tools.js";
@@ -448,30 +449,9 @@ const extensions = [
 
 const view = new EditorView({ parent: $("#editor"), state: EditorState.create({ doc: "", extensions }) });
 const body = () => view.state.doc.toString();
-function insertObject(command, fallback) {
-  const { from, to } = view.state.selection.main;
-  const symbol = view.state.sliceDoc(from, to) || fallback;
-  const delim = inFormula(view.state, from) ? "" : "$";
-  const prefix = delim + "\\" + command + "{";
-  view.dispatch({
-    changes: { from, to, insert: prefix + symbol + "}" + delim },
-    selection: EditorSelection.range(from + prefix.length, from + prefix.length + symbol.length),
-    userEvent: "input",
-  });
-  view.focus();
-}
-$("#vector-form").value = writing.vector;
-$("#insert-vector").onclick = () => {
-  insertObject($("#vector-form").value, "v");
-  $("#vector-form").value = writing.vector;
-};
-$("#insert-matrix").onclick = () => insertObject(writing.matrix, "A");
 // 插入语义块：选中了文字就把选中的那几行包成块；没选就在当前行（空行）或下一行放一个空块，
 // 光标停在类型后面，可以接着写名称
-$("#insert-block").onchange = event => {
-  const open = event.target.value;
-  event.target.value = "";
-  if (!open) return;
+function insertBlock(open) {
   const { state } = view;
   const sel = state.selection.main;
   let changes, cursor;
@@ -499,7 +479,9 @@ $("#insert-block").onchange = event => {
     userEvent: "input",
   });
   view.focus();
-};
+}
+initToolbar($("#tools"), { view, prefs: () => writing, samples: () => api("tool-samples"), insertBlock });
+
 // ----- 作图按钮：光标在插图代码里时出现，点一下在代码里加一行（加什么由 figure-tools.js 决定）-----
 //   参数填好了最近的点、线，做成片段空位：直接改，或者 Tab 跳到下一个
 const figTools = $("#fig-tools");
@@ -508,7 +490,7 @@ const cursorLine = () => view.state.doc.lineAt(view.state.selection.main.head).n
 figTools.innerHTML = FIGURE_TOOLS.filter(t => !t[3]).map(([id, label, title]) =>
   `<button type="button" class="btn small" data-tool="${id}" title="${esc(title)}">${label}</button>`).join("") +
   `<select aria-label="更多作图工具"><option value="">更多</option>${FIGURE_TOOLS.filter(t => t[3]).map(([id, label, title]) =>
-    `<option value="${id}" title="${esc(title)}">${label}</option>`).join("")}</select><button type="button" class="btn small ghost" data-board title="把这张图放到画板里用鼠标改，改完放回来">在画板里改</button><span class="hint" role="status"></span>`;
+    `<option value="${id}" title="${esc(title)}">${label}</option>`).join("")}</select><button type="button" class="btn small ghost" data-board title="把这张图放到画板里用鼠标改，改完放回来">在画板里改</button><a class="btn small ghost" href="${BASE}figures/" target="_blank" rel="noopener" title="插图代码的所有写法：点、线、圆、样式、动画，每条都有图">作图速查</a><span class="hint" role="status"></span>`;
 function syncFigTools() {
   // 先看正文里有没有插图，没有就不用逐行找
   const doc = view.state.doc.toString();
@@ -584,17 +566,6 @@ function putFigure({ code, name }) {
 }
 $("#fig-tools select").onchange = e => { const id = e.target.value; e.target.value = ""; if (id) addFigureLine(id); };
 
-$("#insert-symbol").onchange = event => {
-  const key = event.target.value;
-  if (!key) return;
-  const delim = inFormula(view.state, view.state.selection.main.from) ? "" : "$";
-  const tex = symbolTex(key, writing);
-  const separator = !delim && /^\\[a-z]+$/.test(tex) ? " " : "";
-  view.dispatch(view.state.replaceSelection(delim + tex + separator + delim));
-  event.target.value = "";
-  view.focus();
-};
-
 const writingDialog = $("#writing-dialog");
 const writingForm = $("#writing-form");
 for (const [key, [label, options]] of Object.entries(notationFields)) {
@@ -631,7 +602,6 @@ writingForm.onsubmit = async event => {
     writingForm.querySelector(".bad").textContent = "偏好没有保存：" + err.message;
     return;
   }
-  $("#vector-form").value = writing.vector;
   refreshSnippets();
   writingDialog.close();
   view.focus();
@@ -1961,7 +1931,6 @@ setInterval(async () => {
 applyPrefs();
 await Promise.all([loadList(), loadSnippets(), loadWriting(), loadXrefTargets()]);
 await loadKb();
-$("#vector-form").value = writing.vector;
 refreshSnippets();
 const start = decodeURIComponent(location.hash.slice(1));
 if (start) {

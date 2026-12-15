@@ -80,6 +80,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   Tab 跳出括号（`admin/jump-out.js`）：光标右边这一行有没配对的 `}` `)` `]` `\right…` `]]` 或行内公式收尾的 `$` 时跳到它后面（跳出 `}` 紧跟 `{` 就进下一个参数）；
   片段空位优先，行首和找不到时照常缩进。
   补全列表里看得见的前 9 项标 1–9，按数字直接补全（只在 `\` 命令里；`[[` 里数字照常输入）。
+  工具栏（`admin/toolbar.js`，菜单内容在 `toolbar-items.js`）：字号、字体、颜色、快捷方式作用于选中的内容，没选中就放空壳。
+  改什么由 `admin/style-tools.js` 算（不碰编辑器）：已有的样式先剥下来再换，不会一层套一层；整个公式的字号写在最前面（`\large …`），
+  跨了 `&`、`\\` 的一格一格改。改了跑 `npm run test:writing`。
   内置命令表在 `admin/latex-commands.js`；缩写表页面 `/cheatsheet/` 由 `scripts/admin-cheatsheet.mjs` 生成，改了要重启后台。
 
 - 分类：一级是学科（文件夹），二级是类型（文件头 type），用到的知识写成标签（tags）。
@@ -90,6 +93,8 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   （`/category/math/?type=topic&tags=数论,高斯和&sort=old`，多个标签是「同时包含」；杂题用 `?status=`）。
   旧的二级分类地址在 `src/static/_redirects` 里 301 到学科页。
 - 写作后台换学科只挪文件夹，网址不变，已发布的也可以；已发布的不能改 slug，也不能在博客和日记之间转换。
+- 正文的颜色和字号：`[文字]{red}`、`[文字]{large}`、`[文字]{red large}`，名字和 LaTeX 一样（颜色 7 种、字号 5 种，见 `scripts/text-style.mjs`），
+  别的 `[…]{…}` 原样显示。公式里的 `\textcolor{red}` 也换成网站的颜色（`--tx-red` 等，深色模式跟着换）。
 - 语义块（定义、引理、定理、证明、图、结论），写在正文里，可选：
   ```
   ::: theorem 名称 {#id}

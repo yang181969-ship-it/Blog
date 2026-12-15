@@ -140,7 +140,8 @@ function correctTyping(view, from, text, prev) {
   if (!tree || protectedAt(tree.resolveInner(from, 1))) return;   // 代码、链接、网址里不动
   const lineBefore = state.sliceDoc(state.doc.lineAt(from).from, from);
   const unclosed = (open, close) => lineBefore.split(open).length - lineBefore.split(close).length > 0;
-  const chinese = isHan(before) || /[，。；：！？”’）》」』]/.test(before);
+  const chinese = isHan(before) || /[，。；：！？”’）》」』]/.test(before) ||
+    /[\p{Script=Han}，。；：！？”’）》」』]\*{0,3}\]\{[A-Za-z]+(?: [A-Za-z]+)?\}$/u.test(lineBefore);   // [重点]{red} 后面
 
   // 句末标点换成的「, 」后面带了空格：紧接着再打的空格不重复
   if (text === " " && prev && prev.at === from && prev.text.endsWith(" ")) {

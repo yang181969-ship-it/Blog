@@ -29,7 +29,9 @@ import {
 import { KB_KINDS, kbKey, loadKnowledge } from "./kb.mjs";
 import * as store from "./admin-store.mjs";
 import * as kbStore from "./admin-kb.mjs";
+import katex from "katex";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
+import { SAMPLE_TEX } from "../admin/toolbar-items.js";
 import { figureSheetPage } from "./admin-figsheet.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -388,6 +390,8 @@ const API = {
     };
   },
   "POST publish": body => publish(body),
+  // 工具栏菜单里的示例
+  "GET tool-samples": () => Object.fromEntries(SAMPLE_TEX.map(tex => [tex, katex.renderToString(tex, { output: "html", strict: false, throwOnError: false })])),
   // 画板的草图（只在本机）
   "GET figures": () => ({ figures: store.listFigures() }),
   "POST figures/save": body => store.saveFigure(body),
@@ -471,7 +475,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "text/plain", "method not allowed");
 
     if (pathname === BASE || pathname === `${BASE}index.html`) {
-      const html = fs.readFileSync(path.join(ADMIN, "index.html"), "utf8").replace("__BASE__", JSON.stringify(BASE));
+      const html = fs.readFileSync(path.join(ADMIN, "index.html"), "utf8").replace("__BASE__", JSON.stringify(BASE)).replace("__KATEX__", base.assets.katexCss);
       return send(res, 200, TYPES[".html"], html);
     }
     if (pathname === `${BASE}admin.js`) return send(res, 200, TYPES[".js"], await bundle("admin.js"));

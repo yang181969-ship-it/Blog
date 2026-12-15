@@ -41,7 +41,7 @@ export function preferredCommand(name, prefs) {
 const protectedNodes = new Set([
   "InlineCode", "CodeBlock", "FencedCode", "Blockquote", "URL", "Autolink",
   "Link", "Image", "LinkReference", "HTMLBlock", "HTMLTag", "Comment", "Escape",
-  "ListMark", "HeaderMark",
+  "ListMark", "HeaderMark", "StyleMark",
 ]);
 export function protectedAt(node) {
   for (let part = node; part; part = part.parent) {

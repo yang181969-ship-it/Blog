@@ -34,6 +34,7 @@ import katex from "katex";
 import * as sass from "sass";
 import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
 import { linkLabel } from "./link-label.mjs";
+import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
 import { renderFigure } from "./figure.mjs";
 
 const require = createRequire(import.meta.url);
@@ -122,9 +123,11 @@ function findMathEnd(src, delimiter, start, max) {
 }
 
 // line：公式在正文里的行号（从 0 数），给后台的报错列表定位用；不影响输出
+// 公式里的颜色名换成网站自己的颜色（和作图、正文同一套，深色模式跟着换）
+const TEX_COLOR = new RegExp(`(style="(?:[^"]*;)?)color:(${TEXT_COLORS.join("|")})(?=[;"])`, "g");
 function renderTex(tex, displayMode, env, line) {
   try {
-    return katex.renderToString(tex, { displayMode, throwOnError: true, strict: false, output: "html" });
+    return katex.renderToString(tex, { displayMode, throwOnError: true, strict: false, output: "html" }).replace(TEX_COLOR, "$1color:var(--tx-$2)");
   } catch (err) {
     const message = err.message.split("\n")[0];
     env.warnings?.push(`公式有误：${message}\n      ${tex.trim().slice(0, 80)}`);
@@ -195,6 +198,7 @@ export function createMarkdown({ lines = false } = {}) {
 
   semanticBlocks(md);
   crossRefs(md);
+  textStyles(md);
 
   if (lines) {
     // 顶层的块和语义块里的第一层都带行号（后台同步滚动用）
@@ -253,6 +257,28 @@ export function createMarkdown({ lines = false } = {}) {
   };
 
   return md;
+}
+
+// 正文的颜色和字号：[文字]{red large}（名字见 scripts/text-style.mjs）。别的 [文字]{…} 原样显示
+function textStyles(md) {
+  md.inline.ruler.before("link", "text_style", (state, silent) => {
+    const { src, pos, posMax } = state;
+    if (src.charCodeAt(pos) !== 0x5b) return false;
+    const end = state.md.helpers.parseLinkLabel(state, pos);
+    if (end <= pos + 1) return false;
+    const style = styleAt(src, end + 1);
+    if (!style || end + 1 + style.length > posMax) return false;
+    if (!silent) {
+      state.push("text_style_open", "span", 1).attrSet("class", styleClass(style));
+      state.pos = pos + 1;
+      state.posMax = end;
+      state.md.inline.tokenize(state);
+      state.push("text_style_close", "span", -1);
+      state.posMax = posMax;
+    }
+    state.pos = end + 1 + style.length;
+    return true;
+  });
 }
 
 // ============================================================
@@ -575,6 +601,7 @@ function plainText(markdown) {
     .replace(/\[\[[^\]|\n]*\|([^\]\n]*)\]\]/g, "$1")
     .replace(/\[\[#?([^\]\n]*)\]\]/g, "$1")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^[\]]*)\]\{[A-Za-z]+(?: [A-Za-z]+)?\}/g, "$1")
     .replace(/^#+\s*/gm, "")
     .replace(/[*_`>|#-]/g, " ")
     .replace(/\s+/g, " ")

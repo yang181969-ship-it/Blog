@@ -4,10 +4,13 @@
 //   右边没有结尾时，光标在行内公式 $…$ 里、右边只隔着空格就是收尾的 $：跳到 $ 后面
 //   光标左边只有空白（行首）时不跳，Tab 照常缩进；找不到可跳的位置也照常缩进
 // 后台编辑器（admin.js）和测试（writing.test.mjs）共用
+import { styleAt } from "../scripts/text-style.mjs";
+
 const RIGHT_DELIM = /^\\right(?:\\[A-Za-z]+|\\[{}|]|[.)\]|/<>])/;
 const LEFT_DELIM = /^\\left(?:\\[A-Za-z]+|\\[{}|]|[.(\[|/<>])/;
 
 // line：这一行的文字；col：光标在行里的位置。返回跳到的位置，不跳返回 -1
+//   跳出 [文字]{red} 的 ] 时连后面的 {red} 一起跳过
 export function jumpOutTarget(line, col) {
   if (!line.slice(0, col).trim()) return -1;
   let depth = 0;
@@ -28,6 +31,7 @@ export function jumpOutTarget(line, col) {
     if (close) {
       if (depth > 0) { depth--; i += close - 1; continue; }
       const to = i + close;
+      if (ch === "]" && close === 1) return to + (styleAt(line, to)?.length || 0);
       return ch === "}" && line[to] === "{" ? to + 1 : to;
     }
   }

@@ -8,6 +8,7 @@
   <script>window.ADMIN_BASE = __BASE__;</script>
   <link rel="icon" href="/favicon-32.png" type="image/png">
   <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="__KATEX__">
   <link rel="stylesheet" href="admin.css">
   <script type="module" src="admin.js"></script>
 </head>
@@ -94,38 +95,11 @@
           <label class="wide">摘要<input name="summary" placeholder="不写就取正文第一段"></label>
         </div>
       </form>
-      <div class="math-tools">
-        <button type="button" class="btn small" id="insert-vector">插入向量</button>
-        <select id="vector-form" aria-label="本次向量形式">
-          <option value="boldsymbol">粗斜体</option>
-          <option value="vec">短箭头</option>
-          <option value="overrightarrow">长箭头</option>
-        </select>
-        <button type="button" class="btn small" id="insert-matrix">矩阵</button>
-        <select id="insert-symbol" aria-label="插入数学符号">
-          <option value="">符号</option>
-          <option value="diff">微分 d</option>
-          <option value="euler">自然常数 e</option>
-          <option value="imaginary">虚数单位 i</option>
-          <option value="leq">小于等于</option>
-          <option value="geq">大于等于</option>
-          <option value="emptyset">空集</option>
-        </select>
-        <select id="insert-block" aria-label="插入语义块" title="插入语义块；选中几行文字时，把它们包成块">
-          <option value="">插入块</option>
-          <option value="definition">定义</option>
-          <option value="lemma">引理</option>
-          <option value="theorem">定理</option>
-          <option value="proof">证明</option>
-          <option value="proof {status=sketch}">证明概要</option>
-          <option value="proof {status=attempt}">证明尝试</option>
-          <option value="proof {status=heuristic}">直觉解释</option>
-          <option value="result">结论（加框）</option>
-          <option value="figure">插图</option>
-        </select>
-        <button type="button" class="btn small" id="open-board" aria-haspopup="dialog" title="打开画板：用鼠标作图，画好放进文章">画板</button>
+      <div class="math-tools" id="tools" role="toolbar" aria-label="改选中的内容">
+        <!-- 字号、字体、颜色、快捷方式、插入块：toolbar.js 按 toolbar-items.js 生成，放在这里 -->
+        <button type="button" class="btn small" id="open-board" data-after-menus aria-haspopup="dialog" title="打开画板：用鼠标作图，画好放进文章">画板</button>
         <a class="btn small ghost" href="cheatsheet/" target="_blank" rel="noopener" title="所有缩写、自动替换和命令的写法与效果">缩写表</a>
-        <a class="btn small ghost" href="figures/" target="_blank" rel="noopener" title="插图代码的所有写法：点、线、圆、样式、动画，每条都有图">作图速查</a>
+        <span class="tool-hint" role="status"></span>
         <button type="button" class="btn small ghost" id="open-writing" aria-haspopup="dialog">写作偏好</button>
         <button type="button" class="btn small" id="normalize-paste" hidden></button>
       </div>

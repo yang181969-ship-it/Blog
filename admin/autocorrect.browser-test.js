@@ -93,6 +93,8 @@ const CASES = [
   ["$x", [["，"], "{BS}"], "$x，|"],
   // 偏好关掉
   ["中文", ",", "中文,|", { autocorrect: false }],
+  ["这是[重点]{red}", ",", "这是[重点]{red}，|"],
+  ["see [x]{red}", ",", "see [x]{red},|"],
   ["$x", ["，"], "$x，|", { autocorrect: false }],
   ["$a", "<=", "$a<=|", { expand: false }],
   ["$a", "<=", "$a \\leq |", { leq: "leq" }],

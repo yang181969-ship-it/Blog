@@ -82,8 +82,24 @@
   thead th { border-bottom-color: var(--line-strong); font-weight: 600; }
 }
 
+// 正文和公式里的颜色、字号：[文字]{red large}、\textcolor{red}{…}（scripts/text-style.mjs，后台工具栏自动写）
+//   颜色和作图同一套；绿、橙、黄在浅色纸上压深一点，当文字也看得清
+:root {
+  --tx-red: var(--fig-red); --tx-blue: var(--fig-blue); --tx-purple: var(--fig-purple); --tx-gray: var(--muted);
+  --tx-green: #2F7A40; --tx-orange: #A0590F; --tx-yellow: #85690A;
+}
+:root[data-mode="dark"] { --tx-green: var(--fig-green); --tx-orange: var(--fig-orange); --tx-yellow: var(--fig-yellow); }
+@each $c in red, blue, green, orange, purple, yellow, gray { .tx-#{"" + $c} { color: var(--tx-#{"" + $c}); } }
+[class*="tx-"] :is(strong, b) { color: inherit; }
+.tx-footnotesize { font-size: .8em; }
+.tx-small { font-size: .9em; }
+.tx-large { font-size: 1.2em; line-height: 1.3; }
+.tx-Large { font-size: 1.44em; line-height: 1.3; }
+.tx-LARGE { font-size: 1.728em; line-height: 1.3; }
+
 // 公式：不再套彩色框；过宽时在公式自己的区域里横向滚动，不撑破纸张
 .katex { font-size: 1.08em; }
+.katex svg { max-width: none; }   // _base.scss 的 max-width: 100% 会把 \vec 的箭头压成 0 宽
 .formula {
   margin: 1.1em 0;
   overflow-x: auto; overflow-y: hidden;
