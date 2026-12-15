@@ -136,7 +136,7 @@ export async function listEntries() {
     const rel = `entries/${e.discipline}/${e.id}.md`;
     const mine = refs.filter(r => r.id === e.id && r.from.path !== rel);
     return {
-      path: rel, id: e.id, discipline: e.discipline, title: e.title, en: e.en, aliases: e.aliases, kind: e.kind, tags: e.tags,
+      path: rel, id: e.id, discipline: e.discipline, title: e.title, en: e.en, aliases: e.aliases, kind: e.kind, tags: e.tags, links: e.links,
       posts: new Set(mine.filter(r => r.from.type === "post").map(r => r.from.path)).size,
       entries: new Set(mine.filter(r => r.from.type === "entry").map(r => r.from.path)).size,
       public: pub.has(e.id),

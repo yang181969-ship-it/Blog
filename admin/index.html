@@ -73,25 +73,24 @@
           <label class="grow">别名<input name="aliases" placeholder="引用时写哪个都能找到，逗号分开，如 高斯和, Gauss 和"></label>
         </div>
         <div class="row" data-only="entry">
-          <label class="grow">相关<input name="see" placeholder="相关条目的 id，逗号分开（没被文章引用的不公开）"></label>
-          <label class="grow">延伸阅读<input name="links" placeholder="外部链接，逗号分开"></label>
+          <label class="grow">相关<input name="see" placeholder="点一下从已有条目里选（没被文章引用的不公开）"></label>
+          <label class="grow">延伸阅读<input name="links" placeholder="点一下选用过的链接、自己的文章，或者粘贴网址"></label>
         </div>
         <div class="row" data-only="blog problem entry">
-          <label class="grow">标签<input name="tags" placeholder="用到的知识，逗号分开，如 数论, 高斯和"></label>
+          <label class="grow">标签<input name="tags" placeholder="点一下从已有标签里选，新标签直接写，逗号分开"></label>
         </div>
-        <div class="tag-picks" id="tag-picks" data-only="blog problem entry" aria-label="已有标签，点一下加入或去掉"></div>
         <div class="row" data-only="problem">
           <label class="grow">来源<input name="source" placeholder="例如 2026 年某联赛模拟、教练出题"></label>
           <label class="check" title="来源记不清、还没查证"><input type="checkbox" name="unverified">待核实</label>
           <label>难度<select name="difficulty"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
           <label>用时<input name="time" placeholder="40 分钟" size="8"></label>
-          <label>成文<input name="article" placeholder="整理成的文章 slug" size="14"></label>
+          <label>成文<input name="article" placeholder="整理成的文章" size="14"></label>
         </div>
         <div class="row more" id="more" hidden>
           <label>修订于<input name="updated" type="date"></label>
           <label>落款日期<input name="written" type="date"></label>
           <label>落款地点<input name="place" placeholder="上海"></label>
-          <label class="grow">延伸阅读<input name="related" placeholder="其他文章的 slug，逗号分开"></label>
+          <label class="grow">延伸阅读<input name="related" placeholder="点一下从已有文章里选"></label>
           <label class="wide">摘要<input name="summary" placeholder="不写就取正文第一段"></label>
         </div>
       </form>

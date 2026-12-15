@@ -271,7 +271,7 @@ function renderEntryPreview({ id, data, body }) {
     return { id: s, title: kb?.titleOf(s) || s, on: !!kb?.entries.has(s) && publicKb.has(s) };
   });
   if (id && see.some(s => s.id === id)) warnings.push("相关里写了这个条目自己");
-  const panel = kbPanelHtml({ title: data.title || "（未命名）", en: data.en, html, proof: "", see, links: listOf(data.links) }, { proseId: "prose" });
+  const panel = kbPanelHtml({ title: data.title || "（未命名）", en: data.en, html, proof: "", see, links: listOf(data.links) }, { proseId: "prose", bySlug });
   const ctx = { ...base, assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
   const seen = new Set();
   return {

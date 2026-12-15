@@ -15,6 +15,8 @@ import { mathTag, mathMarkTag } from "./tex-markdown.js";
 import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
 import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
 import { jumpOutTarget } from "./jump-out.js";
+import { linkLabel } from "../scripts/link-label.mjs";
+import { attachPicker, splitList as listOf } from "./picker.js";
 import { placeFigure } from "./board-core.js";
 import { FIGURE_TOOLS, figureTool, findFigure, insertAt } from "./figure-tools.js";
 import { HighlightStyle, syntaxHighlighting, ensureSyntaxTree } from "@codemirror/language";
@@ -826,7 +828,6 @@ const numberOf = path => (path || "").split("/").pop().replace(/\.md$/, "");
 const KB_KINDS = { definition: "定义", theorem: "定理", formula: "公式", notation: "记号" };
 // 条目 id：小写英文、数字、连字符；不写时按英文名生成
 const idFrom = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-const listOf = v => String(v || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean);
 
 function fillSelects() {
   F("discipline").innerHTML = options(taxonomy.disciplines, doc.kind === "problem" || doc.kind === "entry" ? "" : `<option value="diary">日记</option>`);
@@ -954,30 +955,49 @@ function syncKind() {
   $("#slug-prefix").textContent = { blog: "/notes/", diary: "/diary/", problem: "/problems/" }[kind] || "";
   F("title").placeholder = kind === "entry" ? "条目名称，如 二次 Gauss 和" : "标题";
   $("#date-label").textContent = kind === "problem" ? "记录于" : "日期";
-  renderTagPicks();
   metaSummary();
 }
 
-// 已有标签：同一区域（博客 / 杂题）用过的标签按使用次数排，点一下加入或去掉
-function renderTagPicks() {
-  const kind = formKind();
-  const box = $("#tag-picks");
-  if (kind === "diary") { box.innerHTML = ""; return; }
-  const count = new Map();
-  const others = kind === "entry" ? kbList.entries.map(e => ({ kind, path: e.path, tags: e.tags })) : posts;
-  for (const p of others) if (p.kind === kind && p.path !== doc.path) for (const t of p.tags) count.set(t, (count.get(t) || 0) + 1);
-  const mine = new Set(F("tags").value.split(/[,，、]/).map(s => s.trim()).filter(Boolean));
-  const all = [...new Set([...count.keys(), ...mine])].sort((a, b) => (count.get(b) || 0) - (count.get(a) || 0) || a.localeCompare(b, "zh"));
-  box.innerHTML = all.map(t => `<button type="button" data-tag="${esc(t)}" aria-pressed="${mine.has(t)}">${esc(t)}</button>`).join("");
-}
-$("#tag-picks").addEventListener("click", e => {
-  const b = e.target.closest("[data-tag]");
-  if (!b) return;
-  const list = F("tags").value.split(/[,，、]/).map(s => s.trim()).filter(Boolean);
-  const t = b.dataset.tag;
-  F("tags").value = (list.includes(t) ? list.filter(x => x !== t) : [...list, t]).join(", ");
-  F("tags").dispatchEvent(new Event("input", { bubbles: true }));
+// 点一下从已有的里面选（picker.js）：标签、条目的相关和延伸阅读、文章的延伸阅读、杂题的成文
+// 标签：同一区域（博客 / 杂题 / 知识库）用过的，按使用次数排
+attachPicker(F("tags"), {
+  chips: true,
+  empty: q => q ? `新标签「${q}」` : "还没有用过标签",
+  options() {
+    const kind = formKind(), count = new Map();
+    const others = kind === "entry" ? kbList.entries : posts.filter(p => p.kind === kind);
+    for (const p of others) if (p.path !== doc.path) for (const t of p.tags) count.set(t, (count.get(t) || 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh")).map(([value]) => ({ value }));
+  },
 });
+attachPicker(F("see"), {
+  empty: q => q ? `没有条目叫「${q}」` : "还没有别的条目",
+  options: () => kbList.entries.filter(e => e.path !== doc.path).map(e => ({
+    value: e.id, label: e.title, search: e.aliases.join(" "),
+    detail: [e.en, KB_KINDS[e.kind]].filter(Boolean).join(" · "),
+    group: taxonomy.disciplines[e.discipline] || e.discipline,
+  })).sort((a, b) => a.group.localeCompare(b.group, "zh")),
+});
+// 条目的延伸阅读：自己发布过的文章（写成 /notes/…/，侧栏里显示标题）、条目里用过的链接
+attachPicker(F("links"), {
+  empty: q => q ? "没有用过这个链接，直接写网址就行" : "还没有用过链接，粘贴网址就行",
+  options() {
+    const own = posts.filter(p => p.kind === "blog" && p.published && !p.draft && p.slug).map(p => ({ value: `/notes/${p.slug}/`, label: p.title, detail: p.date, group: "我的文章" }));
+    const used = new Map();
+    for (const e of kbList.entries) for (const url of e.links || []) {
+      if (!url.startsWith("/")) used.set(url, [...(used.get(url) || []), ...(e.path === doc.path ? [] : [e.title])]);
+    }
+    return [...own, ...[...used].map(([url, from]) => {
+      const { name, site } = linkLabel(url);
+      return { value: url, label: name || url, detail: [site, from.length && `「${from.join("」「")}」用过`].filter(Boolean).join(" · "), group: "条目里用过的链接" };
+    })];
+  },
+});
+const articleOptions = () => posts.filter(p => p.kind === "blog" && p.slug && p.path !== doc.path).map(p => ({
+  value: p.slug, label: p.title, detail: [taxonomy.disciplines[p.folder], p.date, p.draft && "草稿"].filter(Boolean).join(" · "),
+}));
+attachPicker(F("related"), { options: articleOptions, empty: q => q ? `没有文章匹配「${q}」` : "还没有别的文章" });
+attachPicker(F("article"), { options: articleOptions, single: true, empty: q => q ? `没有文章匹配「${q}」` : "还没有文章" });
 
 const snapshot = () => JSON.stringify({ ...readForm(), body: body() });
 // 新文章（还没有文件）写了标题、或者正文和起始模板不一样，才算有未保存的内容
@@ -1047,7 +1067,6 @@ async function autosave() {
 
 form.addEventListener("input", e => {
   if (e.target.name === "discipline" || e.target.name === "type") { syncKind(); updateCrumb(); }
-  if (e.target.name === "tags") renderTagPicks();
   changed();
 });
 form.addEventListener("submit", e => e.preventDefault());
@@ -1424,7 +1443,6 @@ async function loadList() {
     for (const [k, v] of Object.entries(keep)) if (v) selectValue(F(k), v);
   }
   renderList();
-  renderTagPicks();
 }
 
 function renderList() {

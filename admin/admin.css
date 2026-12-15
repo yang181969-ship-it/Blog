@@ -202,16 +202,38 @@ a.btn { color: inherit; text-decoration: none; }
 .check input { accent-color: var(--ink); }
 #add-taxonomy { width: 28px; padding: 0; font-size: 16px; }
 
-/* 已有标签：点一下加入或去掉；选中的是实心 */
-.tag-picks { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: -4px; }
-.tag-picks:empty { display: none; }
-.tag-picks button {
-  height: 22px; padding: 0 8px;
-  border: 1px solid var(--line-strong); border-radius: 11px;
-  background: none; color: var(--muted); font-size: 12px; cursor: pointer;
+/* 点进输入框展开的选择列表（picker.js）：一行一个，或者一片小标签；选中的打勾 / 实心 */
+.picker {
+  position: absolute; z-index: 20;
+  max-height: 264px; overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px; scrollbar-width: thin;
+  border: 1px solid var(--line-strong); border-radius: 6px;
+  background: var(--paper); color: var(--ink);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .14);
+  font-size: 13.5px;
 }
-.tag-picks button:hover { color: var(--ink); border-color: var(--ink); }
-.tag-picks button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.picker-group { padding: 6px 8px 2px 30px; color: var(--muted); font-size: 12px; }
+.picker-item {
+  position: relative; display: flex; align-items: baseline; gap: 10px;
+  padding: 5px 8px 5px 30px; border-radius: 4px; cursor: pointer;
+}
+.picker-item:hover { background: var(--hover); }
+.picker-item.is-active { background: var(--press); }
+.picker-item[aria-selected="true"]::before {
+  content: ""; position: absolute; left: 12px; top: .62em; width: 5px; height: 10px;
+  border: solid currentColor; border-width: 0 1.8px 1.8px 0; transform: rotate(42deg);
+}
+.picker-label { flex: none; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.picker-empty { margin: 0; padding: 6px 10px; color: var(--muted); font-size: 13px; }
+.picker--chips:not([hidden]) { display: flex; flex-wrap: wrap; gap: 5px 6px; padding: 8px; }
+.picker--chips .picker-item { padding: 2px 10px; border: 1px solid var(--line-strong); border-radius: 12px; color: var(--muted); font-size: 12.5px; }
+.picker--chips .picker-item:hover, .picker--chips .picker-item.is-active { color: var(--ink); border-color: var(--ink); }
+.picker--chips .picker-item[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.picker--chips .picker-item[aria-selected="true"]::before { content: none; }
+.picker--chips .picker-item.is-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.picker--chips .picker-label { max-width: none; }
+.picker--chips .picker-empty { padding: 0 2px; }
 .seg-choice { display: grid; gap: 4px; margin: 4px 0 6px; }
 .seg-choice label { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
 .seg-choice input { accent-color: var(--ink); }

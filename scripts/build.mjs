@@ -33,6 +33,7 @@ import MarkdownIt from "markdown-it";
 import katex from "katex";
 import * as sass from "sass";
 import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
+import { linkLabel } from "./link-label.mjs";
 import { renderFigure } from "./figure.mjs";
 
 const require = createRequire(import.meta.url);
@@ -774,7 +775,7 @@ export function publicEntries(posts, kb) {
 
 // 侧栏里一个知识库条目的样子：名称 + 英文名、正文、证明（默认折叠）、相关（没公开的是灰色、不能点）、延伸阅读
 //   网站（panelData）和写作后台的条目预览共用；proofOpen：后台预览里证明直接展开
-export function kbPanelHtml({ title, en, html, proof, see, links }, { proofOpen = false, proseId = "" } = {}) {
+export function kbPanelHtml({ title, en, html, proof, see, links }, { proofOpen = false, proseId = "", bySlug = null } = {}) {
   let h = `<h3 class="rnote-title">${escapeHtml(title)}${en ? `<span class="rnote-en">${escapeHtml(en)}</span>` : ""}</h3>` +
     `<div class="prose rnote-prose"${proseId ? ` id="${proseId}"` : ""}>${html}</div>`;
   if (proof) h += `<details class="rnote-proof"${proofOpen ? " open" : ""}><summary>证明</summary><div class="prose rnote-prose">${proof}</div></details>`;
@@ -785,9 +786,10 @@ export function kbPanelHtml({ title, en, html, proof, see, links }, { proofOpen 
   }
   if (links.length) {
     h += `<div class="rnote-meta"><span class="k">延伸阅读</span>${links.map(u => {
-      let host = u;
-      try { host = new URL(u).hostname.replace(/^www\./, ""); } catch { /* 不是网址就原样显示 */ }
-      return `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(host)}</a>`;
+      // 站内文章（/notes/…/）显示标题，外部链接显示页面名和网站
+      const post = bySlug?.get(u.match(/^\/(?:notes|diary)\/([^/]+)\/$/)?.[1]);
+      if (post) return `<a href="${escapeHtml(post.url)}">${escapeHtml(post.title)}</a>`;
+      return `<a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(linkLabel(u).text)}</a>`;
     }).join("、")}</div>`;
   }
   return h;
@@ -800,7 +802,7 @@ export function kbPreviewPage({ title, kind, panel }, ctx) {
   return page({ ctx, title: title || "新条目", path: "/kb-preview/", noindex: true, content, bodyClass: "page-kb-preview" });
 }
 
-export function panelData(html, { kb, ext, publicKb }) {
+export function panelData(html, { kb, ext, publicKb, bySlug }) {
   if (!kb) return "";
   const on = id => publicKb.has(id) && kb.rendered.has(id);
   const nodes = closure(refsIn(html), node => {
@@ -816,7 +818,7 @@ export function panelData(html, { kb, ext, publicKb }) {
       if (!e || !r) continue;
       data.kb[key] = {
         title: e.title, kind: KB_KINDS[e.kind],
-        panel: kbPanelHtml({ ...e, html: r.html, proof: r.proof, see: e.see.map(id => ({ id, title: kb.titleOf(id), on: on(id) })) }),
+        panel: kbPanelHtml({ ...e, html: r.html, proof: r.proof, see: e.see.map(id => ({ id, title: kb.titleOf(id), on: on(id) })) }, { bySlug }),
       };
     } else {
       const x = ext?.get(key);
