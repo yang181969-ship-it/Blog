@@ -862,7 +862,9 @@
   var figSizer = window.ResizeObserver ? new ResizeObserver(function (entries) {
     entries.forEach(function (e) {
       var fig = e.target.closest(".fig"), w = e.contentRect.width;
-      if (fig && w) fig.style.setProperty("--fig-k", (Number(fig.dataset.w) / w).toFixed(3));
+      if (!fig || !w) return;
+      if (e.target === fig) { if (Number(fig.dataset.fitW) !== fig.clientWidth) fitFigure(fig); }
+      else fig.style.setProperty("--fig-k", (Number(fig.dataset.w) / w).toFixed(3));
     });
   }) : null;
   var FIG_ICON = {
@@ -873,12 +875,31 @@
     pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>'
   };
 
+  // 标签有最小字号，图缩得太窄时标签会互相压住：压住 3 对以上的静态图加 .fig-wide，
+  // 保持 FIG_WIDE 的宽度（和电脑上的比例一样），在自己的区域里横向滑动（_figure.scss）
+  var FIG_WIDE = 480;
+  function fitFigure(fig) {
+    var stage = $(".fig-stage", fig), w = fig.clientWidth;
+    if (!stage || !w || fig.classList.contains("fig-anim")) return;
+    fig.dataset.fitW = w;
+    fig.classList.remove("fig-wide");
+    if (w >= FIG_WIDE * (parseFloat(getComputedStyle(fig).getPropertyValue("--fig-s")) || 1)) return;
+    var r = $$(".fig-lb", stage).map(function (e) { return e.getBoundingClientRect(); }), hit = 0;
+    for (var i = 0; i < r.length; i++) for (var j = i + 1; j < r.length; j++) {
+      if (Math.min(r[i].right, r[j].right) - Math.max(r[i].left, r[j].left) > 1 &&
+          Math.min(r[i].bottom, r[j].bottom) - Math.max(r[i].top, r[j].top) > 1) hit++;
+    }
+    if (hit >= 3) fig.classList.add("fig-wide");
+  }
+
   function initFigures(root) {
     $$(".fig", root).forEach(function (fig) {
       if (fig.dataset.ready) return;
       fig.dataset.ready = "1";
       if (figSizer) $$(".fig-stage", fig).forEach(function (stage) { figSizer.observe(stage); });
       if (Number(fig.dataset.steps)) figPlayer(fig);
+      fitFigure(fig);
+      if (figSizer) figSizer.observe(fig);   // 转屏、拖宽窗口后重新判断
     });
   }
   window.blogFigures = { init: initFigures };
@@ -1015,16 +1036,18 @@
 
   // ============================================================
   // 结论块（.sb-result）里的长公式：缩小到放得下，最小 70%，再长就照常横向滚动
+  // 带编号的公式（.numbered）：只差一点放不下（不到 15%）时缩小，再长就保持原大小横向滚动
   //   先恢复原大小量出公式宽度，放不下就按比例缩小整段公式（.formula 的字号）
   //   只在容器宽度变了、字体加载完时重算；右侧栏、后台预览里新放进来的调用 window.blogFit.init(容器)
   // ============================================================
-  var FIT_MIN = 0.7;
+  var FIT_MIN = 0.7, FIT_NUMBERED = 0.85;
   function fitFormula(f) {
     var d = $(".katex-display", f), avail = f.clientWidth;
     if (!d || !avail) return;
     f.style.fontSize = "";
     var w = d.offsetWidth;   // .katex-display 是 min-width: max-content，放不下时就是公式本身的宽度
-    if (w > avail + 1) f.style.fontSize = Math.max(FIT_MIN, Math.floor(avail / w * 1000) / 1000) + "em";
+    var k = Math.floor(avail / w * 1000) / 1000;
+    if (w > avail && (k >= FIT_NUMBERED || f.closest(".sb-result"))) f.style.fontSize = Math.max(FIT_MIN, k) + "em";
     f.dataset.fitW = avail;
   }
   var fitSizer = window.ResizeObserver ? new ResizeObserver(function (entries) {
@@ -1034,7 +1057,7 @@
     });
   }) : null;
   function initFit(root) {
-    $$(".sb-result .formula", root).forEach(function (f) {
+    $$(".sb-result .formula, .formula.numbered", root).forEach(function (f) {
       if (f.dataset.fit) return;
       f.dataset.fit = "1";
       if (fitSizer) fitSizer.observe(f); else fitFormula(f);
@@ -1045,6 +1068,9 @@
   initFigures(document);
   initFit(document);
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(function () { $$(".formula[data-fit]").forEach(fitFormula); });
+    document.fonts.ready.then(function () {
+      $$(".formula[data-fit]").forEach(fitFormula);
+      $$(".fig[data-ready]").forEach(fitFigure);
+    });
   }
 })();

@@ -72,8 +72,6 @@
   text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px;
   &:hover { color: var(--ink); text-decoration-color: currentColor; }
 }
-.flat .item .d { grid-row: 1; }
-
 .empty, .count { font: 13px var(--f-ui); color: var(--muted); text-align: center; margin: 2.4em 0 0; }
 .empty { margin: 2.4em 0; }
 

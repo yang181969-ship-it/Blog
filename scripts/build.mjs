@@ -212,8 +212,11 @@ export function createMarkdown({ lines = false } = {}) {
 
   md.renderer.rules.math_inline = (tokens, idx, _o, env) =>
     renderTex(tokens[idx].content, tokens[idx].meta.display, env, tokens[idx].meta.line);
-  md.renderer.rules.math_block = (tokens, idx, _o, env) =>
-    `<div class="formula"${lineAttr(tokens[idx])}>${renderTex(tokens[idx].content, true, env, tokens[idx].map[0])}</div>\n`;
+  // 写了 \tag 的公式加 numbered：右边给编号留出位置（_reader.scss）
+  md.renderer.rules.math_block = (tokens, idx, _o, env) => {
+    const html = renderTex(tokens[idx].content, true, env, tokens[idx].map[0]);
+    return `<div class="formula${html.includes('class="katex-tag"') ? " numbered" : ""}"${lineAttr(tokens[idx])}>${html}</div>\n`;
+  };
 
   // ```figure 代码块：插图（scripts/figure.mjs 画成 SVG）；其他代码块照常
   //   插图代码的错误：正式构建记进警告；后台另外记进 env.errors（带正文行号，编辑器里标红）
@@ -584,10 +587,10 @@ function countWords(text) {
   return cjk + latin;
 }
 
-// 摘要：文件头写了 summary 就用它，否则取正文第一段（保留行内公式）
+// 摘要：文件头写了 summary 就用它，否则取正文第一段（保留行内公式），到紧跟着的下一个 ## 标题为止
 function firstParagraph(markdown) {
   for (const block of markdown.split(/\n\s*\n/)) {
-    const t = block.replace(/^:::.*$/gm, "").trim();   // 文章以语义块开头：去掉 ::: 行，取块里的第一段
+    const t = block.replace(/^:::.*$/gm, "").trim().replace(/\n#{1,6}\s[\s\S]*$/, "").trim();   // 文章以语义块开头：去掉 ::: 行，取块里的第一段
     if (!t || /^(#|\$\$|\\\[|```|\||>|-\s|\d+\.\s|!\[)/.test(t)) continue;
     return t;
   }
