@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, parseTags } from "./build.mjs";
+import { leadText } from "./problem.mjs";
 import { writingPreferences } from "../admin/writing.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -244,10 +245,10 @@ export async function listPosts() {
     .filter(file => !path.basename(file).startsWith("_"))
     .map(file => {
       const rel = toPosix(path.relative(ROOT, file));
-      const { kind, folder, data } = describe(rel, fs.readFileSync(file, "utf8"));
+      const { kind, folder, data, body } = describe(rel, fs.readFileSync(file, "utf8"));
       return {
         path: rel, kind, folder,
-        title: data.title || path.basename(rel, ".md"),
+        title: data.title || (kind === "problem" && leadText(body)) || path.basename(rel, ".md"),   // 杂题可以不写标题，显示题目的第一句
         slug: kind === "problem" ? "" : data.slug || "",
         number: kind === "problem" ? path.posix.basename(rel, ".md") : "",
         type: data.type || "",

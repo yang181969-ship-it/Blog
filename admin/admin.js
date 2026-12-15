@@ -930,7 +930,7 @@ function syncKind() {
   form.dataset.kind = kind;
   for (const el of document.querySelectorAll("[data-only]")) el.hidden = !el.dataset.only.split(" ").includes(kind);
   $("#slug-prefix").textContent = { blog: "/notes/", diary: "/diary/", problem: "/problems/" }[kind] || "";
-  F("title").placeholder = kind === "entry" ? "条目名称，如 二次 Gauss 和" : "标题";
+  F("title").placeholder = { entry: "条目名称，如 二次 Gauss 和", problem: "标题可以不写；有名字的题才写，如 巴塞尔问题" }[kind] || "标题";
   $("#date-label").textContent = kind === "problem" ? "记录于" : "日期";
   metaSummary();
 }
@@ -1053,9 +1053,9 @@ const FOLD_KEY = "admin-meta-folded";
 function metaSummary() {
   const title = F("title").value.trim();
   const t = $("#meta-sum .ms-title");
-  t.textContent = title || "（无标题）";
-  t.classList.toggle("is-empty", !title);
   const kind = formKind();
+  t.textContent = title || (kind === "problem" ? (doc.path ? `杂题 ${numberOf(doc.path)}` : "新杂题") : "（无标题）");
+  t.classList.toggle("is-empty", !title && kind !== "problem");
   const pick = name => { const sel = F(name); const o = sel && sel.selectedOptions[0]; return o && o.value ? o.textContent.trim() : ""; };
   const parts = [];
   if (kind === "entry") parts.push(pick("discipline"), pick("kbkind"), F("kbid").value.trim() || F("kbid").placeholder);
@@ -1334,7 +1334,7 @@ async function save({ auto = false } = {}) {
   try {
     const out = await api("save", { path: doc.path, kind, folder, data, body: sent });
     doc = { ...doc, path: out.path, kind, folder, data };
-    if (kind === "problem") F("slug").value = numberOf(out.path);   // 新杂题：显示分到的编号
+    if (kind === "problem") { F("slug").value = numberOf(out.path); metaSummary(); }   // 新杂题：显示分到的编号
     saved = JSON.stringify({ ...readForm(), body: sent });
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
     saving = false;
@@ -1535,7 +1535,10 @@ function newPost(kind) {
   if (kind === "problem") data.status = "unsolved";
   const initial = kind === "problem" ? PROBLEM_TEMPLATE : "";
   setDoc({ path: null, kind, folder, data, published: false, initial }, initial);
-  F("title").focus();
+  if (kind === "problem") {   // 杂题不用起标题，光标直接放到「题目」下面
+    view.dispatch({ selection: { anchor: initial.indexOf("\n") + 1 } });
+    view.focus();
+  } else F("title").focus();
 }
 
 $("#btn-list").addEventListener("click", () => openDrawer());
@@ -1715,7 +1718,7 @@ const delDlg = $("#delete");
 function openDelete() {
   if (doc.kind === "entry") return openDeleteEntry();
   $("#delete-title").textContent = "删除文章";
-  const title = F("title").value.trim() || "这篇文章";
+  const title = F("title").value.trim() || (doc.kind === "problem" && doc.path ? `杂题 ${numberOf(doc.path)}` : "这篇文章");
   const slug = F("slug").value.trim();
   const url = `${$("#slug-prefix").textContent}${slug}/`;
   let text;

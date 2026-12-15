@@ -84,7 +84,7 @@ function allRefs(kb) {
     const text = fs.readFileSync(file, "utf8");
     let data = {}, body = text;
     try { ({ data, body } = parseFrontMatter(text, rel)); } catch { /* 写了一半：整个当正文 */ }
-    const from = { type: "post", path: rel, title: data.title || path.basename(rel, ".md"), draft: isDraft(data) };
+    const from = { type: "post", path: rel, title: data.title || (rel.startsWith("content/problems/") ? "杂题 " : "") + path.basename(rel, ".md"), draft: isDraft(data) };
     for (const r of refsInSource(body.replace(/^\n+/, ""))) if (!r.target.includes("#")) refs.push({ ...r, from });
   }
   for (const e of kb.entries.values()) {

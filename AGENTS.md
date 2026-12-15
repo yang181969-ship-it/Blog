@@ -44,9 +44,12 @@ content/_taxonomy.json            学科（disciplines）和类型（types）：
 content/notes/<学科>/*.md          博客，只有一层文件夹，文件夹名就是学科。YAML 文件头：
                                   title / slug / date / updated / type（必填）/ tags / summary / related / written / place
 content/notes/_legacy.json        旧站笔记路径 → slug，用来生成 redirects.json（主站读）
-content/problems/0001.md          杂题，文件名是 4 位编号（就是网址）。文件头：title / date / discipline / status（solved | unsolved）
+content/problems/0001.md          杂题，文件名是 4 位编号（就是网址）。文件头：date / discipline / status（solved | unsolved）
+                                  / title（可以不写，有名字的题才写，如「巴塞尔问题」）
                                   / tags / source / sourceVerified: false（待核实）/ difficulty（1–5）/ time / article（成文的 slug）
-                                  正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记（都直接显示，不折叠）
+                                  正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记（都直接显示，不折叠）。
+                                  列表不显示标题，直接显示编号和「## 题目」的内容（最多约四行，再长渐隐）；没写标题时，
+                                  搜索、浏览器标签用「杂题 0001：」加题目第一句（scripts/problem.mjs）
 content/diary/*.md                日记（同样的文件头；_示例.md 是模板）
 src/templates/                    页面模板：{{ x }} 转义、{{{ x }}} 原样、{{> partial }}
 src/scss/                         样式，入口 main.scss

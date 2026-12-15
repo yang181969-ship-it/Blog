@@ -36,6 +36,7 @@ import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
 import { linkLabel } from "./link-label.mjs";
 import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
 import { renderFigure } from "./figure.mjs";
+import { listSource, leadOf, leadText, hideMath } from "./problem.mjs";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -628,7 +629,7 @@ function firstParagraph(markdown) {
 // ============================================================
 // 读取内容：博客（content/notes/<学科>/*.md）、日记（content/diary/*.md）、杂题（content/problems/0001.md）
 //   博客：学科 = 所在文件夹；文件头 title / slug / date / type 必填，tags / updated / summary / related / written / place 可选
-//   杂题：文件名就是编号；文件头 title / discipline / date 必填，tags / status / source / sourceVerified /
+//   杂题：文件名就是编号；文件头 discipline / date 必填，title（有名字的题才写，列表里只显示题目）/ tags / status / source / sourceVerified /
 //         difficulty / time / article / updated 可选；正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记 分段
 //   学科、类型的中文名在 content/_taxonomy.json；以 _ 开头的文件不发布（模板、说明）
 //   文件头写了 draft: true 的是草稿：正式构建跳过（也不检查），只在后台里预览
@@ -657,7 +658,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
   const where = `content/${KIND_DIR[kind]}/${rel}`;
   const { disciplines, types } = taxonomy;
 
-  if (!data.title) throw new Error(`${where}：文件头缺少 title`);
+  if (!data.title && kind !== "problem") throw new Error(`${where}：文件头缺少 title`);
   if (!DATE.test(data.date || "")) throw new Error(`${where}：date 要写成 2026-04-19 这样的格式`);
   if (data.updated && !DATE.test(data.updated)) throw new Error(`${where}：updated 要写成 2026-04-19 这样的格式`);
 
@@ -684,13 +685,17 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
 
   const env = { headings: [], warnings: [], errors: [], blocks: [], kb, xrefs: markdown === md ? null : [] };
   const html = markdown.render(body, env);
-  const summarySource = data.summary || firstParagraph(kind === "problem" ? body.replace(/^\s*##\s*题目\s*\n/, "") : body);
+  const isProblem = kind === "problem";
+  const summarySource = data.summary || (isProblem ? listSource(body) : firstParagraph(body));
+  const lead = isProblem ? leadText(body) : "";
   const text = plainText(body);
   env.warnings.forEach(w => warnings.push(`${where}：${w}`));
 
   return {
     kind,
-    title: data.title,
+    title: data.title || `杂题 ${slug}${lead ? `：${lead}` : ""}`,   // 没写标题的杂题：搜索、浏览器标签、引用里用这个
+    name: data.title || "",
+    leadHtml: isProblem ? md.renderInline(leadOf(body), { warnings: [] }) : "",
     slug,
     number: kind === "problem" ? slug : "",
     date: data.date,
@@ -717,8 +722,9 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     xrefs: env.xrefs || [],
     mathErrors: env.errors,
     blocks: env.blocks,
-    summaryHtml: md.renderInline(summarySource, { warnings: [] }),
-    summaryText: plainText(summarySource),
+    // 杂题列表直接显示题目，要按段落排；其余摘要是一行文字
+    summaryHtml: isProblem ? md.render(summarySource, { headings: [], warnings: [], errors: [], blocks: [] }) : md.renderInline(summarySource, { warnings: [] }),
+    summaryText: plainText(isProblem ? hideMath(summarySource) : summarySource),
     text,
     words: countWords(text),
     where,
@@ -856,8 +862,8 @@ export function panelData(html, { kb, ext, publicKb, bySlug }) {
   return `<script type="application/json" id="rn-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
 }
 
-// 索引、搜索里显示的归属：博客「数学 · 专题」，杂题「杂题 · 0001」，日记「日记」
-export const placeLabel = p => p.kind === "diary" ? "日记" : p.kind === "problem" ? `杂题 · ${p.number}` : `${p.disciplineName} · ${p.typeName}`;
+// 索引、搜索里显示的归属：博客「数学 · 专题」，杂题「杂题 · 0001」（没写标题的，标题里已经有编号，只写「杂题」），日记「日记」
+export const placeLabel = p => p.kind === "diary" ? "日记" : p.kind === "problem" ? (p.name ? `杂题 · ${p.number}` : "杂题") : `${p.disciplineName} · ${p.typeName}`;
 
 function loadPosts(kind, taxonomy, warnings, kb) {
   const base = KIND_DIR[kind];
@@ -965,6 +971,8 @@ function page({ title, description, path: pagePath, canonical, noindex = false, 
 // 构建时按「最新在前」输出完整列表；换分类 / 排序时由 app.js 用页内 JSON 重新渲染（同样的结构）
 // ============================================================
 const SORTS = { new: "最新在前", old: "最早在前", updated: "最近修订", title: "按标题", num: "按编号" };
+// 「按编号」只给杂题；杂题大多没有标题，不给「按标题」
+const sortHidden = (key, cat) => key === (cat === "problems" ? "title" : "num");
 const defaultSort = cat => cat === "problems" ? "num" : "new";
 // 二级筛选：博客是类型（?type=），杂题是状态（?status=）
 const typeParam = cat => cat === "problems" ? "status" : "type";
@@ -1000,7 +1008,7 @@ function catNav({ disciplines, types }, posts, cat) {
 function sortNav(cat) {
   const sort = defaultSort(cat);
   return `<nav class="nav-group" aria-label="排序"><h2 class="nav-title">排序</h2><ul class="nav-list">${Object.entries(SORTS).map(([key, label]) =>
-    `<li${key === "num" && cat !== "problems" ? " hidden" : ""}><button type="button" class="nav-link" data-sort="${key}" aria-pressed="${key === sort}">${label}</button></li>`).join("")}</ul></nav>`;
+    `<li${sortHidden(key, cat) ? " hidden" : ""}><button type="button" class="nav-link" data-sort="${key}" aria-pressed="${key === sort}">${label}</button></li>`).join("")}</ul></nav>`;
 }
 
 // 列表右侧的小字：当前视图里没体现出来的归属（全部博客里显示「数学 · 专题」，学科页只显示类型）
@@ -1012,8 +1020,13 @@ function itemLabel(post, cat) {
 
 function listItem(post, cat) {
   const label = itemLabel(post, cat);
-  const title = post.kind === "problem" ? `<span class="no">${post.number}</span>${escapeHtml(post.title)}` : escapeHtml(post.title);
-  return `<li><a class="item" href="${post.url}"><span class="t">${title}</span>` +
+  // 杂题：上面一行小字（编号、状态、学科、日期），下面直接是题目，太长的由样式截断
+  if (post.kind === "problem") {
+    return `<li><a class="item prob" href="${post.url}"><span class="d"><span class="no">${post.number}</span>` +
+      `${label ? `<span class="k">${escapeHtml(label)}</span>` : ""}<time datetime="${post.date}">${formatDate(post.date)}</time></span>` +
+      `<div class="q">${post.summaryHtml}</div></a></li>`;
+  }
+  return `<li><a class="item" href="${post.url}"><span class="t">${escapeHtml(post.title)}</span>` +
     (post.summaryHtml ? `<span class="s">${post.summaryHtml}</span>` : "") +
     `<span class="d">${label ? `<span class="k">${escapeHtml(label)}</span>` : ""}<time datetime="${post.date}">${formatDate(post.date.slice(5))}</time></span></a></li>`;
 }
@@ -1100,7 +1113,7 @@ export function postPage(post, ctx) {
   const backUrl = post.kind === "diary" ? "/diary/" : isProblem ? "/problems/" : "/";
 
   const catLine = post.kind === "diary" ? `<a href="/diary/">日记</a>`
-    : isProblem ? `<a href="/problems/">杂题</a> · <span class="no">${post.number}</span>`
+    : isProblem ? `<a href="/problems/">杂题</a>`
     : `<a href="${catUrl(post.discipline)}">${escapeHtml(post.disciplineName)}</a> · ` +
       `<a href="${escapeHtml(`${catUrl(post.discipline)}?type=${post.type}`)}">${escapeHtml(post.typeName)}</a>`;
   const verb = isProblem ? "记录于" : "发布于";
@@ -1142,10 +1155,11 @@ export function postPage(post, ctx) {
   const section = (title, items) => items.length
     ? `<section class="after" aria-label="${title}"><h2>${title}</h2><ul>${items.join("")}</ul></section>` : "";
   const after = section("延伸阅读", related.map(r => `<li><a href="${r.url}">${escapeHtml(r.title)}</a></li>`)) +
-    section("相关杂题", fromProblems.map(p => `<li><a href="${p.url}"><span class="no">${p.number}</span>${escapeHtml(p.title)}</a></li>`));
+    section("相关杂题", fromProblems.map(p => `<li><a href="${p.url}"><span class="no">${p.number}</span>${p.name ? escapeHtml(p.name) : p.leadHtml}</a></li>`));
 
   const content = render("post", {
     note: post,
+    titleHtml: !isProblem ? escapeHtml(post.title) : post.name ? `<span class="no">${post.number}</span> ${escapeHtml(post.name)}` : post.number,
     backUrl,
     backText: isProblem ? "杂题索引" : "文章索引",
     tocNav: toc,
@@ -1160,7 +1174,7 @@ export function postPage(post, ctx) {
 
   return page({
     ctx,
-    title: isProblem ? `${post.number} ${post.title}` : post.title,
+    title: post.name && isProblem ? `${post.number} ${post.name}` : post.title,
     description: post.summaryText.slice(0, 120),
     path: post.url,
     content: content + panelData(post.html, ctx),

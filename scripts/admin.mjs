@@ -31,6 +31,7 @@ import * as store from "./admin-store.mjs";
 import * as kbStore from "./admin-kb.mjs";
 import katex from "katex";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
+import { leadOf } from "./problem.mjs";
 import { SAMPLE_TEX } from "../admin/toolbar-items.js";
 import { figureSheetPage } from "./admin-figsheet.mjs";
 
@@ -160,9 +161,10 @@ let latestPreview = "";
 // 文章页的「相关杂题」要知道哪些杂题指向它。都只读文件头，不渲染
 const walkMd = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walkMd(path.join(dir, e.name)) : e.name.endsWith(".md") && !e.name.startsWith("_") ? [path.join(dir, e.name)] : []);
-const readHead = file => {
-  try { return parseFrontMatter(fs.readFileSync(file, "utf8"), file).data; } catch { return null; }   // 写了一半的文件跳过
+const readMd = file => {
+  try { return parseFrontMatter(fs.readFileSync(file, "utf8"), file); } catch { return null; }   // 写了一半的文件跳过
 };
+const readHead = file => readMd(file)?.data || null;
 function slugIndex() {
   const map = new Map();
   for (const [kind, dir] of [["blog", "notes"], ["diary", "diary"]]) {
@@ -177,9 +179,10 @@ function slugIndex() {
 }
 function problemIndex() {
   return walkMd(path.join(ROOT, "content", "problems")).map(file => {
-    const data = readHead(file);
+    const post = readMd(file);
     const number = path.basename(file, ".md");
-    return data && !isDraft(data) && data.article ? { number, title: data.title || number, article: data.article, url: `/problems/${number}/` } : null;
+    return post && !isDraft(post.data) && post.data.article
+      ? { number, name: post.data.title || "", leadHtml: previewMd.renderInline(leadOf(post.body), { warnings: [] }), article: post.data.article, url: `/problems/${number}/` } : null;
   }).filter(Boolean).sort((a, b) => a.number.localeCompare(b.number));
 }
 let bySlug = slugIndex();
@@ -195,7 +198,7 @@ const today = () => {
 function renderPreview({ path: rel, kind, folder, data, body }) {
   const warnings = [];
   const taxonomy = loadTaxonomy();
-  const fields = { ...data, title: data.title || "（未命名）" };
+  const fields = { ...data, title: data.title || (kind === "problem" ? "" : "（未命名）") };   // 杂题可以不写标题
   if (!fields.date) fields.date = today();
   let postRel;
   if (kind === "problem") {

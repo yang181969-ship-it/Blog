@@ -63,6 +63,24 @@
   }
   .k { margin-right: .9em; }
 }
+// 杂题：没有标题，上面一行小字（编号、状态、日期），下面直接是题目；最多约四行，放不下的末尾渐隐
+.item.prob {
+  display: block;
+  .d { display: flex; align-items: baseline; margin-bottom: .3em; }
+  .no { font-size: 14px; font-weight: 600; color: var(--ink); margin-right: .9em; }
+  time { margin-left: auto; }
+  .q {
+    font: 1em/1.75 var(--f-body); color: var(--ink);
+    max-height: 7.6em; overflow: hidden;
+    &.is-cut { -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+    > :first-child { margin-top: 0; }
+    > :last-child { margin-bottom: 0; }
+  }
+  .q :is(p, ul, ol) { margin: .25em 0; }
+  .q :is(ul, ol) { padding-left: 1.5em; }
+  .q .formula { margin: .35em 0; }
+}
+
 // 杂题编号：等宽数字，标题前面
 .no { font: 500 .82em var(--f-ui); font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--muted); margin-right: .7em; }
 

@@ -182,6 +182,7 @@
   var data = null, state = null;
   // 用 function 声明（会被提升）：下面的启动代码在这些函数之前就要调用它们
   function defaultSort(cat) { return cat === "problems" ? "num" : "new"; }
+  function sortHidden(key, cat) { return key === (cat === "problems" ? "title" : "num"); }   // 「按编号」只给杂题，杂题没有「按标题」
   function typeParam(cat) { return cat === "problems" ? "status" : "type"; }
   function typeTable(cat) { return cat === "problems" ? data.statuses : cat === "diary" ? {} : data.types; }
   // 「区」：博客（全部 + 各学科）、杂题、日记。标签只在同一区里切换时保留
@@ -198,7 +199,7 @@
     if (!has(typeTable(cat), type)) type = "";
     var tags = cat === "diary" ? [] : (q.get("tags") || "").split(",").map(function (t) { return t.trim(); }).filter(Boolean);
     var sort = q.get("sort");
-    if (!sort || !has(data.sorts, sort) || (sort === "num" && cat !== "problems")) sort = defaultSort(cat);
+    if (!sort || !has(data.sorts, sort) || sortHidden(sort, cat)) sort = defaultSort(cat);
     return { cat: cat, type: type, tags: tags, sort: sort };
   }
 
@@ -220,7 +221,7 @@
       tags: "tags" in patch ? patch.tags : sameArea ? state.tags : [],
       sort: patch.sort || (sameArea ? state.sort : defaultSort(cat)),
     };
-    if (next.sort === "num" && cat !== "problems") next.sort = defaultSort(cat);
+    if (sortHidden(next.sort, cat)) next.sort = defaultSort(cat);
     if (indexUrl(next) === indexUrl(state)) return;
     state = next;
     if (push) history.pushState(null, "", indexUrl(state));
@@ -261,17 +262,24 @@
     return s.cat ? data.types[p.ty] || "" : (data.cats[p.f] || "") + " · " + (data.types[p.ty] || "");
   }
 
+  // 题目放不下时末尾渐隐（样式里限制了高度）；窗口变宽、字体加载完都会重新判断
+  function markClamped(q) { q.classList.toggle("is-cut", q.scrollHeight > q.clientHeight + 2); }
+  var clampSizer = window.ResizeObserver ? new ResizeObserver(function (entries) {
+    entries.forEach(function (e) { markClamped(e.target); });
+  }) : null;
+
   var currentList = [];
   function renderIndex() {
     var s = state;
     var list = visible(s);
     var key = function (p) { return p.up || p.d; };
+    var tie = function (a, b) { return a.n && b.n ? a.n.localeCompare(b.n) : a.t.localeCompare(b.t, "zh"); };   // 同一天的：杂题按编号，文章按标题
     list.sort(function (a, b) {
       if (s.sort === "num") return a.n.localeCompare(b.n);
       if (s.sort === "title") return a.t.localeCompare(b.t, "zh");
-      if (s.sort === "old") return a.d.localeCompare(b.d) || a.t.localeCompare(b.t, "zh");
-      if (s.sort === "updated") return key(b).localeCompare(key(a)) || a.t.localeCompare(b.t, "zh");
-      return b.d.localeCompare(a.d) || a.t.localeCompare(b.t, "zh");
+      if (s.sort === "old") return a.d.localeCompare(b.d) || tie(a, b);
+      if (s.sort === "updated") return key(b).localeCompare(key(a)) || tie(a, b);
+      return b.d.localeCompare(a.d) || tie(a, b);
     });
     currentList = list;
 
@@ -279,10 +287,13 @@
     var item = function (p) {
       var date = s.sort === "updated" ? key(p) : p.d;
       var label = itemLabel(p, s);
-      return '<li><a class="item" href="' + p.u + '"><span class="t">' + (p.n ? '<span class="no">' + p.n + "</span>" : "") + esc(p.t) + "</span>" +
+      var time = '<time datetime="' + date + '">' + (grouped ? date.slice(5) : date).replace(/-/g, ".") + "</time>";
+      var k = label ? '<span class="k">' + esc(label) + "</span>" : "";
+      // 杂题不显示标题，直接显示题目
+      if (p.n) return '<li><a class="item prob" href="' + p.u + '"><span class="d"><span class="no">' + p.n + "</span>" + k + time + '</span><div class="q">' + p.s + "</div></a></li>";
+      return '<li><a class="item" href="' + p.u + '"><span class="t">' + esc(p.t) + "</span>" +
         (p.s ? '<span class="s">' + p.s + "</span>" : "") +
-        '<span class="d">' + (label ? '<span class="k">' + esc(label) + "</span>" : "") +
-        '<time datetime="' + date + '">' + (grouped ? date.slice(5) : date).replace(/-/g, ".") + "</time></span></a></li>";
+        '<span class="d">' + k + time + "</span></a></li>";
     };
 
     var html = "", years = [];
@@ -304,6 +315,7 @@
       html = '<ul class="list flat">' + list.map(item).join("") + "</ul>";
     }
     $("#list").innerHTML = html;
+    $$("#list .q").forEach(function (q) { if (clampSizer) clampSizer.observe(q); else markClamped(q); });
 
     // 年份导航（左栏）
     var yg = $("[data-years-group]");
@@ -335,7 +347,7 @@
     $$("[data-folder]").forEach(function (li) { li.classList.toggle("is-open", s.cat === li.dataset.folder); });
     $$("[data-sort]").forEach(function (b) {
       b.setAttribute("aria-pressed", String(b.dataset.sort === s.sort));
-      if (b.dataset.sort === "num") b.parentElement.hidden = s.cat !== "problems";
+      b.parentElement.hidden = sortHidden(b.dataset.sort, s.cat);
     });
 
     var name = parts.join(" · ");
@@ -373,6 +385,7 @@
     state = readIndexState();
     renderIndex();
     window.addEventListener("popstate", function () { state = readIndexState(); renderIndex(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { $$("#list .q").forEach(markClamped); });
   }
 
   // ============================================================
