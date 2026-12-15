@@ -16,6 +16,7 @@ export const FIGURE_DOCS = [
     { sig: "mid(A, B)", note: "中点。", pre: AB + "\nseg(A, B)", code: "M = mid(A, B) {red}" },
     { sig: "foot(P, l)", note: "点 $P$ 到直线 $l$ 的垂足。", pre: "A = (-1.5, 0)\nB = (1.5, 0.5)\nP = (0.2, 1.5)\nl = line(A, B)", code: "H = foot(P, l) {red}\nseg(P, H) {dashed}" },
     { sig: "intersect(a, b, n)", note: "$a$、$b$ 的第 $n$ 个交点（不写就是第 1 个）。直线和圆：顺着直线的方向（从 $A$ 到 $B$）排。两圆：从第一个圆心看向第二个，左边的是 1，右边的是 2。", pre: "A = (-1, 0)\nB = (1, 0)\nc = circle(A, 1.4) {faint}\nd = circle(B, 1.4) {faint}", code: "P = intersect(c, d, 1) {red}\nQ = intersect(c, d, 2) {blue}" },
+    { sig: "on(c, 40deg)、on(l, 0.3)", note: "圆或线上的点。圆、弧写方向角；直线、线段写比例：0 是 $A$，1 是 $B$，0.5 是中点。在画板里可以沿着圆或线拖动。", pre: CIRC + "\nB = (2.4, 0.8)\nl = seg(A, B)", code: "P = on(u, 130deg) {red}\nQ = on(l, 0.5) {blue}" },
     { sig: "other(a, b, P)", note: "两个交点里不是 $P$ 的那个。已经知道一个交点时，用它比数第几个更稳。", pre: CIRC + "\nl = line(A, (-1, 1)) {faint}", code: "P = other(u, l, A) {red}" },
     { sig: "rotate(P, O, θ)", note: "把 $P$ 绕 $O$ 逆时针转 $\\theta$；写负数就是顺时针。", pre: "O = (0, 0)\nP = (1.4, 0)\nseg(O, P)", code: "Q = rotate(P, O, 60deg) {red}\nseg(O, Q)" },
     { sig: "reflect(P, l)", note: "$P$ 关于直线 $l$ 的对称点。", pre: "A = (-1.5, 0)\nB = (1.5, 0.3)\nP = (0.2, 1)\nl = line(A, B)", code: "Q = reflect(P, l) {red}\nseg(P, Q) {dashed}" },

@@ -97,28 +97,43 @@ function objects(code) {
 }
 
 const FREE = "ABCDEFGKLNPQRSTUVW".split("");
-const NAMES = {
+export const NAMES = {
   free: FREE, cross: ["P", "Q", "R", "S", "T", "U", "V", "W"], mid: ["M", "N", "K", "L"], foot: ["H", "D", "E", "F"],
   incenter: ["I"], circumcenter: ["O"], orthocenter: ["H"], centroid: ["G"],
   line: ["l", "m", "n", "p", "q", "s"], circ: ["c", "d", "e", "w"],
 };
 const num = v => String(+v.toFixed(2));
 
+// 代码里用过的全部名字（包括循环里的 P_0、P_1……）
+export function usedNames(code) {
+  const used = new Set(evaluate(code.join("\n")).vars.keys());
+  for (const raw of code) { const m = /^\s*(?:for\b.*?:\s*)?([A-Za-z]\w*'*)\s*=/.exec(raw); if (m) used.add(m[1]); }
+  return used;
+}
+// 取一个没用过的名字：先按顺序挑，挑完了加下标
+export function freshName(prefs, used) {
+  let name = prefs.find(n => !used.has(n));
+  for (let i = 1; !name; i++) if (!used.has(`${prefs[0]}_${i}`)) name = `${prefs[0]}_${i}`;
+  used.add(name);
+  return name;
+}
+// 变换得到的点叫原来的名字加一撇：A → A'
+export function primedName(name, used) {
+  if (!/^[A-Za-z]\w*'*$/.test(name)) return freshName(NAMES.free, used);
+  do name += "'"; while (used.has(name));
+  used.add(name);
+  return name;
+}
+
 // code：插图代码的全部行；at：新内容前面有几行。返回 { template } 或 { error }
 export function figureTool(id, code, at) {
   const here = objects(code.slice(0, at));
-  const used = new Set(objects(code).list.map(o => o.expr));
-  for (const raw of code) { const m = /^\s*(?:for\b.*?:\s*)?([A-Za-z]\w*'*)\s*=/.exec(raw); if (m) used.add(m[1]); }
+  const used = usedNames(code);
   const before = [];   // 先补上的自由点、直线
   const points = here.list.filter(o => o.v?.t === "pt");
   const lines = here.list.filter(o => isLine(o.v));
 
-  const fresh = prefs => {
-    let name = prefs.find(n => !used.has(n));
-    for (let i = 1; !name; i++) if (!used.has(`${prefs[0]}_${i}`)) name = `${prefs[0]}_${i}`;
-    used.add(name);
-    return name;
-  };
+  const fresh = prefs => freshName(prefs, used), primed = name => primedName(name, used);
   // 新自由点放在画面里离已有的点远一点的地方
   function spot(ok = () => true) {
     let [x0, x1, y0, y1] = here.opts.scenes.at(-1)?.view || here.opts.view || (here.items.length ? bounds(here.items) : [-2, 2, -1.5, 1.5]);
@@ -192,13 +207,6 @@ export function figureTool(id, code, at) {
   }
   return { error: `没有「${id}」这个工具` };
 
-  // 作出来的点叫原来的名字加一撇：A → A'
-  function primed(name) {
-    if (!/^[A-Za-z]\w*'*$/.test(name)) return fresh(NAMES.free);
-    do name += "'"; while (used.has(name));
-    used.add(name);
-    return name;
-  }
   // 交点：从最近的两条线、圆往前找，第一对相交的；已经有点的交点跳过（两个交点时给另一个）
   function cross() {
     const curves = here.list.filter(o => isCurve(o.v));

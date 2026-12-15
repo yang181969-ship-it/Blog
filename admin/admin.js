@@ -15,6 +15,7 @@ import { mathTag, mathMarkTag } from "./tex-markdown.js";
 import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
 import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
 import { jumpOutTarget } from "./jump-out.js";
+import { placeFigure } from "./board-core.js";
 import { FIGURE_TOOLS, figureTool, findFigure, insertAt } from "./figure-tools.js";
 import { HighlightStyle, syntaxHighlighting, ensureSyntaxTree } from "@codemirror/language";
 import { snippet, snippetCompletion, completionStatus, currentCompletions, insertCompletionText, pickedCompletion } from "@codemirror/autocomplete";
@@ -505,7 +506,7 @@ const cursorLine = () => view.state.doc.lineAt(view.state.selection.main.head).n
 figTools.innerHTML = FIGURE_TOOLS.filter(t => !t[3]).map(([id, label, title]) =>
   `<button type="button" class="btn small" data-tool="${id}" title="${esc(title)}">${label}</button>`).join("") +
   `<select aria-label="更多作图工具"><option value="">更多</option>${FIGURE_TOOLS.filter(t => t[3]).map(([id, label, title]) =>
-    `<option value="${id}" title="${esc(title)}">${label}</option>`).join("")}</select><span class="hint" role="status"></span>`;
+    `<option value="${id}" title="${esc(title)}">${label}</option>`).join("")}</select><button type="button" class="btn small ghost" data-board title="把这张图放到画板里用鼠标改，改完放回来">在画板里改</button><span class="hint" role="status"></span>`;
 function syncFigTools() {
   // 先看正文里有没有插图，没有就不用逐行找
   const doc = view.state.doc.toString();
@@ -526,6 +527,59 @@ function addFigureLine(id) {
 }
 figTools.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); });   // 光标留在编辑器里
 figTools.addEventListener("click", e => { const b = e.target.closest("[data-tool]"); if (b) addFigureLine(b.dataset.tool); });
+// ----- 画板（board.html）：新画一张放进文章，或者改光标所在的那张 -----
+//   board:ready 画板载入好了；board:open 打开（code 是 null 时接着画上次的）；board:insert 画好了；board:close 关闭
+const boardDialog = $("#board");
+let boardFrame = null, boardEdit = null, boardReady = null;
+async function openBoard(edit) {
+  boardEdit = edit;
+  boardDialog.showModal();
+  if (!boardFrame) {
+    boardFrame = document.createElement("iframe");
+    boardFrame.title = "画板";
+    boardReady = new Promise(done => addEventListener("message", e => { if (e.source === boardFrame.contentWindow && e.data?.type === "board:ready") done(); }));
+    boardFrame.src = BASE + "board/";
+    boardDialog.append(boardFrame);
+  }
+  await boardReady;
+  boardFrame.contentWindow.postMessage({ type: "board:open", code: edit ? edit.code : null, mode: prefs.mode, paper: prefs.paper }, ORIGIN);
+  boardFrame.contentWindow.focus();
+}
+boardDialog.addEventListener("cancel", e => e.preventDefault());   // Esc 在画板里是「取消这一笔」，不关窗口
+$("#open-board").onclick = () => openBoard(null);
+figTools.addEventListener("click", e => {
+  if (!e.target.closest("[data-board]")) return;
+  const lines = docLines(), fig = findFigure(lines, cursorLine());
+  if (fig) openBoard({ ...fig, code: lines.slice(fig.open + 1, fig.close).join("\n") });
+});
+window.addEventListener("message", e => {
+  if (!boardFrame || e.origin !== ORIGIN || e.source !== boardFrame.contentWindow) return;
+  if (e.data.type === "board:insert") putFigure(e.data);
+  else if (e.data.type !== "board:close") return;
+  boardDialog.close();
+  view.focus();
+});
+function putFigure({ code, name }) {
+  const lines = docLines(), d = view.state.doc;
+  let changes, at;
+  if (boardEdit && lines.slice(boardEdit.open + 1, boardEdit.close).join("\n") === boardEdit.code) {
+    // 改已有的图：只换代码，::: 那一行（名称、id）不动
+    const { open, close } = boardEdit, from = d.line(open + 1).to;
+    changes = { from, to: d.line(close + 1).from - 1, insert: "\n" + code };
+    at = from + 1;
+  } else {
+    const r = placeFigure(lines, cursorLine(), name, code);
+    let from;
+    if (r.line >= d.lines) { from = d.length; changes = { from, insert: "\n" + r.text }; from++; }
+    else {
+      const ln = d.line(r.line + 1);
+      from = ln.from;
+      changes = { from, to: r.remove ? ln.to : from, insert: r.text + (r.remove ? "" : "\n") };
+    }
+    at = from + r.text.indexOf("```figure");   // 光标放在代码块上：作图按钮跟着出现，预览滚过去
+  }
+  view.dispatch({ changes, selection: { anchor: at }, scrollIntoView: true, userEvent: "input", annotations: isolateHistory.of("full") });
+}
 $("#fig-tools select").onchange = e => { const id = e.target.value; e.target.value = ""; if (id) addFigureLine(id); };
 
 $("#insert-symbol").onchange = event => {

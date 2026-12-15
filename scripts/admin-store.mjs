@@ -118,6 +118,36 @@ function git(args, { input } = {}) {
 }
 
 // ------------------------------------------------------------
+// 画板的草图：.admin/figures/<名称>.txt，内容就是插图代码。只留在本机（.gitignore），不随发布提交
+// ------------------------------------------------------------
+const FIGURES = path.join(ROOT, ".admin", "figures");
+function figureFile(name) {
+  const safe = typeof name === "string" ? safeName(name) : "";
+  if (!safe || safe.startsWith(".")) throw new Error("给草图起个名字");
+  return { safe, file: path.join(FIGURES, safe + ".txt") };
+}
+export function listFigures() {
+  if (!fs.existsSync(FIGURES)) return [];
+  return fs.readdirSync(FIGURES).filter(f => f.endsWith(".txt")).map(f => {
+    const file = path.join(FIGURES, f);
+    return { name: f.slice(0, -4), code: fs.readFileSync(file, "utf8"), time: fs.statSync(file).mtimeMs };
+  }).sort((a, b) => b.time - a.time);
+}
+// 同名的已经有了：没说 overwrite 就不写，让页面先问一句
+export function saveFigure({ name, code, overwrite }) {
+  const { safe, file } = figureFile(name);
+  if (typeof code !== "string" || code.length > 200000) throw new Error("草图内容无效");
+  if (!overwrite && fs.existsSync(file)) return { exists: true, name: safe };
+  fs.mkdirSync(FIGURES, { recursive: true });
+  fs.writeFileSync(file, code);
+  return { name: safe };
+}
+export function deleteFigure({ name }) {
+  fs.rmSync(figureFile(name).file, { force: true });
+  return { ok: true };
+}
+
+// ------------------------------------------------------------
 // 路径安全：只允许 content/ 下的 .md 文件
 // ------------------------------------------------------------
 function resolvePost(rel) {

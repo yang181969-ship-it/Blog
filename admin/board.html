@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-mode="light" data-paper="cotton">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>画板 · 写作后台</title>
+  <script>
+    window.ADMIN_BASE = __BASE__;
+    try { var p = JSON.parse(localStorage.getItem("admin-prefs") || "{}"); if (p.mode) document.documentElement.dataset.mode = p.mode; if (p.paper) document.documentElement.dataset.paper = p.paper; } catch (e) {}
+  </script>
+  <link rel="icon" href="/favicon-32.png" type="image/png">
+  <link rel="stylesheet" href="__KATEX__" id="katex-css">
+  <link rel="stylesheet" href="__ROOT__admin.css">
+  <link rel="stylesheet" href="__ROOT__figure.css">
+  <link rel="stylesheet" href="__ROOT__board.css">
+  <script type="module" src="__ROOT__board.js"></script>
+</head>
+<body class="board">
+  <header class="b-bar">
+    <button type="button" class="btn small" id="undo" title="撤销（Ctrl Z）">撤销</button>
+    <button type="button" class="btn small" id="redo" title="重做（Ctrl Y）">重做</button>
+    <span class="b-sep"></span>
+    <button type="button" class="btn small ghost" id="grid" aria-pressed="true" title="显示网格和坐标（只在画板里，不进图）">网格</button>
+    <button type="button" class="btn small ghost" id="magnet" aria-pressed="true" title="新点和拖动的点靠近格点时对齐">对齐格点</button>
+    <button type="button" class="btn small ghost" id="fit" title="缩放到正好看见全部">看全图</button>
+    <button type="button" class="btn small ghost" id="fix" aria-pressed="false" title="图的范围就用现在看到的这一块。不按下时自动框住整张图">固定画面</button>
+    <span class="spacer"></span>
+    <input id="name" aria-label="图题" maxlength="60" spellcheck="false" autocomplete="off">
+    <button type="button" class="btn small" id="drafts" aria-haspopup="dialog" title="打开以前存的草图">草图</button>
+    <button type="button" class="btn small" id="save" title="存成草图，只留在这台电脑上（Ctrl S）">存草图</button>
+    <select id="export" aria-label="导出"><option value="">导出</option><option value="png">PNG 图片</option><option value="svg">SVG 矢量图</option></select>
+    <button type="button" class="btn small primary" id="insert">放进文章</button>
+    <button type="button" class="btn small ghost" id="close">关闭</button>
+  </header>
+  <main class="b-main">
+    <nav class="b-tools" id="tools" aria-label="工具"></nav>
+    <section class="b-stage" id="stage" aria-label="画布">
+      <canvas id="paper"></canvas>
+      <div class="prose" id="fig"></div>
+      <div class="b-frame" id="frame" hidden></div>
+      <div class="b-status"><span id="hint" role="status"></span><span id="pos"></span></div>
+    </section>
+    <aside class="b-side">
+      <div id="opts"></div>
+      <div id="style"></div>
+      <div class="b-code"><h2>代码</h2><div id="code"></div><p class="bad" id="errors" role="alert"></p></div>
+    </aside>
+  </main>
+  <dialog class="modal modal--wide" id="draft-dialog" aria-labelledby="draft-title">
+    <h2 id="draft-title">草图</h2>
+    <p class="muted">只留在这台电脑上（Blog/.admin/figures/），不会发布。</p>
+    <div class="b-drafts" id="draft-list"></div>
+    <div class="modal-foot"><button type="button" class="btn" id="draft-close">关闭</button></div>
+  </dialog>
+</body>
+</html>

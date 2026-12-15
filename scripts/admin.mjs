@@ -20,6 +20,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
+import * as sass from "sass";
 import {
   build, siteAssets, createMarkdown, parsePost, postPage, loadTaxonomy, STATUSES,
   prepareKnowledge, linkExternal, kbPanelHtml, kbPreviewPage,
@@ -387,6 +388,10 @@ const API = {
     };
   },
   "POST publish": body => publish(body),
+  // 画板的草图（只在本机）
+  "GET figures": () => ({ figures: store.listFigures() }),
+  "POST figures/save": body => store.saveFigure(body),
+  "POST figures/delete": body => store.deleteFigure(body),
 };
 
 function send(res, status, type, body) {
@@ -422,9 +427,9 @@ async function readBody(req) {
 }
 
 // 编辑器脚本：每次请求时用 esbuild 打包（几十毫秒），改了 admin/ 里的文件刷新页面就生效
-async function bundle() {
+async function bundle(entry) {
   const out = await esbuild.build({
-    entryPoints: [path.join(ADMIN, "admin.js")],
+    entryPoints: [path.join(ADMIN, entry)],
     bundle: true,
     write: false,
     format: "esm",
@@ -469,7 +474,15 @@ const server = http.createServer(async (req, res) => {
       const html = fs.readFileSync(path.join(ADMIN, "index.html"), "utf8").replace("__BASE__", JSON.stringify(BASE));
       return send(res, 200, TYPES[".html"], html);
     }
-    if (pathname === `${BASE}admin.js`) return send(res, 200, TYPES[".js"], await bundle());
+    if (pathname === `${BASE}admin.js`) return send(res, 200, TYPES[".js"], await bundle("admin.js"));
+    // 画板：admin/board.html + board.js，后台里用 iframe 打开，也可以单独打开
+    if (pathname === `${BASE}board/`) {
+      const html = fs.readFileSync(path.join(ADMIN, "board.html"), "utf8")
+        .replace("__BASE__", JSON.stringify(BASE)).replaceAll("__ROOT__", BASE).replace("__KATEX__", base.assets.katexCss);
+      return send(res, 200, TYPES[".html"], html);
+    }
+    if (pathname === `${BASE}board.js`) return send(res, 200, TYPES[".js"], await bundle("board.js"));
+    if (pathname === `${BASE}figure.css`) return send(res, 200, TYPES[".css"], sass.compile(path.join(ROOT, "src/scss/_figure.scss")).css);
     if (pathname === `${BASE}snippets.json`) {
       const file = path.join(ADMIN, "snippets.json");
       return send(res, 200, TYPES[".json"], fs.existsSync(file) ? fs.readFileSync(file) : "{}");
@@ -484,7 +497,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === `${BASE}figures/`) {
       return send(res, 200, TYPES[".html"], figureSheetPage({ katexCss: base.assets.katexCss, appJs: base.assets.app, base: BASE }));
     }
-    if (pathname === `${BASE}admin.css` || pathname === `${BASE}preview.js`) {
+    if (pathname === `${BASE}admin.css` || pathname === `${BASE}board.css` || pathname === `${BASE}preview.js`) {
       return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));
     }
     if (pathname === `${BASE}preview/`) {

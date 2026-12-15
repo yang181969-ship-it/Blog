@@ -3,3 +3,5 @@ dist/
 .DS_Store
 Thumbs.db
 .wrangler/
+# 画板的草图：只留在本机
+.admin/

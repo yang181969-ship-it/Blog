@@ -124,6 +124,7 @@
           <option value="result">结论（加框）</option>
           <option value="figure">插图</option>
         </select>
+        <button type="button" class="btn small" id="open-board" aria-haspopup="dialog" title="打开画板：用鼠标作图，画好放进文章">画板</button>
         <a class="btn small ghost" href="cheatsheet/" target="_blank" rel="noopener" title="所有缩写、自动替换和命令的写法与效果">缩写表</a>
         <a class="btn small ghost" href="figures/" target="_blank" rel="noopener" title="插图代码的所有写法：点、线、圆、样式、动画，每条都有图">作图速查</a>
         <button type="button" class="btn small ghost" id="open-writing" aria-haspopup="dialog">写作偏好</button>
@@ -221,6 +222,9 @@
     <div id="cleanup-body"></div>
     <div class="modal-foot" id="cleanup-foot"></div>
   </dialog>
+
+  <!-- 画板：第一次打开时才载入 board/ -->
+  <dialog class="board-dialog" id="board" aria-label="画板"></dialog>
 
   <!-- 发布 -->
   <dialog class="modal" id="publish" aria-labelledby="publish-title">

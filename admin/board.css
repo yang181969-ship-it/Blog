@@ -1,0 +1,91 @@
+/* 画板（board.html）。颜色、按钮用 admin.css，图的样式用网站的 _figure.scss（figure.css） */
+body.board { display: grid; grid-template-rows: auto 1fr; height: 100vh; overflow: hidden; background: var(--canvas); color: var(--ink); font: 14px/1.6 var(--f-ui); }
+.b-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+.b-bar .spacer { flex: 1; }
+.b-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line-strong); }
+.b-bar input, .b-bar select, .b-side input[type="text"], .b-side input[type="number"] {
+  height: 28px; padding: 0 8px; font: 13px var(--f-ui); color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius);
+}
+.b-bar input { width: 190px; }
+.b-bar [aria-pressed="true"], .b-side .seg [aria-pressed="true"] { background: var(--press); }
+.board button:focus-visible, .board input:focus-visible, .board select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.board [hidden] { display: none !important; }
+
+.b-main { display: grid; grid-template-columns: 148px minmax(0, 1fr) 290px; gap: 10px; min-height: 0; padding: 0 12px 12px; }
+.b-tools, .b-side { min-height: 0; overflow: auto; }
+.b-tools h2, .b-side h2 { margin: 12px 0 4px; font: 600 12px var(--f-ui); color: var(--muted); }
+.b-side h2 { margin-top: 2px; }
+.b-tools div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.b-tools button {
+  height: 30px; padding: 0 2px; font: 13px var(--f-ui); color: var(--ink); white-space: nowrap;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
+}
+.b-tools button.wide { grid-column: 1 / -1; }
+.b-tools button:hover { border-color: var(--line-strong); }
+.b-tools button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+.b-stage {
+  position: relative; min-width: 0; overflow: hidden; touch-action: none; user-select: none; cursor: crosshair;
+  background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.b-stage.is-select { cursor: default; }
+.b-stage.is-grab { cursor: grab; }
+.b-stage.is-moving { cursor: grabbing; }
+.b-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#fig { position: absolute; inset: 0; font-size: 17px; pointer-events: none; }
+/* 图铺满画布：不要外边距、size 和出错提示 */
+#fig .fig { width: 100% !important; max-width: none !important; margin: 0 !important; }
+#fig .fig-lb { font-size: 16px; }
+#fig .fig-tick { font-size: 12px; }
+#fig .fig-err, #fig .fig-steps { display: none; }
+#fig .is-hot:not(.is-sel), #fig .is-picked { --fig-c: var(--accent); }
+/* 选中的保留自己的颜色（改颜色时要看得见），外面加一圈光晕 */
+#fig .is-sel { filter: drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 3px var(--accent)); }
+#fig .is-sel[style*="fill"] { filter: none; }   /* 填了色的只加粗：光晕会把淡淡的填色染深 */
+#fig path.is-hot, #fig path.is-sel, #fig path.is-picked { stroke-opacity: 1; stroke-width: calc(2.6px * var(--fig-k)); }
+#fig path.fe-pt.is-hot, #fig path.fe-pt.is-sel, #fig path.fe-pt.is-picked { stroke-width: calc(10px * var(--fig-k)); }
+.b-frame { position: absolute; border: 1px dashed var(--accent); pointer-events: none; }
+.b-status {
+  position: absolute; left: 12px; right: 12px; bottom: 8px; display: flex; justify-content: space-between; gap: 12px;
+  font-size: 13px; color: var(--muted); pointer-events: none;
+}
+.b-status span { padding: 1px 6px; background: color-mix(in srgb, var(--paper) 85%, transparent); border-radius: var(--radius); }
+.b-status span:empty { visibility: hidden; }
+.b-status #pos { font-variant-numeric: tabular-nums; }
+.b-status .warn { color: var(--danger); }
+.b-text {
+  position: absolute; width: 180px; height: 28px; padding: 0 8px; font: 14px var(--f-ui); color: var(--ink);
+  background: var(--paper); border: 1px solid var(--accent); border-radius: var(--radius); transform: translate(-50%, -50%);
+}
+
+.b-side { display: flex; flex-direction: column; gap: 10px; }
+.b-side > div:empty { display: none; }
+.b-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.b-row > label { display: inline-flex; align-items: center; gap: 5px; }
+.b-row input[type="text"] { flex: 1; min-width: 0; }
+.b-row input[type="number"] { width: 90px; }
+.b-swatch { width: 26px; height: 26px; padding: 3px; border: 2px solid transparent; border-radius: 50%; background: var(--c) content-box; cursor: pointer; }
+.b-swatch[aria-pressed="true"] { border-color: var(--ink); }
+.b-swatch { background-clip: content-box; }
+.b-code { display: flex; flex-direction: column; flex: 1; min-height: 180px; }
+#code { flex: 1; min-height: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+#code .cm-editor { height: 100%; background: transparent; }
+#code .cm-scroller { font: 13px/1.65 var(--f-mono); }
+#code .cm-gutters { background: transparent; border: 0; color: var(--muted); }
+#code .cm-content { caret-color: var(--ink); }
+#code .cm-focused { outline: none; }
+#code .b-selline { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+#errors { margin: 6px 0 0; font-size: 13px; }
+#errors:empty { display: none; }
+
+.b-drafts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; max-height: 60vh; overflow: auto; padding: 2px; }
+.b-draft { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.b-draft > button { display: grid; place-items: center; height: 130px; padding: 8px; border: 0; background: none; color: var(--ink); cursor: pointer; overflow: hidden; }
+.b-draft > button:hover { background: var(--hover); }
+.b-draft .fig { margin: 0 auto !important; width: 110px !important; pointer-events: none; }
+.b-draft.is-wide .fig { width: 150px !important; }
+.b-draft .fig-lb { font-size: 9px; }
+.b-draft .fig-err, .b-draft .fig-steps { display: none; }
+.b-draft > div:last-child { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px; border-top: 1px solid var(--line); font-size: 13px; }
+.b-draft > div:last-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -121,7 +121,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   ````
   整块和定理块一样铺淡底色，「图 1 · 名称」在左上角，可以 `[[#id]]` 引用（侧栏里的图也能播放）。一行一步，写作法而不是坐标：
   点 `(x, y)`、`polar(r, θ)`、`mid`、`intersect(a, b, 1|2)`（直线和圆按直线方向排、两圆从第一个圆心看左边的是 1）、
-  `other(a, b, P)`（不是 P 的那个交点）、`foot`、`rotate(P, O, θ)`、`reflect(P, l)`、`incenter` / `circumcenter` / `orthocenter` / `centroid`；
+  `other(a, b, P)`（不是 P 的那个交点）、`on(c, 40deg)` / `on(l, 0.3)`（圆、线上的点）、`foot`、`rotate(P, O, θ)`、`reflect(P, l)`、`incenter` / `circumcenter` / `orthocenter` / `centroid`；
   线 `line` / `seg` / `ray`、`perp(P, l)`、`parallel`、`bisector(A, B, C)`（∠ABC）、`perpbisector`；
   圆 `circle(O, P | r)`、`circle(A, B, C)`、`arc(O, A, B)`、`mark(O, P)`（圆规截取留下的一小段弧）；
   `polygon`、`plot(式子, a, b)`（关于 x）、`lsystem(公理, "F=…", 角, 次数)`（分形）、`text(P, "$…$")`、坐标轴 `axes {ticks=1}`；
@@ -136,7 +136,11 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   作图按钮（`admin/figure-tools.js`，只算加什么、加在哪；界面在 admin.js 的「作图按钮」）：光标在插图代码里时编辑器下面出现一排按钮，
   点一下在光标那行后面加一行，参数自动填最近作出来的点、线、圆，不够就先补自由点，新名字避开用过的。
   作图速查页 `/figures/`（`scripts/admin-figsheet.mjs`，内容在 `admin/figure-docs.js`）：每种写法配一张图。加了新函数、新样式，速查里也要补一条，测试会检查有没有漏。
-  改了跑 `npm run test:figure`（语法、作图按钮、速查一起测）。试样在 `博客新ui/插图试样/`（旧的独立副本，以 Blog 里的为准）。
+  画板 `/board/`（`admin/board.html` + `board.js` 界面，`board-core.js` 逻辑）：后台用 iframe 打开，也能单独打开。**插图代码就是画板的文件**：
+  每画一笔在末尾加一行，拖动、改样式是改写那一行，删除会连带删掉依赖它的行；代码编辑器是唯一的数据源，撤销也用它的。
+  加工具：在 board-core.js 的 `TOOLS` 写参数和生成的代码，在 board.js 的 `GROUPS` 加按钮。草图存在 `.admin/figures/`（不进仓库）。
+  第 1 步几何画板已做；第 2 步函数计算器、第 3 步动点轨迹等还没做。
+  改了跑 `npm run test:figure`（语法、作图按钮、速查、画板核心一起测）。试样在 `博客新ui/插图试样/`（旧的独立副本，以 Blog 里的为准）。
 - 引用 `[[…]]`（`build.mjs` 的 `crossRefs`；需求见 `博客新ui/知识库与右侧栏需求.md`）：
   `[[#id]]` 本文的块（显示「定理 1」）或标题；`[[#id|文字]]` 自定义文字（表格里写 `\|`）；
   `[[名称]]` / `[[名称|文字]]` 是知识库条目（按 id、名称、英文名、别名查找；没写的显示「条目整理中」并出构建警告，不挡发布）；

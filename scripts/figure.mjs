@@ -137,7 +137,7 @@ const needPt = (v, what = "点") => isPt(v) ? v : fail(`这里需要一个${what
 const needLin = v => isLin(v) ? v : fail("这里需要一条直线（line、seg 或 ray）");
 const needNum = v => typeof v === "number" ? v : fail("这里需要一个数");
 
-function intersections(f, g) {
+export function intersections(f, g) {
   if (isLin(f) && isLin(g)) {
     const d1 = dirOf(f), d2 = dirOf(g);
     const den = d1.x * d2.y - d1.y * d2.x;
@@ -252,6 +252,13 @@ const FUNCS = {
     const all = intersections(f, g);
     needPt(P);
     return all.reduce((best, q) => dist(q, P) > dist(best, P) ? q : best);
+  },
+  // on(c, 40deg)：圆、弧上方向角是 40° 的点；on(l, 0.3)：直线、线段上从 A 到 B 十分之三处的点（画板里可以沿着它拖）
+  on(f, t) {
+    needNum(t);
+    if (isCirc(f)) return pt(f.c.x + f.r * Math.cos(t), f.c.y + f.r * Math.sin(t));
+    needLin(f);
+    return pt(f.a.x + t * (f.b.x - f.a.x), f.a.y + t * (f.b.y - f.a.y));
   },
   foot(P, l) {
     needPt(P); needLin(l);
