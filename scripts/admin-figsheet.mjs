@@ -94,7 +94,7 @@ export function figureSheetPage({ katexCss, appJs, base }) {
 <!-- app.js（播放器）需要的遮罩元素，这一页用不到 -->
 <div id="scrim" hidden></div>
 <header><h1>作图速查</h1><input type="search" id="q" placeholder="搜索：写法或中文说明，如 垂线、circle、虚线" autofocus>
-  <span class="links"><a href="${esc(base)}cheatsheet/">缩写表</a><a href="${esc(base)}">← 回到写作后台</a></span>
+  <span class="links"><a href="${esc(base)}cheatsheet/">代码表</a><a href="${esc(base)}">← 回到写作后台</a></span>
   <nav>${FIGURE_DOCS.map(([name], i) => `<a href="#s${i + 1}">${esc(name)}</a>`).join("")}</nav></header>
 <main>
 <p class="note">插图写在 <code>::: figure 名称 {#id}</code> 块里的 <code>figure</code> 代码块中，一行一步。代码里灰色的几行是准备工作，其余是这一条要看的写法；「复制」只复制后者。</p>

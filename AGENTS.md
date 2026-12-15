@@ -74,7 +74,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   手动保存（Ctrl S）和发布前的保存才做自动规范。新文章要先手动保存一次。
   刷新（顶栏「刷新」、F5、Ctrl R）：先保存，再 `api/restart`——`admin.mjs` 是守护进程，真正的服务器是它拉起的子进程（`ADMIN_CHILD`），
   子进程以退出码 75 退出时守护进程重新拉起（重新读代码、完整构建），页面等新的 `boot` 出现后重新载入，回到同一篇、同一个光标位置。
-  改了 build.mjs、figure.mjs、样式、缩写表后点刷新就行，不用手动重启（只改 admin/ 里的页面文件时，浏览器刷新也够）。
+  改了 build.mjs、figure.mjs、样式、代码表后点刷新就行，不用手动重启（只改 admin/ 里的页面文件时，浏览器刷新也够）。
   同步滚动：编辑器自己滚（滚轮、滚动条）时预览对齐顶端那一行，滚到底时预览也到底；打字、移动光标时预览跟着光标
   （`revealCursor` → preview.js 的 `reveal`：光标那段在视野里就不动，不在就滚到和编辑器里差不多的高度；预览整页重载后也接着跟）。
   Tab 跳出括号（`admin/jump-out.js`）：光标右边这一行有没配对的 `}` `)` `]` `\right…` `]]` 或行内公式收尾的 `$` 时跳到它后面（跳出 `}` 紧跟 `{` 就进下一个参数）；
@@ -83,7 +83,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   工具栏（`admin/toolbar.js`，菜单内容在 `toolbar-items.js`）：字号、字体、颜色、快捷方式作用于选中的内容，没选中就放空壳。
   改什么由 `admin/style-tools.js` 算（不碰编辑器）：已有的样式先剥下来再换，不会一层套一层；整个公式的字号写在最前面（`\large …`），
   跨了 `&`、`\\` 的一格一格改。改了跑 `npm run test:writing`。
-  内置命令表在 `admin/latex-commands.js`；缩写表页面 `/cheatsheet/` 由 `scripts/admin-cheatsheet.mjs` 生成，改了要重启后台。
+  常用命令（补全时排前面）在 `admin/latex-commands.js`，KaTeX 认识的全部命令和中文说明在 `admin/latex-catalog.js`（格式写在文件开头；`npm run test:writing` 会和 KaTeX 源码对照，漏了就报错）；代码表页面 `/cheatsheet/` 由 `scripts/admin-cheatsheet.mjs` 生成，改了要重启后台。
 
 - 分类：一级是学科（文件夹），二级是类型（文件头 type），用到的知识写成标签（tags）。
   学科和类型只在 `_taxonomy.json` 里登记一次，写作后台可以新增；没有文章的学科、类型不在前台显示。

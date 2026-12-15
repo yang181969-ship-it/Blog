@@ -1,5 +1,6 @@
 // ============================================================
-// 写作后台的 LaTeX 命令表：编辑器补全（admin.js）和缩写表页面（scripts/admin-cheatsheet.mjs）共用
+// 写作后台常用的 LaTeX 命令：编辑器补全（admin.js）优先列这些，代码表页面用它们对应缩写
+//   全部命令在 latex-catalog.js；这里加的命令那边也要有（测试会检查）
 //   SYMBOL_GROUPS：不带参数的命令，值是补全列表里的说明（一般是符号本身）
 //   SNIPPET_GROUPS：带参数的命令模板，#{} 是光标停留的空位，#{x} 表示空位里预先填了 x
 //   自己的缩写在 admin/snippets.json；公式里的自动替换（<= → \leqslant 等）在 writing.js 的 asciiCommand
@@ -76,7 +77,7 @@ export const SNIPPET_GROUPS = [
     ["mathcal", "\\mathcal{#{}}", "花体"], ["mathfrak", "\\mathfrak{#{}}", "哥特体"], ["mathsf", "\\mathsf{#{}}", "无衬线"],
     ["mathscr", "\\mathscr{#{}}", "手写体"], ["mathit", "\\mathit{#{}}", "斜体"], ["text", "\\text{#{}}", "公式里的文字"],
     ["textbf", "\\textbf{#{}}", "粗体文字"], ["operatorname", "\\operatorname{#{}}", "自定义算子"],
-    ["operatorname*", "\\operatorname*{#{}}", "算子（上下限在正下方）"], ["color", "\\color{#{red}}{#{}}", "颜色"],
+    ["operatorname*", "\\operatorname*{#{}}", "算子（上下限在正下方）"], ["color", "\\color{#{red}}{#{}}", "从这里往后都变色"],
     ["textcolor", "\\textcolor{#{red}}{#{}}", "文字颜色"],
   ]],
   ["括号", [

@@ -13,6 +13,7 @@ import { indentWithTab, isolateHistory } from "@codemirror/commands";
 import { notationFields, writingPreferences, preferredCommand, checkWriting, fixOf, batchFixable, mergeEdits, normalizeText } from "./writing.js";
 import { mathTag, mathMarkTag } from "./tex-markdown.js";
 import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
+import { extraCompletions } from "./latex-catalog.js";
 import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
 import { jumpOutTarget } from "./jump-out.js";
 import { linkLabel } from "../scripts/link-label.mjs";
@@ -121,7 +122,8 @@ const blockLabels = StateField.define({
 // ============================================================
 // LaTeX 补全：输入 \ 后出现；带参数的命令是片段，Tab 在空位之间跳
 // ============================================================
-// 命令表（SYMBOLS 符号、SNIPPETS 带参数的模板）在 latex-commands.js，缩写表页面也用它
+// 命令表（SYMBOLS 符号、SNIPPETS 带参数的模板）在 latex-commands.js；
+// 其余命令从代码表（latex-catalog.js）补上，排在常用的后面
 //
 // CodeMirror 的片段模板里 \{ \} 表示「字面的花括号」（反斜杠会被吃掉），而 LaTeX 的 \{ \} 要原样保留：
 // 先把反斜杠加倍。这样内置片段和 snippets.json 都可以照常写 LaTeX
@@ -130,6 +132,10 @@ const TEX_OPTIONS = [
   ...SNIPPETS.map(([label, tpl, detail]) => snippetCompletion(template(tpl), { label: "\\" + label, detail, type: "function" })),
   ...Object.entries(SYMBOLS).map(([name, detail]) => ({ label: "\\" + name, detail, type: "keyword" })),
 ];
+const EXTRA_OPTIONS = extraCompletions(new Set([...Object.keys(SYMBOLS), ...SNIPPETS.map(s => s[0])])).map(({ label, detail, rare, tpl }) => {
+  const option = { label, detail, boost: rare ? -60 : -40 };
+  return tpl ? snippetCompletion(template(tpl), { ...option, type: "function" }) : { ...option, type: "keyword" };
+});
 // 自己的缩写（admin/snippets.json），排在补全列表最前面
 let userOptions = [];
 let snippets = [];
@@ -153,7 +159,8 @@ async function loadSnippets() {
 function texComplete(cx) {
   const m = cx.matchBefore(/\\[A-Za-z*]*/);
   if (!m || (m.from === m.to && !cx.explicit)) return null;
-  return { from: m.from, options: [...userOptions, ...TEX_OPTIONS], validFor: /^\\[A-Za-z*]*$/ };
+  const mine = new Set(userOptions.map(o => o.label));   // 和自己的缩写重名的命令不再列一遍
+  return { from: m.from, options: [...userOptions, ...TEX_OPTIONS, ...EXTRA_OPTIONS.filter(o => !mine.has(o.label))], validFor: /^\\[A-Za-z*]*$/ };
 }
 
 // 补全列表编号：列表里当前看得见的前 9 项标上 1–9，按数字直接补全成那一项
