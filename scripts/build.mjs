@@ -16,7 +16,8 @@
 //   6. 网页字体：只复制本站实际用到的字符所在的切片（@fontsource 的 unicode-range 切片）
 //   7. 给机器读的文件：
 //        search-index.json  站内搜索
-//        meta.json          给主站 yang181969.com 汇总统计和更新日志
+//        meta.json          给主站 yang181969.com 的统计页：文章数、字数
+//        activity.json      给主站的统计页：每天更新了几次（原样复制仓库里的 activity.json）
 //        redirects.json     旧站地址 → 新地址，给主站做旧链接跳转
 //        feed.xml           RSS 订阅
 //        sitemap.xml        给搜索引擎
@@ -1431,8 +1432,9 @@ ${rssItems}
 `);
 
   const urls = ["/", "/diary/", ...(problems.length ? ["/problems/"] : []), ...categoryPages.map(catUrl), ...all.map(p => p.url)];
-  // 主站动态页跨域读取这个文件显示「各站版本」（_headers 里允许跨域）
+  // 主站的更新页和统计页跨域读取：版本号、每天更新次数（_headers 里允许跨域）
   write("version.json", JSON.stringify({ version: SITE.version, date: SITE.updated }) + "\n");
+  write("activity.json", fs.readFileSync(path.join(ROOT, "activity.json"), "utf8"));
   write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(u => `<url><loc>${SITE.url}${u}</loc></url>`).join("\n")}

@@ -442,6 +442,8 @@ export async function publish({ message }) {
     await git(["add", "-A", "--", ...files]);
     // --only：只提交这些文件，即使暂存区里还有别的改动也不会带上
     await git(["commit", "--only", "-F", "-", "--", ...files], { input: message.trim() + "\n" });
+    // 钩子写的 activity.json 已进了提交，但 --only 不更新暂存区里的那份，这里对齐，免得留下一条多余的改动
+    await git(["reset", "-q", "--", "activity.json"]);
     log.push(`已提交 ${files.length} 个文件`);
   } else if (!s.ahead.length) {
     throw new Error("没有需要发布的改动");

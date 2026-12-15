@@ -22,7 +22,7 @@ yang181969.com 正在拆成一组「数字人生」网站，全部署名 **Ethan
 | 健康、生活 | 以后 | |
 
 - 每个站**故意用各自的风格**，不要把设计系统统一到别的站。
-- 主站会读取本站的 `/meta.json`（统计、最近更新）和 `/redirects.json`（旧站笔记地址 → 新地址）。
+- 主站会读取本站的 `/meta.json`（统计页的文章数和字数）、`/activity.json`（每天更新几次，见「版本号」）和 `/redirects.json`（旧站笔记地址 → 新地址）。
   改这两个文件的结构时要考虑主站。
 - localStorage 不跨子域名共享（外观设置每个站单独保存）。
 - 旧站的专注计时器已决定删除，不要搬过来。
@@ -189,9 +189,10 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 开新大版本由用户决定；用户说开时运行 `npm run release:major`，下一次提交就是 N.0。
 - 合并冲突或 `--amend` 之后版本可能差 1：运行 `node scripts/version.mjs --sync` 重算（不管它，下次提交也会自动纠正）。
 - 页面上的版本：首页落款（「Blog 2.9 · 日期 更新 · 网站动态」）和阅读设置面板底部，都由 `build.mjs` 读 `version.json`；
-  构建时还输出 `dist/version.json`，供主站动态页的「各站版本」跨域读取（`src/static/_headers` 允许跨域）。
+  构建时还输出 `dist/version.json`，供主站的更新页和统计页跨域读取（`src/static/_headers` 允许跨域）。
+- 同一个钩子还会更新根目录的 `activity.json`（每天提交几次，只有日期和次数），构建时原样输出，供主站统计页读取；不要手改。
 - `package.json` 里的 `version` 不是网站版本，不用管。
-- `scripts/version.mjs` 在 Home、Blog、X-UI 三个仓库里是同一份，改的时候三处一起改。
+- `scripts/version.mjs`、`scripts/activity.mjs` 在 Home、Blog、X-UI 三个仓库里各是同一份，改的时候三处一起改。
 
 ## 6. 待办
 

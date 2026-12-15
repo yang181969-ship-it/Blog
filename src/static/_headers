@@ -15,7 +15,13 @@
 /assets/*
   Cache-Control: public, max-age=2592000
 
-# 版本号：主站动态页跨域读取，每次都向服务器确认
+# 版本号、每天更新次数、文章数和字数：主站的更新页和统计页跨域读取，每次都向服务器确认
 /version.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-cache
+/activity.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-cache
+/meta.json
   Access-Control-Allow-Origin: *
   Cache-Control: no-cache
