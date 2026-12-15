@@ -142,7 +142,8 @@ export function cheatsheetPage({ snippets, prefs, katexCss, base }) {
   header { position: sticky; top: 0; z-index: 2; display: flex; gap: 16px; align-items: center; padding: 12px 28px; background: var(--bg); border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-size: 17px; }
   header input { flex: 1; max-width: 360px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }
-  header a { color: var(--muted); margin-left: auto; text-decoration: none; }
+  header .links { margin-left: auto; display: flex; gap: 16px; }
+  header a { color: var(--muted); text-decoration: none; }
   main { max-width: 1080px; margin: 0 auto; padding: 8px 28px 80px; }
   section { margin-top: 28px; }
   h2 { font-size: 16px; margin: 0 0 4px; }
@@ -162,7 +163,7 @@ export function cheatsheetPage({ snippets, prefs, katexCss, base }) {
 </style>
 </head>
 <body>
-<header><h1>缩写表</h1><input type="search" id="q" placeholder="搜索：命令、缩写、中文说明，如 子集、abs、<=" autofocus><a href="${esc(base)}">← 回到写作后台</a></header>
+<header><h1>缩写表</h1><input type="search" id="q" placeholder="搜索：命令、缩写、中文说明，如 子集、abs、<=" autofocus><span class="links"><a href="${esc(base)}figures/">作图速查</a><a href="${esc(base)}">← 回到写作后台</a></span></header>
 <main>
 ${mine}
 ${auto}

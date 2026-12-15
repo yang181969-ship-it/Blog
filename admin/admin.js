@@ -15,8 +15,9 @@ import { mathTag, mathMarkTag } from "./tex-markdown.js";
 import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
 import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
 import { jumpOutTarget } from "./jump-out.js";
+import { FIGURE_TOOLS, figureTool, findFigure, insertAt } from "./figure-tools.js";
 import { HighlightStyle, syntaxHighlighting, ensureSyntaxTree } from "@codemirror/language";
-import { snippetCompletion, completionStatus, currentCompletions, insertCompletionText, pickedCompletion } from "@codemirror/autocomplete";
+import { snippet, snippetCompletion, completionStatus, currentCompletions, insertCompletionText, pickedCompletion } from "@codemirror/autocomplete";
 import { tags as t } from "@lezer/highlight";
 
 const BASE = window.ADMIN_BASE || "/";
@@ -438,6 +439,7 @@ const extensions = [
       scheduleWritingCheck();
     } else if (u.selectionSet) updatePasteButton();
   }),
+  EditorView.updateListener.of(u => { if (u.docChanged || u.selectionSet) syncFigTools(); }),
   EditorView.contentAttributes.of({ spellcheck: "false", "aria-label": "正文" }),
 ];
 
@@ -495,6 +497,37 @@ $("#insert-block").onchange = event => {
   });
   view.focus();
 };
+// ----- 作图按钮：光标在插图代码里时出现，点一下在代码里加一行（加什么由 figure-tools.js 决定）-----
+//   参数填好了最近的点、线，做成片段空位：直接改，或者 Tab 跳到下一个
+const figTools = $("#fig-tools");
+const docLines = () => view.state.doc.toString().split("\n");
+const cursorLine = () => view.state.doc.lineAt(view.state.selection.main.head).number - 1;
+figTools.innerHTML = FIGURE_TOOLS.filter(t => !t[3]).map(([id, label, title]) =>
+  `<button type="button" class="btn small" data-tool="${id}" title="${esc(title)}">${label}</button>`).join("") +
+  `<select aria-label="更多作图工具"><option value="">更多</option>${FIGURE_TOOLS.filter(t => t[3]).map(([id, label, title]) =>
+    `<option value="${id}" title="${esc(title)}">${label}</option>`).join("")}</select><span class="hint" role="status"></span>`;
+function syncFigTools() {
+  // 先看正文里有没有插图，没有就不用逐行找
+  const doc = view.state.doc.toString();
+  figTools.hidden = !doc.includes("```figure") || !findFigure(doc.split("\n"), cursorLine());
+  $("#fig-tools .hint").textContent = "";
+}
+function addFigureLine(id) {
+  const lines = docLines(), cursor = cursorLine(), fig = findFigure(lines, cursor);
+  if (!fig) return;
+  const at = insertAt(lines, fig, cursor);
+  const r = figureTool(id, lines.slice(fig.open + 1, fig.close), at.line - fig.open - 1);
+  if (r.error) { $("#fig-tools .hint").textContent = r.error; return; }
+  const doc = view.state.doc;
+  if (at.replace) { const ln = doc.line(at.line + 1); snippet(r.template)(view, null, ln.from, ln.to); }
+  else { const end = doc.line(at.line).to; snippet("\n" + r.template)(view, null, end, end); }
+  view.focus();
+  cursorMoved = Date.now();   // 预览跟过来
+}
+figTools.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); });   // 光标留在编辑器里
+figTools.addEventListener("click", e => { const b = e.target.closest("[data-tool]"); if (b) addFigureLine(b.dataset.tool); });
+$("#fig-tools select").onchange = e => { const id = e.target.value; e.target.value = ""; if (id) addFigureLine(id); };
+
 $("#insert-symbol").onchange = event => {
   const key = event.target.value;
   if (!key) return;
@@ -900,6 +933,7 @@ function setDoc(next, text) {
   doc = next;
   fillForm();
   view.setState(EditorState.create({ doc: text, extensions }));
+  syncFigTools();   // setState 不触发 updateListener
   runWritingCheck();
   saved = doc.path ? snapshot() : "";
   frameReady = false;                   // 换了文章：预览整页重新加载，从顶部开始

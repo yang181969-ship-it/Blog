@@ -6,7 +6,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import katex from "katex";
-import { evaluate, renderFigure } from "./figure.mjs";
+import { evaluate, renderFigure, FUNC_NAMES, MATH_NAMES, COLORS } from "./figure.mjs";
+import { exampleCode } from "./admin-figsheet.mjs";
+import { FIGURE_DOCS } from "../admin/figure-docs.js";
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
 const C = k => Math.cos(2 * Math.PI * k / 17);
@@ -187,4 +189,17 @@ test("分镜头：step 后面写 view，从那一步起换画面范围；各镜�
   assert.doesNotMatch(first, /fe-circ/);
   // 只有一个镜头时照旧
   assert.doesNotMatch(renderFigure("step 一\nA = (1, 0)", { katex }).html, /fig-scene/);
+});
+
+// ---------- 作图速查（admin/figure-docs.js）：例子都能画，函数、样式没有漏 ----------
+test("作图速查：每个例子都画得出来", () => {
+  for (const [, , items] of FIGURE_DOCS) {
+    for (const e of items) assert.deepEqual(evaluate(exampleCode(e)).errors, [], e.sig);
+  }
+});
+test("作图速查：每个函数、颜色、线型都写到了", () => {
+  const all = FIGURE_DOCS.flatMap(([, , items]) => items.map(e => `${e.sig}\n${e.note}\n${e.code}`)).join("\n");
+  const missing = [...FUNC_NAMES, ...MATH_NAMES, ...COLORS, "dashed", "dotted", "thin", "thick", "faint", "hide", "nolabel", "step", "view", "size", "axes"]
+    .filter(n => !new RegExp(`(^|[^A-Za-z])${n}(?![A-Za-z0-9])`).test(all));
+  assert.deepEqual(missing, []);
 });

@@ -125,10 +125,13 @@
           <option value="figure">插图</option>
         </select>
         <a class="btn small ghost" href="cheatsheet/" target="_blank" rel="noopener" title="所有缩写、自动替换和命令的写法与效果">缩写表</a>
+        <a class="btn small ghost" href="figures/" target="_blank" rel="noopener" title="插图代码的所有写法：点、线、圆、样式、动画，每条都有图">作图速查</a>
         <button type="button" class="btn small ghost" id="open-writing" aria-haspopup="dialog">写作偏好</button>
         <button type="button" class="btn small" id="normalize-paste" hidden></button>
       </div>
       <div class="editor" id="editor"></div>
+      <!-- 作图按钮：光标在插图代码里时出现，按钮由 admin.js 按 figure-tools.js 生成 -->
+      <div class="fig-tools" id="fig-tools" role="toolbar" aria-label="作图" hidden></div>
       <footer class="issues">
         <div id="issues"></div>
         <div id="writing-check"></div>

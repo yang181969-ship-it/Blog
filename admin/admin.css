@@ -225,6 +225,15 @@ a.btn { color: inherit; text-decoration: none; }
   background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius);
 }
 #open-writing { margin-left: auto; color: var(--accent); }
+/* 作图按钮：光标在插图代码里时出现在编辑器下面（放在下面，出现时正文不会跳动） */
+.fig-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 12px; border-top: 1px solid var(--line); }
+.fig-tools[hidden] { display: none; }
+.fig-tools .btn { padding: 0 8px; }
+.fig-tools select {
+  font-size: 13px; height: 28px; padding: 0 5px; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius);
+}
+.fig-tools .hint { color: var(--danger); font-size: 13px; margin-left: 4px; }
 #notation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
 #notation-fields select { width: 100%; min-width: 0; }
 #writing-dialog { width: min(480px, 94vw); }

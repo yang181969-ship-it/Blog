@@ -295,6 +295,9 @@ const FUNCS = {
   },
 };
 
+// 函数名一览：作图速查（admin/figure-docs.js）的测试用来检查有没有漏写
+export const FUNC_NAMES = [...Object.keys(FUNCS), "plot"], MATH_NAMES = Object.keys(MATH);
+
 export function evaluate(src) {
   const errors = [], items = [], captions = [], free = [];
   const vars = new Map(), loopVars = new Set();
@@ -498,7 +501,7 @@ export function evaluate(src) {
 }
 
 // ---------- 画面 ----------
-function bounds(items) {
+export function bounds(items) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   const take = p => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); };
   for (const { obj: o } of items) {
@@ -517,7 +520,7 @@ function bounds(items) {
 }
 
 const f2 = v => Math.round(v * 100) / 100;
-const COLORS = new Set(["red", "blue", "green", "orange", "purple", "yellow", "gray", "ink"]);
+export const COLORS = new Set(["red", "blue", "green", "orange", "purple", "yellow", "gray", "ink"]);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // 名字 → 标签：A_1 → A_{1}，eta_0 → \eta_{0}；小写名字（辅助对象）默认不标

@@ -12,7 +12,7 @@
     "test:writing": "node --test admin/writing.test.mjs",
     "test:autocorrect": "node scripts/test-autocorrect.mjs",
     "test:kb": "node --test scripts/kb.test.mjs",
-    "test:figure": "node --test scripts/figure.test.mjs",
+    "test:figure": "node --test scripts/figure.test.mjs admin/figure-tools.test.mjs",
     "prepare": "node scripts/version.mjs --install",
     "release:major": "node scripts/version.mjs --major"
   },

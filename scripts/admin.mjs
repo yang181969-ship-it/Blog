@@ -29,6 +29,7 @@ import { KB_KINDS, kbKey, loadKnowledge } from "./kb.mjs";
 import * as store from "./admin-store.mjs";
 import * as kbStore from "./admin-kb.mjs";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
+import { figureSheetPage } from "./admin-figsheet.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -479,6 +480,9 @@ const server = http.createServer(async (req, res) => {
         .filter(s => s && s.label && s.template);
       const html = cheatsheetPage({ snippets, prefs: store.readWritingPrefs().prefs, katexCss: base.assets.katexCss, base: BASE });
       return send(res, 200, TYPES[".html"], html);
+    }
+    if (pathname === `${BASE}figures/`) {
+      return send(res, 200, TYPES[".html"], figureSheetPage({ katexCss: base.assets.katexCss, appJs: base.assets.app, base: BASE }));
     }
     if (pathname === `${BASE}admin.css` || pathname === `${BASE}preview.js`) {
       return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));
