@@ -21,6 +21,7 @@
 import {
   isGraph, isEquation, isFormula, quadratic, ellipseBox, zeroNear, extremumNear, meetNear, nearestOn, tangentAt, sampleCurve, curveBox,
 } from "./figure-curves.mjs";
+import { noBreakParts } from "./no-break.mjs";
 
 const W = 640;                       // SVG 宽度（用户单位）；线宽由页面脚本按实际显示宽度换算成屏幕像素
 
@@ -686,16 +687,15 @@ function autoLabel(name) {
   return `$${greek ? "\\" + base : base}${sub ? `_{${sub}}` : ""}${primes}$`;
 }
 
-// 标签文字：$…$ 里交给 KaTeX，其余原样
-function texHtml(s, katex) {
-  return String(s).split(/(\$[^$]+\$)/).map(part => {
-    if (/^\$[^$]+\$$/.test(part)) {
-      try { return katex.renderToString(part.slice(1, -1), { throwOnError: false, output: "html" }); }
-      catch { return esc(part); }
-    }
-    return esc(part);
-  }).join("");
+// 标签和步骤说明的文字：$…$ 里交给 KaTeX，其余原样
+const texParts = s => String(s).split(/(\$[^$]+\$)/);   // [文字, 公式, 文字…]
+function texPart(part, katex) {
+  try { return katex.renderToString(part.slice(1, -1), { throwOnError: false, output: "html" }); }
+  catch { return esc(part); }
 }
+const texHtml = (s, katex) => texParts(s).map((part, i) => i % 2 ? texPart(part, katex) : esc(part)).join("");
+// 步骤说明会换行，公式和紧贴的标点不能分开；标签本来就不换行
+const captionHtml = (s, katex) => noBreakParts(texParts(s), part => texPart(part, katex), esc);
 
 // line：代码第一行在正文里的行号（从 0 数）；attrs：加在最外层的属性（后台的 data-line）
 export function renderFigure(src, { katex, editable = false, line = 0, attrs = "", fixedView = null } = {}) {
@@ -722,7 +722,7 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
   const drawn = scenes.map((c, i) => drawScene(c, i, scenes.length > 1 ? items.filter(it => it.step <= c.to) : items));
   const H = drawn[0].H;
   const steps = N
-    ? `<ol class="fig-steps" hidden>${captions.map(c => `<li>${texHtml(c, katex)}</li>`).join("")}</ol>` : "";
+    ? `<ol class="fig-steps" hidden>${captions.map(c => `<li>${captionHtml(c, katex)}</li>`).join("")}</ol>` : "";
   const errHtml = errors.length
     ? `<div class="fig-err">${errors.map(e => `第 ${e.line} 行：${esc(e.message)}`).join("<br>")}</div>` : "";
   const viewAttr = v => v.map(x => +x.toFixed(6)).join(",");

@@ -11,7 +11,7 @@
     "admin:shortcut": "node scripts/admin-shortcut.mjs",
     "test:writing": "node --test admin/writing.test.mjs admin/style-tools.test.mjs admin/latex-catalog.test.mjs",
     "test:autocorrect": "node scripts/test-autocorrect.mjs",
-    "test:kb": "node --test scripts/kb.test.mjs scripts/problem.test.mjs admin/picker.test.mjs",
+    "test:kb": "node --test scripts/kb.test.mjs scripts/problem.test.mjs scripts/no-break.test.mjs admin/picker.test.mjs",
     "test:figure": "node --test scripts/figure.test.mjs admin/figure-tools.test.mjs admin/board-core.test.mjs",
     "prepare": "node scripts/version.mjs --install",
     "release:major": "node scripts/version.mjs --major"

@@ -36,6 +36,7 @@ import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
 import { linkLabel } from "./link-label.mjs";
 import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
 import { renderFigure } from "./figure.mjs";
+import { gluePunct, noBreakMath } from "./no-break.mjs";
 import { listSource, leadOf, leadText, hideMath } from "./problem.mjs";
 
 const require = createRequire(import.meta.url);
@@ -200,6 +201,7 @@ export function createMarkdown({ lines = false } = {}) {
   semanticBlocks(md);
   crossRefs(md);
   textStyles(md);
+  noBreakMath(md);   // 公式和紧贴的标点不分行；要放在最后
 
   if (lines) {
     // 顶层的块和语义块里的第一层都带行号（后台同步滚动用）
@@ -216,8 +218,10 @@ export function createMarkdown({ lines = false } = {}) {
     });
   }
 
-  md.renderer.rules.math_inline = (tokens, idx, _o, env) =>
-    renderTex(tokens[idx].content, tokens[idx].meta.display, env, tokens[idx].meta.line);
+  md.renderer.rules.math_inline = (tokens, idx, _o, env) => {
+    const { display, line, before = "", after = "" } = tokens[idx].meta;
+    return gluePunct(renderTex(tokens[idx].content, display, env, line), escapeHtml(before), escapeHtml(after));
+  };
   // 写了 \tag 的公式加 numbered：右边给编号留出位置（_reader.scss）
   md.renderer.rules.math_block = (tokens, idx, _o, env) => {
     const html = renderTex(tokens[idx].content, true, env, tokens[idx].map[0]);

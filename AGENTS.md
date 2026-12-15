@@ -187,6 +187,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 页面整体滚动（不再像旧站那样套内部滚动容器）。
 - 外观：纸张（棉纸 / 坐标纸）、明暗（默认跟随系统）、字号、阅读宽度，保存在 localStorage「blog-prefs」。不再有主题色。
 - 写了 `\tag` 的公式外层是 `.formula.numbered`：两边留出编号的位置；差一点放不下时 `fitFormula` 缩小（最多 15%），再长就横向滚动。
+- 行内公式和紧贴的标点不分行（`scripts/no-break.mjs`）：公式的最后一段和标点包成 `.nb`，长公式中间照常换行；依赖 KaTeX 的 `.katex-base` 类名，升级 KaTeX 后跑 `npm run test:kb`。
 - 断点：手机 ≤ 699px（工具并入纸张顶部一行，浮层变成底部抽屉）；双栏 ≥ 1360px。
 - 字体只复制本站用到的 @fontsource 切片；纸纹 PNG 由构建脚本生成。
 - 验证改动：`npm run build` 无警告，`npm run dev` 在桌面和手机宽度下都看一遍。
