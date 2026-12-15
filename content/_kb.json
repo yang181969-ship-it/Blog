@@ -2,6 +2,30 @@
   "_说明": "自动生成，不要手改：本机构建时从 Knowledge 仓库生成，只含已发布文章引用到的条目（见 scripts/kb.mjs）",
   "entries": [
     {
+      "id": "complex-conjugate",
+      "discipline": "math",
+      "title": "复数共轭",
+      "en": "Complex Conjugate",
+      "aliases": [],
+      "kind": "definition",
+      "tags": [],
+      "see": [],
+      "links": [],
+      "body": "设复数\n$$\nz=a+bi,\\qquad a,b\\in\\mathbb{R}\n$$\n\n则其共轭复数（Complex Conjugate）定义为\n\n$$\n\\boxed{\\overline{z}=a-bi}\n$$\n\n即保持实部不变，将虚部变号。\n\n### 几何意义\n\n在复平面上，复数 $z$ 与其共轭复数 $\\overline{z}$ 关于实轴对称。\n\n### 基本性质\n\n设 $z,w\\in\\mathbb{C}$，则有以下性质：\n\n**① 加法与减法**\n\n$$\n\\overline{z\\pm w}=\\overline{z}\\pm\\overline{w}\n$$\n\n**② 乘法**\n\n$$\n\\overline{zw}=\\overline{z}\\,\\overline{w}\n$$\n\n**③ 除法**\n\n$$\n\\overline{\\left(\\frac{z}{w}\\right)}\n=\\frac{\\overline{z}}{\\overline{w}},\n\\qquad w\\ne0\n$$\n\n**④ 二次共轭**\n\n$$\n\\overline{\\overline{z}}=z\n$$\n\n**⑤ 共轭与模**\n\n$$\nz\\overline{z}=|z|^2\n$$\n\n**⑥ 共轭与实部、虚部**\n\n$$\n\\operatorname{Re}(z)\n=\\frac{z+\\overline{z}}{2}\n$$\n\n$$\n\\operatorname{Im}(z)\n=\\frac{z-\\overline{z}}{2i}\n$$\n\n### 特殊情况\n\n$$\nz\\in\\mathbb{R}\n\\iff z=\\overline{z}\n$$\n\n$$\nz\\in i\\mathbb{R}\n\\iff z=-\\overline{z}\n$$\n\n### 与欧拉公式的联系\n\n由欧拉公式\n\n$$\ne^{ix}=\\cos x+i\\sin x\n$$\n\n两边取共轭，可得\n\n$$\n\\boxed{\n\\overline{e^{ix}}=e^{-ix}\n}\n$$\n\n即\n\n$$\n\\overline{e^{ix}}\n=\\cos x-i\\sin x\n$$\n\n这表明，复指数的共轭对应于辐角取反。\n"
+    },
+    {
+      "id": "euler-s-formula",
+      "discipline": "math",
+      "title": "Euler 公式",
+      "en": "Euler's Formula",
+      "aliases": [],
+      "kind": "definition",
+      "tags": [],
+      "see": [],
+      "links": [],
+      "body": "$$\ne^{ix}=\\cos x+i\\sin x\n$$\n由于三角函数的若干性质，可以推出：\n$$\n\\begin{aligned}\ne^{i\\left( x\\pm 2k\\pi \\right)}&=e^{ix},k\\in \\mathbb{Z}\\\\ \n-e^{ix}&=e^{i\\left( x+\\pi \\right)}\\\\ \ne^{-ix}&=\\overline{e^{ix}}\n\\end{aligned}\n$$\n::: proof {status=sketch}\n等式左边 Talyor 展开后整理实部和虚部即为右边的 Talyor 展开。\n:::\n"
+    },
+    {
       "id": "gauss-sum",
       "discipline": "math",
       "title": "二次 Gauss 和",
