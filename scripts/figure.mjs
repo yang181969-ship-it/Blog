@@ -13,8 +13,14 @@
 //   view -2 2 -1.5 1.5             画面范围（不写就自动框住所有东西）
 //                                  写在某个 step 后面：从这一步起换成这个范围（镜头拉远或推近，动画里有过渡）
 //   size 60%                       图的宽度（占正文宽度的比例）
+//   f(x) = x^2 - a x, -1 <= x <= 3    函数：画出图像，f(2) 是函数值；范围可以不写（画满画面）
+//   c: x^2/4 + y^2 = 1             方程曲线（c: 是名字，可以不起）；直线和圆的方程作出来就是直线和圆
 //   # 注释
 // ============================================================
+
+import {
+  isGraph, isEquation, isFormula, quadratic, ellipseBox, zeroNear, extremumNear, meetNear, nearestOn, tangentAt, sampleCurve, curveBox,
+} from "./figure-curves.mjs";
 
 const W = 640;                       // SVG 宽度（用户单位）；线宽由页面脚本按实际显示宽度换算成屏幕像素
 
@@ -23,7 +29,7 @@ const fail = msg => { throw new FigError(msg); };
 
 // ---------- 词法 ----------
 const IDENT = /^[A-Za-z][A-Za-z0-9]*(?:_(?:\([^()]*\)|[A-Za-z0-9]+))?'*/;
-function tokenize(src) {
+export function tokenize(src) {
   const out = [];
   let i = 0;
   while (i < src.length) {
@@ -45,7 +51,8 @@ function tokenize(src) {
 }
 
 // ---------- 语法：表达式 → 语法树 ----------
-function parseExpr(src) {
+// isNum(名字)：这个名字是不是数。是数的话，后面的括号是乘法（a(x-1)），不是函数调用
+export function parseExpr(src, isNum = () => false) {
   const toks = tokenize(src);
   let p = 0;
   const peek = v => toks[p] && toks[p].t === "op" && toks[p].v === v;
@@ -71,7 +78,7 @@ function parseExpr(src) {
       return n;
     }
   }
-  const implicitOk = n => n.t === "num" || (n.t === "bin" && n.op === "*") || n.t === "id" || (n.t === "neg" && implicitOk(n.a));
+  const implicitOk = n => n.t === "num" || (n.t === "bin" && (n.op === "*" || n.op === "^")) || n.t === "id" || n.t === "call" || n.paren || (n.t === "neg" && implicitOk(n.a));
   function unary() {
     if (peek("-")) { p++; return { t: "neg", a: unary() }; }
     if (peek("+")) { p++; return unary(); }
@@ -93,7 +100,7 @@ function parseExpr(src) {
     if (tk.t === "num") return { t: "num", v: tk.v };
     if (tk.t === "str") return { t: "str", v: tk.v };
     if (tk.t === "id") {
-      if (peek("(")) {
+      if (peek("(") && !isNum(tk.v)) {
         p++;
         const args = [];
         if (!peek(")")) { do args.push(range()); while (peek(",") && ++p); }
@@ -106,7 +113,7 @@ function parseExpr(src) {
       const a = range();
       if (peek(",")) { p++; const b = range(); eat(")"); return { t: "tuple", a, b }; }
       eat(")");
-      return a;
+      return { ...a, paren: true };
     }
     if (tk.t === "op" && tk.v === "[") {
       const items = [];
@@ -167,7 +174,7 @@ export function intersections(f, g) {
     const e = unit(sub(g.c, f.c)), m = pt(f.c.x + a * e.x, f.c.y + a * e.y);
     return [pt(m.x - h * e.y, m.y + h * e.x), pt(m.x + h * e.y, m.y - h * e.x)];
   }
-  fail("intersect 只能求直线、圆之间的交点");
+  fail("intersect 只能求直线、圆、函数图像和方程曲线的交点");
 }
 
 function circumcenter(A, B, C) {
@@ -206,7 +213,7 @@ function lsystem(axiom, rules, angle, n) {
 
 // ---------- 求值 ----------
 const GREEK = new Set("alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi rho sigma tau upsilon phi varphi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega".split(" "));
-const CONSTS = { pi: Math.PI, deg: Math.PI / 180 };
+export const CONSTS = { pi: Math.PI, e: Math.E, deg: Math.PI / 180 };
 const MATH = {
   sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2,
   sqrt: Math.sqrt, abs: Math.abs, exp: Math.exp, ln: Math.log, log: Math.log10, floor: Math.floor, ceil: Math.ceil,
@@ -240,8 +247,16 @@ const FUNCS = {
     const a = Math.atan2(P.y - O.y, P.x - O.x);
     return { t: "arc", c: O, r, a0: a - half, a1: a + half, mark: true };
   },
-  intersect(f, g, n = 1) {
+  // 第三个参数写点：离这个点最近的交点。函数图像、方程曲线只能这样写（不写就是离原点最近的）
+  intersect(f, g, n) {
+    if (isFormula(f) || isFormula(g)) {
+      for (const v of [f, g]) if (!isFormula(v) && !isLin(v) && !isCirc(v)) fail("intersect 只能求直线、圆、函数图像和方程曲线的交点");
+      if (typeof n === "number") fail("曲线的交点用位置选：intersect(f, g, (1, 2)) 是离 (1, 2) 最近的那个");
+      return meetNear(f, g, n ? needPt(n) : pt(0, 0)) || fail("没有交点");
+    }
     const all = intersections(f, g);
+    if (isPt(n)) return all.reduce((best, q) => dist(q, n) < dist(best, n) ? q : best);
+    n ??= 1;
     const k = needNum(n);
     if (k !== 1 && k !== 2) fail("intersect 的第三个参数只能是 1 或 2");
     if (all.length === 1 && k === 2) fail("两条直线只有一个交点");
@@ -256,9 +271,38 @@ const FUNCS = {
   // on(c, 40deg)：圆、弧上方向角是 40° 的点；on(l, 0.3)：直线、线段上从 A 到 B 十分之三处的点（画板里可以沿着它拖）
   on(f, t) {
     needNum(t);
+    if (isGraph(f)) { const y = f.fn(t); return Number.isFinite(y) ? pt(t, y) : fail(`x = ${f2(t)} 时函数没有意义`); }
+    if (isEquation(f)) fail("方程曲线上的点写 near(曲线, (x, y))");
     if (isCirc(f)) return pt(f.c.x + f.r * Math.cos(t), f.c.y + f.r * Math.sin(t));
     needLin(f);
     return pt(f.a.x + t * (f.b.x - f.a.x), f.a.y + t * (f.b.y - f.a.y));
+  },
+  // near(c, (1, 2))：曲线（线、圆也行）上离 (1, 2) 最近的点；画板里可以沿着曲线拖
+  near(f, P) {
+    needPt(P);
+    if (isFormula(f)) return nearestOn(f, P) || fail("曲线上找不到这样的点");
+    if (isLin(f)) return FUNCS.foot(P, f);
+    if (!isCirc(f)) fail("near 的第一个参数是线、圆、函数图像或方程曲线");
+    const d = unit(sub(P, f.c));
+    return pt(f.c.x + f.r * d.x, f.c.y + f.r * d.y);
+  },
+  // root(f, 1)、extremum(f, 1)：离 x = 1 最近的零点、极值点（不写就是离 0 最近的）
+  root(f, x = 0) {
+    if (!isGraph(f)) fail("root 的第一个参数是函数");
+    const r = zeroNear(f, needNum(x));
+    return r === null ? fail("没有零点") : pt(r, 0);
+  },
+  extremum(f, x = 0) {
+    if (!isGraph(f)) fail("extremum 的第一个参数是函数");
+    const r = extremumNear(f, needNum(x));
+    return r === null ? fail("没有极值点") : pt(r, f.fn(r));
+  },
+  // tangent(P, f)：过曲线上的点 P 作切线（圆也行）
+  tangent(P, f) {
+    needPt(P);
+    if (!isFormula(f) && !isCirc(f)) fail("tangent 的第二个参数是圆、函数图像或方程曲线");
+    const r = tangentAt(f, P) || fail("这里作不出切线");
+    return lineThrough(r.p, pt(r.p.x + r.d.x, r.p.y + r.d.y));
   },
   foot(P, l) {
     needPt(P); needLin(l);
@@ -303,7 +347,12 @@ const FUNCS = {
 };
 
 // 函数名一览：作图速查（admin/figure-docs.js）的测试用来检查有没有漏写
+export const BUILTINS = new Set([...Object.keys(FUNCS), "plot", ...Object.keys(MATH)]);
 export const FUNC_NAMES = [...Object.keys(FUNCS), "plot"], MATH_NAMES = Object.keys(MATH);
+
+// f(x) = …；c: x^2 + y^2 = 1；没名字的方程（y = x^2、x^2/4 + y^2 = 1：等号左边不是一个名字）
+export const FN = /^([A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)?'*)\(\s*([a-z][A-Za-z0-9]*)\s*\)\s*=(?!=)\s*(.+)$/;
+export const EQ = /^(?:([A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)?'*)\s*:\s*(?=.*=)|(?=[xy]\s*=)|(?![A-Za-z][A-Za-z0-9]*(?:_(?:\([^()]*\)|[A-Za-z0-9]+))?'*\s*=)(?=[^"]*=))(.+)$/;
 
 export function evaluate(src) {
   const errors = [], items = [], captions = [], free = [];
@@ -328,6 +377,10 @@ export function evaluate(src) {
     const name = resolveName(raw);
     if (vars.has(name)) return vars.get(name);
     if (name in CONSTS) return CONSTS[name];
+    if (BUILTINS.has(name)) fail(`「${name}」后面要写括号：${name}(x)`);
+    const fn = Object.keys(MATH).find(k => k.length > 1 && name.startsWith(k) && name.length > k.length);
+    if (fn) fail(`还没有定义「${name}」；函数要写括号：${fn}(${name.slice(fn.length)})`);
+    if (/^[a-z]{2,3}$/.test(name)) fail(`还没有定义「${name}」；相乘要空开：${[...name].join(" ")}`);
     fail(`还没有定义「${name}」`);
   }
   function arith(op, a, b) {
@@ -371,6 +424,12 @@ export function evaluate(src) {
       case "call": {
         if (n.f === "plot") return plot(n, local);
         if (MATH[n.f]) return MATH[n.f](...n.args.map(a => needNum(ev(a, local))));
+        const own = vars.get(resolveName(n.f));
+        if (isGraph(own)) {
+          if (n.args.length !== 1) fail(`${n.f} 只有一个自变量`);
+          const x = needNum(ev(n.args[0], local)), y = own.fn(x);
+          return Number.isFinite(y) ? y : fail(`${n.f}(${f2(x)}) 没有意义`);
+        }
         const f = FUNCS[n.f];
         if (!f) fail(`没有「${n.f}」这个函数`);
         return f(...n.args.map(a => ev(a, local)));
@@ -382,17 +441,83 @@ export function evaluate(src) {
   function plot(n, local) {
     const [expr, A, B] = n.args;
     if (!expr) fail("plot 需要一个关于 x 的式子");
-    const a = A ? needNum(ev(A, local)) : opts.view ? opts.view[0] : -5;
-    const b = B ? needNum(ev(B, local)) : opts.view ? opts.view[1] : 5;
-    const N = 480, parts = [[]];
-    for (let i = 0; i <= N; i++) {
-      const x = a + (b - a) * i / N;
-      let y;
-      try { y = needNum(ev(expr, { ...local, x })); } catch { y = NaN; }
-      if (!Number.isFinite(y) || Math.abs(y) > 1e4) { if (parts.at(-1).length) parts.push([]); continue; }
-      parts.at(-1).push(pt(x, y));
+    return graph(compile(expr, ["x"], local), A ? needNum(ev(A, local)) : -Infinity, B ? needNum(ev(B, local)) : Infinity);
+  }
+  function graph(f, a = -Infinity, b = Infinity) {
+    if (a >= b) fail("范围写反了");
+    return { t: "curve", dom: [a, b], fn: x => x >= a && x <= b ? f(x) : NaN };
+  }
+  // 把含自变量的式子变成普通函数（一条曲线要算几千次，不能每次都查一遍名字）。别的字母现在就代入，没定义的这里就报错
+  function compile(n, args, local) {
+    const uses = n => n.t === "id" ? args.includes(n.v) : n.t === "call" ? n.args.some(uses) : [n.a, n.b].some(k => k && uses(k));
+    const go = n => {
+      if (!uses(n)) { const v = needNum(ev(n, local)); return () => v; }
+      if (n.t === "id") { const i = args.indexOf(n.v); return i ? (x, y) => y : x => x; }
+      if (n.t === "neg") { const a = go(n.a); return (x, y) => -a(x, y); }
+      if (n.t === "bin") {
+        const a = go(n.a), b = go(n.b);
+        switch (n.op) {
+          case "+": return (x, y) => a(x, y) + b(x, y);
+          case "-": return (x, y) => a(x, y) - b(x, y);
+          case "*": return (x, y) => a(x, y) * b(x, y);
+          case "/": return (x, y) => a(x, y) / b(x, y);
+        }
+        // x^(1/3)：分母是奇数的分数次幂，负数也有意义
+        const e = n.b, odd = e.t === "bin" && e.op === "/" && e.a.t === "num" && e.b.t === "num" && e.b.v % 2 === 1 && Number.isInteger(e.a.v);
+        if (odd) { const p = e.a.v, q = e.b.v; return (x, y) => { const v = a(x, y); return v < 0 ? (p % 2 ? -1 : 1) * (-v) ** (p / q) : v ** (p / q); }; }
+        return (x, y) => a(x, y) ** b(x, y);
+      }
+      if (n.t === "call") {
+        const list = n.args.map(go), own = vars.get(resolveName(n.f));
+        if (isGraph(own)) { if (list.length !== 1) fail(`${n.f} 只有一个自变量`); const [a] = list; return (x, y) => own.fn(a(x, y)); }
+        const f = MATH[n.f];
+        if (!f) fail(FUNCS[n.f] ? `${n.f} 里不能有自变量` : `没有「${n.f}」这个函数`);
+        if (!list.length) fail(`${n.f} 少了参数`);
+        if (list.length === 1) { const [a] = list; return (x, y) => f(a(x, y)); }
+        return (x, y) => f(...list.map(a => a(x, y)));
+      }
+      fail("自变量不能写在这里");
+    };
+    return go(n);
+  }
+  const isNum = (...more) => name => more.includes(name) || (name in CONSTS && !vars.has(name)) || typeof vars.get(resolveName(name)) === "number";
+  // 后面的范围：x^2, 0 <= x <= 2 ；x^2, x >= 0
+  function splitDomain(text, v) {
+    const le = "(?:<=|<|≤)", m = new RegExp(`^(.*),\\s*(?:(.+?)\\s*${le}\\s*)?${v}\\s*(?:${le}\\s*(.+)|(?:>=|>|≥)\\s*(.+))?$`).exec(text);
+    if (!m || (m[2] === undefined && m[3] === undefined && m[4] === undefined)) return [text, -Infinity, Infinity];
+    const num = s => needNum(ev(parseExpr(s, isNum())));
+    const lo = m[2] ?? m[4];
+    return [m[1], lo === undefined ? -Infinity : num(lo), m[3] === undefined ? Infinity : num(m[3])];
+  }
+  function define(text, v) {
+    const [expr, a, b] = splitDomain(text, v);
+    return graph(compile(parseExpr(expr, isNum(v)), [v]), a, b);
+  }
+  // 方程：直线、圆作成真正的直线、圆（别的作法都能用），其余是 F(x, y) = 0
+  function equation(text) {
+    const at = text.indexOf("="), [left, right] = [text.slice(0, at), text.slice(at + 1)];
+    if (/(^|[^<>])=/.test(right)) fail("方程里只能有一个等号");
+    if (!left.trim() || !right.trim()) fail("等号两边都要有式子");
+    // y = x^2 是函数图像；y = 2x + 1 还是作成直线（能作垂线、平行线），写了范围的除外
+    if (left.trim() === "y" && !tokenize(splitDomain(right, "x")[0]).some(t => t.v === "y")) {
+      const f = define(right, "x"), q = f.dom.every(v => !Number.isFinite(v)) && quadratic((x, y) => y - f.fn(x));
+      if (!q || q.a) return f;
     }
-    return { t: "curve", parts: parts.filter(q => q.length > 1), plot: true };
+    const go = s => compile(parseExpr(s, isNum("x", "y")), ["x", "y"]), l = go(left), r = go(right), F = (x, y) => l(x, y) - r(x, y);
+    if (!tokenize(text.replace(/=/g, "+")).some(t => t.t === "id" && (t.v === "x" || t.v === "y"))) fail("方程里要有 x 或 y");
+    const q = quadratic(F);
+    if (q && !q.a && !q.b && !q.c) {
+      if (!q.d && !q.e) fail(q.f ? "这个方程没有解" : "这个方程总是成立");
+      const k = -q.f / (q.d * q.d + q.e * q.e), p = pt(k * q.d, k * q.e), s = q.e < 0 || (!q.e && q.d > 0) ? -1 : 1, L = Math.hypot(q.d, q.e);
+      return lineThrough(p, pt(p.x + s * q.e / L, p.y - s * q.d / L));   // 方向朝右；竖直时朝上
+    }
+    const box = q && ellipseBox(q);
+    if (box === "empty") fail("这个方程没有实数解");
+    if (box && !q.b && Math.abs(q.a - q.c) < 1e-12 * Math.abs(q.a)) {
+      const c = pt((box[0] + box[1]) / 2, (box[2] + box[3]) / 2), r = (box[1] - box[0]) / 2;
+      return { t: "circ", c, r, start: pt(c.x + r, c.y) };
+    }
+    return { t: "curve", F, ...(box ? { box, closed: false } : {}) };
   }
 
   function parseStyle(text) {
@@ -432,7 +557,7 @@ export function evaluate(src) {
       const [, k, rest] = kw;
       if (k === "step") { captions.push(rest.trim()); step = captions.length; order = 0; return; }
       if (k === "view") {
-        const v = rest.split(/[\s,]+/).filter(Boolean).map(s => needNum(ev(parseExpr(s))));
+        const v = rest.split(/[\s,]+/).filter(Boolean).map(s => needNum(ev(parseExpr(s, isNum()))));
         if (v.length !== 4 || v[0] >= v[1] || v[2] >= v[3]) fail("view 要写四个数：xmin xmax ymin ymax");
         // 第一个 step 之前写的是整张图的范围；step 之后写的是从这一步起的新镜头
         if (step === 0) opts.view = v;
@@ -446,10 +571,25 @@ export function evaluate(src) {
       if (k === "axes") { const [, st] = splitStyle("x" + rest); opts.axes = { style: st, step }; return; }
     }
     const [body, style] = splitStyle(text);
+    const fn = FN.exec(body);
+    if (fn && !loopVars.size) {
+      if (BUILTINS.has(fn[1])) fail(`「${fn[1]}」是内置的函数，换个名字`);
+      const f = define(fn[3], fn[2]);
+      vars.set(fn[1], f);
+      add(f, style, fn[1], lineNo);
+      return;
+    }
+    const eq = EQ.exec(body);
+    if (eq) {
+      const c = equation(eq[2]);
+      if (eq[1]) vars.set(resolveName(eq[1]), c);
+      add(c, style, eq[1] ? resolveName(eq[1]) : null, lineNo);
+      return;
+    }
     const asg = /^([A-Za-z][A-Za-z0-9]*(?:_(?:\([^()]*\)|[A-Za-z0-9]+))?'*)\s*=(?!=)\s*(.+)$/.exec(body);
     if (asg) {
       const name = resolveName(asg[1]);
-      const tree = parseExpr(asg[2]);
+      const tree = parseExpr(asg[2], isNum());
       const val = ev(tree);
       vars.set(name, val);
       // 自由点：右边就是两个数（可以带负号）；记下位置，拖动时改写这里
@@ -463,7 +603,7 @@ export function evaluate(src) {
       add(val, style, name, lineNo);
       return;
     }
-    add(ev(parseExpr(body)), style, null, lineNo);
+    add(ev(parseExpr(body, isNum())), style, null, lineNo);
   }
 
   // 去注释、记缩进
@@ -517,9 +657,15 @@ export function bounds(items) {
     else if (o.t === "circ") { take(pt(o.c.x - o.r, o.c.y - o.r)); take(pt(o.c.x + o.r, o.c.y + o.r)); }
     else if (o.t === "arc") for (let i = 0; i <= 16; i++) { const a = o.a0 + (o.a1 - o.a0) * i / 16; take(pt(o.c.x + o.r * Math.cos(a), o.c.y + o.r * Math.sin(a))); }
     else if (o.t === "poly") o.pts.forEach(take);
-    else if (o.t === "curve") o.parts.forEach(q => q.forEach(take));
+    else if (o.t === "curve" && o.parts) o.parts.forEach(q => q.forEach(take));
     else if (o.t === "text") take(o.p);
     else if (o.t === "dim") { take(o.a); take(o.b); }
+  }
+  // 函数图像、方程曲线：两头没完的只框一段，长短跟着别的东西走
+  const rest = Number.isFinite(x0) && Math.max(x1 - x0, y1 - y0) > 1e-9 ? [x0, x1, y0, y1] : null;
+  for (const { obj: o } of items) {
+    const b = isFormula(o) && curveBox(o, rest);
+    if (b) { take(pt(b[0], b[2])); take(pt(b[1], b[3])); }
   }
   if (!Number.isFinite(x0)) return [-1, 1, -1, 1];
   const span = Math.max(x1 - x0, y1 - y0, 1e-6), pad = span * 0.08;
@@ -659,10 +805,12 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
       L = o.pts.reduce((acc, p, i) => acc + dist(p, o.pts[(i + 1) % o.pts.length]), 0) * s;
       o.pts.forEach((p, i) => { const q = o.pts[(i + 1) % o.pts.length]; geom.push({ t: "seg", a: [X(p.x), Y(p.y)], b: [X(q.x), Y(q.y)] }); });
     } else if (o.t === "curve") {
-      d = o.parts.map(q => `M${q.map(P).join("L")}`).join("") + (o.closed ? "Z" : "");
-      L = o.parts.reduce((acc, q) => acc + q.reduce((a2, p, i) => i ? a2 + dist(p, q[i - 1]) : 0, 0), 0) * s;
-      if (o.parts.reduce((n, q) => n + q.length, 0) < 1500) {
-        o.parts.forEach(q => q.forEach((p, i) => { if (i) geom.push({ t: "seg", a: [X(q[i - 1].x), Y(q[i - 1].y)], b: [X(p.x), Y(p.y)] }); }));
+      const parts = sampleCurve(o, scene.view);
+      if (!parts.length) continue;
+      d = parts.map(q => `M${q.map(P).join("L")}`).join("") + (o.closed ? "Z" : "");
+      L = parts.reduce((acc, q) => acc + q.reduce((a2, p, i) => i ? a2 + dist(p, q[i - 1]) : 0, 0), 0) * s;
+      if (parts.reduce((n, q) => n + q.length, 0) < 1500) {
+        parts.forEach(q => q.forEach((p, i) => { if (i) geom.push({ t: "seg", a: [X(q[i - 1].x), Y(q[i - 1].y)], b: [X(p.x), Y(p.y)] }); }));
       }
     } else if (o.t === "pt") {
       const free1 = editable && free.find(f => f.name === it.name);

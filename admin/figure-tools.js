@@ -32,7 +32,8 @@ export const FIGURE_TOOLS = [
   ["centroid", "重心", "centroid(A, B, C)", true],
   ["text", "文字", 'text(P, "文字")', true],
   ["dim", "尺寸线", 'dim(A, B, d, "$a$")', true],
-  ["plot", "函数图像", "plot(x^2)", true],
+  ["fn", "函数图像", "f(x) = x^2", true],
+  ["eq", "方程曲线", "u: x^2/4 + y^2 = 1", true],
   ["axes", "坐标轴", "axes {ticks=1}", true],
   ["view", "画面范围 / 换镜头", "view xmin xmax ymin ymax；写在 step 后面就是从这一步起换镜头", true],
 ];
@@ -100,14 +101,15 @@ const FREE = "ABCDEFGKLNPQRSTUVW".split("");
 export const NAMES = {
   free: FREE, cross: ["P", "Q", "R", "S", "T", "U", "V", "W"], mid: ["M", "N", "K", "L"], foot: ["H", "D", "E", "F"],
   incenter: ["I"], circumcenter: ["O"], orthocenter: ["H"], centroid: ["G"],
-  line: ["l", "m", "n", "p", "q", "s"], circ: ["c", "d", "e", "w"],
+  line: ["l", "m", "n", "p", "q", "s"], circ: ["c", "d", "w", "v"],
+  fn: ["f", "g", "h"], eq: ["u", "v", "w", "z"],
 };
 const num = v => String(+v.toFixed(2));
 
 // 代码里用过的全部名字（包括循环里的 P_0、P_1……）
 export function usedNames(code) {
   const used = new Set(evaluate(code.join("\n")).vars.keys());
-  for (const raw of code) { const m = /^\s*(?:for\b.*?:\s*)?([A-Za-z]\w*'*)\s*=/.exec(raw); if (m) used.add(m[1]); }
+  for (const raw of code) { const m = /^\s*(?:for\b.*?:\s*)?([A-Za-z]\w*'*)\s*(?:\(\s*\w+\s*\)\s*)?[=:]/.exec(raw); if (m) used.add(m[1]); }
   return used;
 }
 // 取一个没用过的名字：先按顺序挑，挑完了加下标
@@ -200,7 +202,8 @@ export function figureTool(id, code, at) {
       const a = lastPoints(2), [p, q] = a.map(e => points.find(o => o.expr === e).v);
       return call("", id, [...a, num(-Math.max(.01, gap(p, q) * .15)), '"$a$"']);
     }
-    case "plot": return { template: "plot(#{1:x^2}, #{2:-2}, #{3:2})" };
+    case "fn": return { template: `${fresh(NAMES.fn)}(x) = #{1:x^2}, #{2:-2} <= x <= #{3:2}` };
+    case "eq": return { template: `${fresh(NAMES.eq)}: #{1:x^2/4 + y^2 = 1}` };
     case "axes": return { template: "axes {ticks=#{1:1}}" };
     case "view": return { template: "view " + bounds(here.items).map((v, i) => `#{${i + 1}:${num(v)}}`).join(" ") };
     case "step": return { template: "step #{1:说明}" };

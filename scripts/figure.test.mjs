@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import katex from "katex";
 import { evaluate, renderFigure, FUNC_NAMES, MATH_NAMES, COLORS } from "./figure.mjs";
+import { sampleCurve } from "./figure-curves.mjs";
 import { exampleCode } from "./admin-figsheet.mjs";
 import { FIGURE_DOCS } from "../admin/figure-docs.js";
 
@@ -108,9 +109,9 @@ L = polygon(P_0..P_2)
   near(vars.get("a"), Math.PI / 2);
   near(vars.get("Q_3").x, Math.cos(3 * Math.PI / 2));
   assert.equal(vars.get("L").pts.length, 3);
-  const r = evaluate("x = -2pi/17\ny = 3(1 + 1)\nz = 2^3^2\nw = -2^2");
-  near(r.vars.get("x"), -2 * Math.PI / 17);
-  near(r.vars.get("y"), 6);
+  const r = evaluate("p = -2pi/17\nq = 3(1 + 1)\nz = 2^3^2\nw = -2^2");
+  near(r.vars.get("p"), -2 * Math.PI / 17);
+  near(r.vars.get("q"), 6);
   near(r.vars.get("z"), 512);
   near(r.vars.get("w"), -4);
 });
@@ -155,7 +156,7 @@ P = polar(1, 0) {label="$\\zeta^{0}$" pos=e}`, { katex });
 test("函数图像和 L 系统", () => {
   const { items, errors } = evaluate('plot(1/x, -1, 1)\nlsystem("F--F--F", "F=F+F--F+F", 60deg, 2)');
   assert.deepEqual(errors, []);
-  assert.ok(items[0].obj.parts.length >= 2);        // 1/x 在 0 处断开
+  assert.equal(sampleCurve(items[0].obj, [-1, 1, -5, 5]).length, 2);        // 1/x 在 0 处断开
   assert.equal(items[1].obj.closed, true);          // Koch 雪花是闭合的
   assert.equal(items[1].obj.parts[0].length, 3 * 16 + 1);
 });
@@ -189,6 +190,65 @@ test("分镜头：step 后面写 view，从那一步起换画面范围；各镜�
   assert.doesNotMatch(first, /fe-circ/);
   // 只有一个镜头时照旧
   assert.doesNotMatch(renderFigure("step 一\nA = (1, 0)", { katex }).html, /fig-scene/);
+});
+
+test("函数：定义、求值、零点、极值点、切线；参数和隐式乘法", () => {
+  const { vars, items, errors } = evaluate(`a = 1
+f(x) = x^2 - a x - 2
+A = root(f, 1)
+B = root(f, -1)
+V = extremum(f)
+P = on(f, 3)
+t = tangent(P, f)
+s = f(3)
+g(x) = a(x - 1)^2(x + 1) e^x
+r = g(2)
+h(x) = x^(1/3), x >= -8
+c = h(-8)
+T = root(h, 5)`);
+  assert.deepEqual(errors, []);
+  near(vars.get("A").x, 2); near(vars.get("B").x, -1); near(vars.get("V").x, .5, 1e-6); near(vars.get("V").y, -2.25);
+  near(vars.get("P").y, 4); near(vars.get("t").b.y - vars.get("t").a.y, 5, 1e-6);
+  near(vars.get("s"), 4); near(vars.get("r"), 3 * Math.E ** 2); near(vars.get("c"), -2); near(vars.get("T").x, 0);
+  assert.equal(items.filter(i => i.obj.t === "curve").length, 3);
+});
+
+test("函数：间断的地方不算零点、极值点，图像在那里断开", () => {
+  const { vars, errors } = evaluate("f(x) = tan(x)\nA = root(f, 1.4)\nV = extremum(f)\ng(x) = 1/x\nB = root(g)\nh(x) = x^2\nC = root(h, 1)\nk(x) = sqrt(x)\nD = root(k, 1)");
+  near(vars.get("A").x, 0); near(vars.get("C").x, 0, 1e-6); near(vars.get("D").x, 0);
+  assert.deepEqual(errors.map(e => e.line), [3, 5]);
+  assert.equal(sampleCurve(vars.get("f"), [-4, 4, -3, 3]).length, 4 - 1);
+  assert.equal(sampleCurve(vars.get("k"), [-4, 4, -3, 3])[0][0].x < 1e-3, true);
+});
+
+test("方程：直线、圆作成真正的直线、圆；圆锥曲线的交点、最近点、切线", () => {
+  const { vars, errors } = evaluate(`l: x + y = 1
+c: x^2 + y^2 - 2x = 3
+u: x^2/4 + y^2 = 1
+v: x^2 - y^2 = 1
+A = intersect(u, v, (1, 1))
+B = intersect(l, u, (2, -1))
+P = near(u, (3, 0))
+t = tangent(P, u)
+y = x^2, 0 <= x <= 2
+Q = intersect(c, l, (3, -2))`);
+  assert.deepEqual(errors, []);
+  assert.equal(vars.get("l").t, "line");
+  const c = vars.get("c"), A = vars.get("A"), B = vars.get("B"), t = vars.get("t");
+  assert.equal(c.t, "circ"); near(c.c.x, 1); near(c.r, 2);
+  near(A.x, Math.sqrt(1.6)); near(A.y, Math.sqrt(.6));
+  near(B.x + B.y, 1); near(B.x ** 2 / 4 + B.y ** 2, 1);
+  near(vars.get("P").x, 2, 1e-6); near(t.a.x, t.b.x, 1e-6);
+  // 椭圆是一整圈，双曲线是两支
+  assert.equal(sampleCurve(vars.get("u"), [-3, 3, -2, 2]).length, 1);
+  assert.equal(sampleCurve(vars.get("v"), [-3, 3, -2, 2]).length, 2);
+});
+
+test("函数、方程写错时说清楚", () => {
+  const { errors } = evaluate("f(x) = ax\ng(x) = sinx\nh(x) = sin x\nx^2 + y^2 = -1\n1 = 2\nsin(x) = x");
+  assert.deepEqual(errors.map(e => e.line), [1, 2, 3, 4, 5, 6]);
+  assert.match(errors[0].message, /a x/);
+  assert.match(errors[1].message, /sin\(x\)/);
 });
 
 // ---------- 作图速查（admin/figure-docs.js）：例子都能画，函数、样式没有漏 ----------

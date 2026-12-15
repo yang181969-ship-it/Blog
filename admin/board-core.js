@@ -5,13 +5,14 @@
 //   这里负责：鼠标点到了什么（hit）、新点落在哪里（snap：已有的点、交点、线上、网格）、
 //   每个工具写出哪一行（TOOLS）、样式的读写、连带删除
 // ============================================================
-import { evaluate, intersections, COLORS } from "../scripts/figure.mjs";
+import { evaluate, intersections, COLORS, EQ } from "../scripts/figure.mjs";
+import { isGraph, isEquation, isFormula, zeros, extrema, meetAll, nearestOn } from "../scripts/figure-curves.mjs";
 import { NAMES, freshName, primedName, usedNames } from "./figure-tools.js";
 
 const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
 export const isLine = v => v && (v.t === "line" || v.t === "seg" || v.t === "ray");
 export const isRound = v => v && (v.t === "circ" || v.t === "arc");
-const isCurve = v => isLine(v) || isRound(v);
+const isCurve = v => isLine(v) || isRound(v) || isFormula(v);
 
 // ---------- 代码行 ----------
 // 画面、图宽、动画步骤和画板自己的镜头无关：显示时换成空行（行号不变）
@@ -32,8 +33,8 @@ export function splitLine(raw) {
   }
   return { body: text, style: "", comment };
 }
-const joinLine = ({ body, style, comment }) => body + (style ? ` {${style}}` : "") + (comment ? "   " + comment : "");
-const inLoop = raw => /^\s/.test(raw) || /^for\b/.test(raw);
+export const joinLine = ({ body, style, comment }) => body + (style ? ` {${style}}` : "") + (comment ? "   " + comment : "");
+export const inLoop = raw => /^\s/.test(raw) || /^for\b/.test(raw);
 
 // ---------- 样式 ----------
 const WEIGHTS = ["thick", "thin"], DASHES = ["dashed", "dotted"];
@@ -42,7 +43,7 @@ export function readStyle(raw) {
   const t = Object.fromEntries(tokens(splitLine(raw).style));
   return {
     color: [...COLORS].find(c => t[c]) || "", weight: WEIGHTS.find(w => t[w]) || "", dash: DASHES.find(d => t[d]) || "",
-    faint: !!t.faint, fill: t.fill || "", nolabel: !!t.nolabel, label: (t.label || "").replace(/^"|"$/g, ""),
+    faint: !!t.faint, fill: t.fill || "", nolabel: !!t.nolabel, hide: !!t.hide, label: (t.label || "").replace(/^"|"$/g, ""),
   };
 }
 // patch 里写了的才改：{ color: "red" }、{ color: "" } 是去掉颜色
@@ -59,6 +60,7 @@ export function writeStyle(raw, patch) {
   if ("dash" in patch) swap(DASHES, patch.dash);
   if ("faint" in patch) swap(["faint"], patch.faint && "faint");
   if ("nolabel" in patch) swap(["nolabel"], patch.nolabel && "nolabel");
+  if ("hide" in patch) swap(["hide"], patch.hide && "hide");
   if ("fill" in patch) { t = t.filter(([k]) => k !== "fill"); if (patch.fill) t.push(["fill", patch.fill]); }
   if ("label" in patch) { t = t.filter(([k]) => k !== "label"); if (patch.label) t.push(["label", `"${patch.label.replace(/"/g, "")}"`]); }
   return joinLine({ ...line, style: t.map(([k, v]) => v === true ? k : `${k}=${v}`).join(" ") });
@@ -77,7 +79,7 @@ export function readScene(lines) {
   const ev = evaluate(src.join("\n"));
   const things = ev.items.map(item => ({
     item, v: item.obj, line: item.line,
-    ref: item.name || (isCurve(item.obj) || item.obj.t === "pt" ? (inLoop(src[item.line]) ? null : splitLine(src[item.line]).body) : null),
+    ref: item.name || (isCurve(item.obj) || item.obj.t === "pt" ? (inLoop(src[item.line]) || EQ.test(splitLine(src[item.line]).body) ? null : splitLine(src[item.line]).body) : null),
   }));
   const points = things.filter(o => o.v.t === "pt" && o.ref);
   const curves = things.filter(o => isCurve(o.v) && o.ref);
@@ -105,7 +107,8 @@ function segDist(p, a, b, lo = 0, hi = 1) {
   const t = l2 ? Math.max(lo, Math.min(hi, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
-export function distTo(v, p) {
+// reach：只关心这么远以内（函数图像、方程曲线只在附近找）
+export function distTo(v, p, reach = 1) {
   switch (v.t) {
     case "pt": return gap(v, p);
     case "text": return gap(v.p, p);
@@ -116,12 +119,16 @@ export function distTo(v, p) {
     case "arc": return inArc(v, p) ? Math.abs(gap(v.c, p) - v.r)
       : Math.min(...[v.a0, v.a1].map(a => gap(p, { x: v.c.x + v.r * Math.cos(a), y: v.c.y + v.r * Math.sin(a) })));
     case "poly": return Math.min(...v.pts.map((a, i) => segDist(p, a, v.pts[(i + 1) % v.pts.length])));
-    case "curve": return Math.min(...v.parts.map(q => Math.min(...q.slice(1).map((b, i) => segDist(p, q[i], b)))));
+    case "curve": if (isFormula(v)) { const q = nearestOn(v, p, reach); return q ? gap(q, p) : Infinity; } return Math.min(...v.parts.map(q => Math.min(...q.slice(1).map((b, i) => segDist(p, q[i], b)))));
   }
   return Infinity;
 }
 function inside(v, p) {
   if (v.t === "circ") return gap(v.c, p) < v.r;
+  if (v.box) {
+    const [a, b, c, d] = v.box;
+    return p.x > a && p.x < b && p.y > c && p.y < d && v.F(p.x, p.y) * v.F((a + b) / 2, (c + d) / 2) > 0;
+  }
   if (v.t !== "poly") return false;
   let odd = false;
   v.pts.forEach((a, i) => {
@@ -131,7 +138,7 @@ function inside(v, p) {
   return odd;
 }
 export const nearest = (list, p, max) => list.reduce((best, o) => {
-  const d = distTo(o.v, p);
+  const d = distTo(o.v, p, max);
   return d <= max && (!best || d < best.d - 1e-12) ? { o, d } : best;
 }, null)?.o || null;
 
@@ -148,6 +155,13 @@ export const round = (v, u) => {                                  // 小数位�
   const d = Math.max(0, Math.min(6, Math.ceil(-Math.log10(u)) ));
   return String(+v.toFixed(d) || 0);
 };
+// 曲线上的点怎么写：on(c, 40deg)、on(f, 1.5)（横坐标，能对齐格点）、near(u, (1, 2))
+export function onBody(ref, v, p, u, grid = 0) {
+  if (isGraph(v)) { const q = nearestOn(v, p); return `on(${ref}, ${round(toGrid({ x: q ? q.x : p.x, y: 0 }, u, grid).x, u)})`; }
+  if (isEquation(v)) { const q = nearestOn(v, p) || p; return `near(${ref}, (${round(q.x, u)}, ${round(q.y, u)}))`; }
+  return `on(${ref}, ${onCurve(v, p)})`;
+}
+const hint = (q, u) => `(${round(q.x, u / 4)}, ${round(q.y, u / 4)})`;
 export function onCurve(v, p) {                                   // 线、圆上离 p 最近的位置，写成 on 的第二个参数
   if (isRound(v)) {
     let a = Math.atan2(p.y - v.c.y, p.x - v.c.x) * 180 / Math.PI;
@@ -167,18 +181,34 @@ export function onCurve(v, p) {                                   // 线、圆�
 export function snap(scene, p, u, grid = 0) {
   const old = nearest(scene.points, p, 10 * u);
   if (old) return { kind: "point", ref: old.ref, at: old.v, thing: old };
-  const near = scene.curves.filter(o => distTo(o.v, p) < 9 * u);
+  const near = scene.curves.filter(o => distTo(o.v, p, 9 * u) < 9 * u);
   let best = null;
   for (let j = 1; j < near.length; j++) for (let i = 0; i < j; i++) {
     const a = near[i], b = near[j];
+    if (isFormula(a.v) || isFormula(b.v)) {
+      const R = 11 * u;
+      for (const q of meetAll(a.v, b.v, [p.x - R, p.x + R, p.y - R, p.y + R], 160)) {
+        const d = gap(q, p);
+        if (d < R && (!best || d < best.d)) best = { d, q, code: `intersect(${a.ref}, ${b.ref}, ${hint(q, u)})` };
+      }
+      continue;
+    }
     let all; try { all = intersections(a.v, b.v); } catch { continue; }
     all.forEach((q, k) => {
       const d = gap(q, p);
       if (d < 11 * u && (!best || d < best.d)) best = { d, q, code: `intersect(${a.ref}, ${b.ref}${isLine(a.v) && isLine(b.v) ? "" : `, ${k + 1}`})` };
     });
   }
+  // 函数图像的零点、极值点
+  if (!best) for (const o of near.filter(o => isGraph(o.v))) {
+    for (const [f, find] of [["root", zeros], ["extremum", extrema]]) for (const x of find(o.v.fn, p.x - 11 * u, p.x + 11 * u, 60)) {
+      const q = { x, y: f === "root" ? 0 : o.v.fn(x) }, d = gap(q, p);
+      if (d < 11 * u && (!best || d < best.d)) best = { d, q, code: `${f}(${o.ref}, ${round(x, u / 4)})` };
+    }
+  }
   if (best) return { kind: "cross", at: best.q, make: n => `${n} = ${best.code}` };
   const c = nearest(scene.curves, p, 7 * u);
+  if (c && isFormula(c.v)) return { kind: "on", at: nearestOn(c.v, p), thing: c, make: n => `${n} = ${onBody(c.ref, c.v, p, u, grid)}` };
   if (c) {
     const t = onCurve(c.v, p);
     const s = parseFloat(t), r = s * Math.PI / 180;
@@ -203,7 +233,10 @@ const pt2 = ["pt", "pt"], pt3 = ["pt", "pt", "pt"];
 export const TOOLS = {
   point: { args: ["pt"], hint: "点一下画点。靠近线、圆、交点时自动吸附" },
   mid: { args: pt2, hint: "点两个点，作中点", make: call("mid", "mid") },
-  intersect: { args: ["curve", "curve"], hint: "直接点交点，或者依次点两条线、圆" },
+  intersect: { args: ["curve", "curve"], hint: "直接点交点，或者依次点两条线、圆、曲线" },
+  tangent: { args: ["pt", "curve"], hint: "在圆或曲线上点一下，作那里的切线", make: call("tangent", "line") },
+  root: { args: ["curve"], hint: "点一个函数图像，作出画面里的全部零点" },
+  extremum: { args: ["curve"], hint: "点一个函数图像，作出画面里的全部极值点" },
   seg: { args: pt2, hint: "点两个端点", make: call("seg", "line") },
   line: { args: pt2, hint: "点两个点", make: call("line", "line") },
   ray: { args: pt2, hint: "先点端点，再点方向上的一点", make: call("ray", "line") },
@@ -230,8 +263,12 @@ export const namer = lines => {
   return { name: prefs => freshName(prefs, used), primed: n => primedName(n, used) };
 };
 // 两条线、圆的全部交点里还没有点的那些：一行一个
-export function crossLines(scene, a, b, name) {
+export function crossLines(scene, a, b, name, range = [-5, 5, -5, 5], u = .01) {
   const out = [];
+  if (isFormula(a.v) || isFormula(b.v)) {
+    return meetAll(a.v, b.v, range).filter(q => !scene.points.some(p => gap(p.v, q) < u)).slice(0, 12)
+      .map(q => `${name(NAMES.cross)} = intersect(${a.ref}, ${b.ref}, ${hint(q, u)})`);
+  }
   let all; try { all = intersections(a.v, b.v); } catch { return out; }
   all.forEach((q, k) => {
     const eps = 1e-6 * (1 + Math.abs(q.x) + Math.abs(q.y));
@@ -242,6 +279,15 @@ export function crossLines(scene, a, b, name) {
   return out;
 }
 
+// 函数 f 在画面里的零点（root）或极值点（extremum），已经有点的跳过
+export function specialLines(scene, f, kind, name, range = [-5, 5, -5, 5], u = .01) {
+  return (kind === "root" ? zeros : extrema)(f.v.fn, range[0], range[1], 1600).map(x => ({ x, y: kind === "root" ? 0 : f.v.fn(x) }))
+    .filter(q => !scene.points.some(p => gap(p.v, q) < u)).slice(0, 12).map(q => `${name(NAMES.cross)} = ${kind}(${f.ref}, ${round(q.x, u / 4)})`);
+}
+// 没写范围的函数图像、伸到画面外的方程曲线：自动框图猜不准，放进文章时要把看到的范围写上
+export const endless = lines => !hasView(lines) && evaluate(boardSource(lines).join("\n")).items
+  .some(({ obj: o }) => (isGraph(o) && !o.dom.every(Number.isFinite)) || (isEquation(o) && !o.box));
+
 // ---------- 拖动 ----------
 const NUM = "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
 // 这样东西能不能拖：自由点、线和圆上的点、文字。返回 to(p, u, grid) → 改写后的那一行；拖不动是 null
@@ -251,17 +297,29 @@ export function dragger(lines, scene, thing) {
   if (thing.v.t === "pt") {
     const f = scene.free.find(x => x.line === thing.line && x.name === thing.item.name);
     if (f) return (p, u, grid) => { const q = toGrid(p, u, grid); return `${raw.slice(0, f.from)}(${round(q.x, u)}, ${round(q.y, u)})${raw.slice(f.to)}`; };
-    const m = new RegExp(`^(\\s*[^=]+=\\s*on\\()(.+)(,\\s*)${NUM}(?:deg)?\\)$`).exec(splitLine(raw).body);
+    const m = new RegExp(`^(\\s*[^=]+=\\s*)(?:on\\((.+),\\s*${NUM}(?:deg)?|near\\((.+),\\s*\\(${NUM},\\s*${NUM}\\))\\)$`).exec(splitLine(raw).body);
     if (!m) return null;
-    const v = evaluate([...boardSource(lines.slice(0, thing.line)), `zz = ${m[2]}`].join("\n")).vars.get("zz");
+    const v = evaluate([...boardSource(lines.slice(0, thing.line)), `zz = ${m[2] || m[3]}`].join("\n")).vars.get("zz");
     if (!v) return null;
-    return p => joinLine({ ...splitLine(raw), body: `${m[1]}${m[2]}${m[3]}${onCurve(v, p)})` });
+    return (p, u, grid) => joinLine({ ...splitLine(raw), body: m[1] + onBody(m[2] || m[3], v, p, u, grid) });
   }
   if (thing.v.t === "text") {
     const m = new RegExp(`^(\\s*text\\()\\(${NUM},\\s*${NUM}\\)`).exec(raw);
     if (m) return (p, u, grid) => { const q = toGrid(p, u, grid); return `${m[1]}(${round(q.x, u)}, ${round(q.y, u)})${raw.slice(m[0].length)}`; };
   }
   return null;
+}
+
+// 零点、极值点、曲线的交点写的是「离哪儿最近的那个」。曲线变了以后把「哪儿」改成变之前它所在的位置，
+// 这样拖参数时两个零点不会跑成同一个。before：变之前的画面
+export function follow(lines, before, u) {
+  return lines.map(raw => {
+    const l = splitLine(raw), m = new RegExp(`^(\\s*(\\S+)\\s*=\\s*(root|extremum|intersect)\\(.+,\\s*)(?:${NUM}|\\(${NUM},\\s*${NUM}\\))\\)$`).exec(l.body);
+    if (!m || inLoop(raw)) return raw;
+    if (m[3] === "intersect" && !/\(\s*-?[\d.]+,\s*-?[\d.]+\s*\)\)$/.test(l.body)) return raw;   // intersect(a, b, 2) 是第几个，不动
+    const p = before.vars.get(m[2]);
+    return p?.t === "pt" ? joinLine({ ...l, body: `${m[1]}${m[3] === "intersect" ? hint(p, u) : round(p.x, u / 4)})` }) : raw;
+  });
 }
 
 // ---------- 删除 ----------

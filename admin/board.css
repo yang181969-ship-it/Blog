@@ -41,7 +41,7 @@ body.board { display: grid; grid-template-rows: auto 1fr; height: 100vh; overflo
 #fig .fig-err, #fig .fig-steps { display: none; }
 #fig .is-hot:not(.is-sel), #fig .is-picked { --fig-c: var(--accent); }
 /* 选中的保留自己的颜色（改颜色时要看得见），外面加一圈光晕 */
-#fig .is-sel { filter: drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 3px var(--accent)); }
+#fig .is-sel { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 60%, transparent)); }
 #fig .is-sel[style*="fill"] { filter: none; }   /* 填了色的只加粗：光晕会把淡淡的填色染深 */
 #fig path.is-hot, #fig path.is-sel, #fig path.is-picked { stroke-opacity: 1; stroke-width: calc(2.6px * var(--fig-k)); }
 #fig path.fe-pt.is-hot, #fig path.fe-pt.is-sel, #fig path.fe-pt.is-picked { stroke-width: calc(10px * var(--fig-k)); }
@@ -68,6 +68,27 @@ body.board { display: grid; grid-template-rows: auto 1fr; height: 100vh; overflo
 .b-swatch { width: 26px; height: 26px; padding: 3px; border: 2px solid transparent; border-radius: 50%; background: var(--c) content-box; cursor: pointer; }
 .b-swatch[aria-pressed="true"] { border-color: var(--ink); }
 .b-swatch { background-clip: content-box; }
+/* 函数列表 */
+.b-fs p { margin: 4px 0 0; font-size: 13px; }
+.b-fs p:empty { display: none; }
+.b-fs #formula { width: 100%; height: 32px; font-family: var(--f-mono); }
+.b-f { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--line); min-height: 34px; }
+.b-f.is-on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.b-f > button { border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.b-f .b-eye { flex: none; width: 24px; height: 24px; padding: 5px; border-radius: 50%; background: var(--c) content-box; background-clip: content-box; border: 1px solid transparent; }
+.b-f .b-eye[aria-pressed="false"] { background: none; }
+.b-f .b-eye[aria-pressed="false"]::before { content: ""; display: block; width: 100%; height: 100%; border: 2px solid var(--c); border-radius: 50%; box-sizing: border-box; }
+.b-f .b-tex { flex: 1; min-width: 0; padding: 4px 2px; text-align: left; overflow-x: auto; scrollbar-width: none; font-size: 15px; }
+.b-f .b-tex:hover { background: var(--hover); }
+.b-f .b-del { flex: none; width: 24px; height: 24px; padding: 0; color: var(--muted); font-size: 16px; line-height: 1; }
+.b-f .b-del:hover { color: var(--danger); }
+.b-f input[data-edit] { flex: 1; min-width: 0; font-family: var(--f-mono); }
+.b-num { display: grid; grid-template-columns: auto 1fr 24px; padding: 4px 0; }
+.b-num > span { display: inline-flex; align-items: center; gap: 5px; padding-left: 6px; }
+.b-num input[type="number"] { width: 84px; }
+.b-num > div { grid-column: 1 / -1; display: grid; grid-template-columns: 46px 1fr 46px; align-items: center; gap: 6px; }
+.b-num > div input[type="text"] { height: 24px; padding: 0 4px; font-size: 12px; color: var(--muted); text-align: center; min-width: 0; }
+.b-num input[type="range"] { width: 100%; accent-color: var(--accent); }
 .b-code { display: flex; flex-direction: column; flex: 1; min-height: 180px; }
 #code { flex: 1; min-height: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 #code .cm-editor { height: 100%; background: transparent; }

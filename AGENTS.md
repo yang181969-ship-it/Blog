@@ -124,7 +124,11 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   `other(a, b, P)`（不是 P 的那个交点）、`on(c, 40deg)` / `on(l, 0.3)`（圆、线上的点）、`foot`、`rotate(P, O, θ)`、`reflect(P, l)`、`incenter` / `circumcenter` / `orthocenter` / `centroid`；
   线 `line` / `seg` / `ray`、`perp(P, l)`、`parallel`、`bisector(A, B, C)`（∠ABC）、`perpbisector`；
   圆 `circle(O, P | r)`、`circle(A, B, C)`、`arc(O, A, B)`、`mark(O, P)`（圆规截取留下的一小段弧）；
-  `polygon`、`plot(式子, a, b)`（关于 x）、`lsystem(公理, "F=…", 角, 次数)`（分形）、`text(P, "$…$")`、坐标轴 `axes {ticks=1}`；
+  `polygon`、`lsystem(公理, "F=…", 角, 次数)`（分形）、`text(P, "$…$")`、坐标轴 `axes {ticks=1}`；
+  函数 `f(x) = x^2 - a x, 0 <= x <= 2`（画出图像，`f(2)` 是函数值，范围可不写）、`plot(式子, a, b)`（只画不起名）、参数 `a = 1 {min=0 max=3}`（画板里是滑块）；
+  方程 `c: x^2/4 + y^2 = 1`（`c:` 是名字；直线、圆的方程作出来就是真正的直线、圆）。行首的 `x = …`、`y = …` 是方程，**`x`、`y` 不能当变量名**；
+  `root(f, 1)` / `extremum(f, 1)`（离 x=1 最近的零点、极值点）、`intersect(f, g, (1, 2))`（离 (1,2) 最近的交点，曲线只能这样选）、`on(f, 1.5)`、`near(c, (1, 2))`（方程曲线上最近的点）、`tangent(P, f)`。
+  数值算法在 `scripts/figure-curves.mjs`：曲线存的是函数，画的时候按画面取样；交点、极值用函数本身算，和画面无关；
   尺寸线 `dim(A, B, d, "$a$")`（标 AB 的长度：平移 d，正数在 A→B 左边、负数在右边，两端短竖线，标签在外侧）。
   角用弧度（`2pi/17`、`60deg`），数字后面紧跟名字是乘法。名字大写开头或是希腊字母（`eta_0`）自动加标签，小写的（辅助对象）不加。
   样式写在行末 `{…}`：颜色 red / blue / green / orange / purple / yellow / gray，dashed、dotted、thin、thick、faint（辅助线）、
@@ -139,7 +143,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   画板 `/board/`（`admin/board.html` + `board.js` 界面，`board-core.js` 逻辑）：后台用 iframe 打开，也能单独打开。**插图代码就是画板的文件**：
   每画一笔在末尾加一行，拖动、改样式是改写那一行，删除会连带删掉依赖它的行；代码编辑器是唯一的数据源，撤销也用它的。
   加工具：在 board-core.js 的 `TOOLS` 写参数和生成的代码，在 board.js 的 `GROUPS` 加按钮。草图存在 `.admin/figures/`（不进仓库）。
-  第 1 步几何画板已做；第 2 步函数计算器、第 3 步动点轨迹等还没做。
+  函数列表（`board-formula.js`）：输入框里的式子整理成插图代码（`ax` → `a x`、没定义的字母补一行 `a = 1`、和圆重名时给圆改名），以及公式排版。
+  拖参数时 `follow()` 把零点、交点里「离哪儿最近」的位置跟着改，免得两个零点跑成同一个。没写范围的曲线放进文章、导出时自动写上 `view`。
+  第 1 步几何、第 2 步函数和方程已做；第 3 步（动点、轨迹、编排动画步骤、给读者用的滑块）还没做。
   改了跑 `npm run test:figure`（语法、作图按钮、速查、画板核心一起测）。试样在 `博客新ui/插图试样/`（旧的独立副本，以 Blog 里的为准）。
 - 引用 `[[…]]`（`build.mjs` 的 `crossRefs`；需求见 `博客新ui/知识库与右侧栏需求.md`）：
   `[[#id]]` 本文的块（显示「定理 1」）或标题；`[[#id|文字]]` 自定义文字（表格里写 `\|`）；

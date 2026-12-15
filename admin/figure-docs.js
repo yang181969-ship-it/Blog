@@ -46,9 +46,20 @@ export const FIGURE_DOCS = [
   ["多边形、曲线", "", [
     { sig: "polygon(A, B, C)", note: "多边形，首尾自动连上。`fill=颜色/透明度` 填色。", pre: ABC, code: "polygon(A, B, C) {thick fill=blue/0.15}" },
     { sig: "polygon(P_0..P_5)", note: "`P_0..P_5` 是下标连续的一串点。", pre: "O = (0, 0)\nfor k in 0..5: P_k = polar(1, 60k deg)", code: "polygon(P_0..P_5) {red}" },
-    { sig: "plot(式子, a, b)", note: "函数图像，自变量写 `x`。不写 $a$、$b$ 就画满整个画面（要先写 `view`）。", pre: "view -2.5 2.5 -1.6 1.6\naxes {ticks=1}", code: "plot(x^3/3 - x) {red}\nplot(sin(x), -2, 2) {blue}" },
+    { sig: "plot(式子, a, b)", note: "只画图像、不起名字，自变量写 `x`。不写 $a$、$b$ 就画满整个画面。", pre: "view -2.5 2.5 -1.6 1.6\naxes {ticks=1}", code: "plot(x^3/3 - x) {red}\nplot(sin(x), -2, 2) {blue}" },
     { sig: "axes", note: "坐标轴。`ticks=1` 每隔 1 标一个刻度。", code: "view -2.5 2.5 -1.6 1.6\naxes {ticks=1}" },
     { sig: 'lsystem("公理", "规则", 角, 次数)', note: "L 系统画分形。`F` 走一步，`+`、`-` 左转、右转，`[`、`]` 记住和回到位置；几条规则用逗号分开。", code: 'lsystem("F--F--F", "F=F+F--F+F", 60deg, 3) {blue}' },
+  ]],
+  ["函数与方程", "零点、极值点、交点都是算出来的近似值。有好几个时，用「离哪儿最近」来选。在画板里点一下就能作出来，不用自己写。", [
+    { sig: "f(x) = 式子", note: "定义函数并画出图像。`f(2)` 是函数值；只想用来计算、不画出来就加 `{hide}`。", pre: "view -3 3 -2 2.5\naxes {ticks=1}", code: "f(x) = x^3/3 - x {red}\ng(x) = f(x) + 1 {blue}" },
+    { sig: "f(x) = 式子, 0 <= x <= 2", note: "只画一段。也可以只写一边：`x >= 0`。", pre: "view -1 3 -0.5 2\naxes {ticks=1}", code: "f(x) = sqrt(x), 0 <= x <= 2 {red}" },
+    { sig: "a = 1", note: "参数。在画板里有滑块可以拖，`{min=0 max=3}` 是滑块的两头。", pre: "view -2 2 -1 2\naxes {ticks=1}", code: "a = 0.5 {min=0 max=3}\nf(x) = a x^2 {red}" },
+    { sig: "c: x^2/4 + y^2 = 1", note: "方程表示的曲线，`c` 是名字。直线和圆的方程作出来就是直线和圆，可以作垂线、切线。`y = x^2` 这样的等于函数图像。", pre: "view -3 3 -1.8 1.8\naxes {ticks=1}", code: "c: x^2/4 + y^2 = 1 {red}\nd: x^2 - y^2 = 1 {blue}" },
+    { sig: "root(f, 1)", note: "离 $x=1$ 最近的零点。", pre: "view -2.5 2.5 -1.5 1.5\naxes\nf(x) = x^3/3 - x {blue}", code: "A = root(f, 1.5) {red}\nB = root(f, -1.5) {red}" },
+    { sig: "extremum(f, 1)", note: "离 $x=1$ 最近的极值点（极大或极小）。", pre: "view -2.5 2.5 -1.5 1.5\naxes\nf(x) = x^3/3 - x {blue}", code: "A = extremum(f, 1) {red}\nB = extremum(f, -1) {red}" },
+    { sig: "intersect(f, g, (1, 2))", note: "离 $(1,2)$ 最近的交点。$f$、$g$ 可以是函数、方程、直线和圆。", pre: "view -2.5 2.5 -1 3\naxes\nf(x) = x^2 {blue}\nl: y = x + 1", code: "A = intersect(f, l, (2, 2)) {red}\nB = intersect(f, l, (-1, 0)) {red}" },
+    { sig: "on(f, 1.5)、near(c, (1, 2))", note: "曲线上的点。函数图像写横坐标；方程曲线写「离哪儿最近」。在画板里可以沿着曲线拖动。", pre: "view -3 3 -1.8 1.8\nf(x) = x^2/2 - 1 {blue}\nc: x^2/4 + y^2 = 1", code: "P = on(f, 1.5) {red}\nQ = near(c, (-1, 2)) {red}" },
+    { sig: "tangent(P, f)", note: "过曲线上的点 $P$ 作切线。$f$ 也可以是圆或方程曲线。", pre: "view -2.5 2.5 -1 2.5\naxes\nf(x) = x^2/2 {blue}\nP = on(f, 1)", code: "t = tangent(P, f) {red}" },
   ]],
   ["文字与尺寸", "文字里的公式写在 `$…$` 里。", [
     { sig: 'text(P, "文字")', note: "在点 $P$ 的位置写字，默认居中；可以加 `pos`。", pre: TRI, code: 'text(centroid(A, B, C), "$S=12$")' },
@@ -67,7 +78,7 @@ export const FIGURE_DOCS = [
   ["循环与计算", "数字后面紧跟名字或括号就是乘法：`2pi/5`、`3(a+1)`。", [
     { sig: "for k in 1..4: …", note: "重复一行。`P_k` 是带下标的名字，算出来的下标要加括号：`P_(k-1)`。", pre: "O = (0, 0)\nP_0 = (1, 0)", code: "for k in 1..4: P_k = rotate(P_(k-1), O, 2pi/5)\npolygon(P_0..P_4) {red}" },
     { sig: "for k in [1, 4, 13]", note: "只取列出来的几个值。要重复好几行时，冒号后面换行，下面几行缩进。", pre: "O = (0, 0)\ncircle(O, 1) {faint}", code: "for k in [1, 4, 13]:\n  P_k = polar(1, 2pi k/17) {red}\n  seg(O, P_k) {red}" },
-    { sig: "r = sqrt(5) - 1", note: "数也可以起名字。能用的函数：`sin cos tan asin acos atan atan2 sqrt abs exp ln log floor ceil round min max`，常数 `pi`、`deg`。", pre: "O = (0, 0)", code: "r = sqrt(5) - 1\ncircle(O, r)\ncircle(O, r/2) {red}" },
+    { sig: "r = sqrt(5) - 1", note: "数也可以起名字。能用的函数：`sin cos tan asin acos atan atan2 sqrt abs exp ln log floor ceil round min max`，常数 `pi`、`e`、`deg`。", pre: "O = (0, 0)", code: "r = sqrt(5) - 1\ncircle(O, r)\ncircle(O, r/2) {red}" },
     { sig: "dist(A, B)", note: "两点的距离，是一个数。", pre: "A = (-1, 0)\nB = (0.2, 0)\nseg(A, B)", code: "C = B + (dist(A, B), 0) {red}\nseg(B, C) {red}" },
     { sig: "# 注释", note: "`#` 后面的字不画，给自己看。", code: "# 单位圆\nO = (0, 0)\ncircle(O, 1)   # 半径为 1" },
   ]],

@@ -7,12 +7,14 @@ import { EditorView, keymap, lineNumbers, Decoration } from "@codemirror/view";
 import { EditorState, StateField, StateEffect } from "@codemirror/state";
 import { history, historyKeymap, defaultKeymap, undo, redo, undoDepth, redoDepth, isolateHistory } from "@codemirror/commands";
 import katex from "katex";
-import { renderFigure, evaluate, bounds } from "../scripts/figure.mjs";
+import { renderFigure, evaluate, bounds, BUILTINS } from "../scripts/figure.mjs";
+import { isGraph, isFormula } from "../scripts/figure-curves.mjs";
 import { NAMES } from "./figure-tools.js";
 import {
   boardSource, readScene, snap, hit, nearest, isLine, round, TOOLS, namer, crossLines, dragger, removeLine,
-  readStyle, writeStyle, readText, writeText, setView, hasView,
+  readStyle, writeStyle, readText, writeText, setView, hasView, isRound, distTo, onBody, specialLines, endless, follow,
 } from "./board-core.js";
+import { addFormula, formulaRows, formulaTex, setNumber, setRange } from "./board-formula.js";
 
 const BASE = window.ADMIN_BASE || "/";
 const $ = s => document.querySelector(s);
@@ -32,7 +34,7 @@ const START = { x: 0, y: 0, u: 1 / 90 };                // 画布中心、一个
 const cam = { ...START };
 let tool = "select", picks = [], pend = [];              // pend：这一笔顺手新画的点
 let selected = -1, selItem = null;                       // 选中的是第几行、哪个名字（一行循环会画出好几个）
-let live = null;                                         // 拖动中：{ line, text } 临时换掉的那一行
+let live = null;                                         // 拖动中：临时的代码（各行），松手才写进编辑器
 let mouse = null, scene = null;
 let drag = null, panning = null, down = null;
 const opt = { radius: "", angle: "60" };
@@ -76,6 +78,11 @@ function commit(next) {
   while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
   editor.dispatch({ changes: { from: i, to: a.length - j, insert: b.slice(i, b.length - j) }, annotations: isolateHistory.of("full") });
 }
+// 拖动中把第 i 行换成 text；零点、交点跟着走
+function setLive(i, text) {
+  const now = live || lines();
+  live = follow(now, readScene(now), cam.u).map((s, n) => n === i ? text : s);
+}
 function remember() {
   if (editing) return;
   try { localStorage.setItem("board-last", JSON.stringify({ code: code(), name: $("#name").value, savedName })); } catch { /* 存不了也不影响画 */ }
@@ -85,6 +92,7 @@ function codeChanged() {
   scene = readScene(lines());
   remember();
   render();
+  renderFormulas();
   // 选中的那一行可能没了；编辑器正在更新，不能马上再改它
   queueMicrotask(() => { if (selected >= lines().length) select(-1); else syncStyle(); });
 }
@@ -111,7 +119,7 @@ function render() {
   requestAnimationFrame(() => { queued = false; draw(); });
 }
 function draw() {
-  const base = live ? lines().map((s, i) => i === live.line ? live.text : s) : lines();
+  const base = live || lines();
   const solid = [...base, ...pend];
   scene = readScene(solid);
   const g = tool !== "select" && mouse && !panning ? ghost(mouse) : { lines: [] };
@@ -138,6 +146,7 @@ function draw() {
     Object.assign(f.style, { left: a.x + "px", top: a.y + "px", width: b.x - a.x + "px", height: b.y - a.y + "px" });
   }
   $("#fix").setAttribute("aria-pressed", String(!!v));
+  $("#axes").setAttribute("aria-pressed", String(hasAxes()));
   $("#undo").disabled = !undoDepth(editor.state);
   $("#redo").disabled = !redoDepth(editor.state);
 }
@@ -160,6 +169,7 @@ function drawGrid() {
   c.lineWidth = 1;
   for (let i = Math.ceil(x0 / s); i * s <= x1; i++) rule(i * s, true, i ? .2 : .6);
   for (let i = Math.ceil(y0 / s); i * s <= y1; i++) rule(i * s, false, i ? .2 : .6);
+  if (hasAxes()) return;   // 图里自己有坐标轴和刻度
   // 坐标数字：隔一格写一个，坐标轴移出画面时贴着边
   c.fillStyle = css.getPropertyValue("--muted");
   c.font = "11px system-ui, sans-serif";
@@ -197,6 +207,7 @@ const GROUPS = [
   ["点", [["point", "点", "P"], ["mid", "中点"], ["intersect", "交点"], ["foot", "垂足"]]],
   ["线", [["seg", "线段", "S"], ["line", "直线", "L"], ["ray", "射线"], ["perp", "垂线"], ["parallel", "平行线"], ["bisector", "角平分线"], ["perpbisector", "垂直平分线"]]],
   ["圆和多边形", [["circle", "圆", "C"], ["circle3", "三点圆"], ["arc", "圆弧"], ["polygon", "多边形", "G"]]],
+  ["函数", [["tangent", "切线"], ["root", "零点"], ["extremum", "极值点"]]],
   ["变换", [["rotate", "旋转"], ["reflect", "轴对称"]]],
   ["三角形", [["incenter", "内心"], ["circumcenter", "外心"], ["orthocenter", "垂心"], ["centroid", "重心"]]],
   ["标注", [["text", "文字", "T"], ["dim", "尺寸线"]]],
@@ -239,7 +250,7 @@ function wants() {
 function pickAt(p) {
   const u = cam.u, left = TOOLS[tool].many ? ["pt"] : wants();
   if (left.includes("curve")) {
-    const c = nearest(scene.curves, p, 8 * u);
+    const c = nearest(tool === "root" || tool === "extremum" ? scene.curves.filter(o => isGraph(o.v)) : scene.curves, p, 8 * u);
     return c && { kind: "curve", ref: c.ref, thing: c };
   }
   const s = left.includes("pt") ? snap(scene, p, u, gridSnap()) : null;
@@ -257,7 +268,7 @@ function ordered(list) {
   const rest = [...list];
   return argsOf().map(k => rest.splice(rest.findIndex(p => p.kind === k), 1)[0].ref);
 }
-const CURVES = new Set(["seg", "line", "ray", "perp", "parallel", "perpbisector", "bisector", "circle", "circle3", "arc", "polygon"]);
+const CURVES = new Set(["seg", "line", "ray", "perp", "parallel", "perpbisector", "bisector", "circle", "circle3", "arc", "polygon", "tangent"]);
 function makeLine(list, before) {
   const names = namer(before), args = ordered(list);
   const raw = tool === "circle" && opt.radius ? `${names.name(NAMES.circ)} = circle(${args[0]}, ${opt.radius})`
@@ -265,10 +276,29 @@ function makeLine(list, before) {
   return CURVES.has(tool) ? writeStyle(raw, pen) : raw;
 }
 
+// 切线：点一下圆或曲线，切点和切线一起作；点在已有的点上就用那个点。返回要加的几行，不行是 null
+function tangentLines(p, all) {
+  const s = snap(scene, p, cam.u, gridSnap()), names = namer(all), round1 = scene.curves.filter(o => isRound(o.v) || isFormula(o.v));
+  const c = s.ref ? round1.find(o => distTo(o.v, s.at, cam.u) < cam.u * .02) : nearest(round1, p, 9 * cam.u);
+  if (!c) return null;
+  const out = [];
+  let P = s.ref;
+  if (!P) {
+    P = names.name(NAMES.free);
+    out.push(s.kind === "cross" ? s.make(P) : `${P} = ${onBody(c.ref, c.v, p, cam.u, gridSnap())}`);
+  }
+  const line = `${names.name(NAMES.line)} = tangent(${P}, ${c.ref})`;
+  if (evaluate(boardSource([...all, ...out, line]).join("\n")).errors.some(e => e.line > all.length)) return null;
+  return [...out, writeStyle(line, pen)];
+}
 // 还没点下去时的预览：新点是灰的，点完会得到的东西用淡线画出来
 function ghost(p) {
   if (tool === "text") return { lines: [] };
   const all = [...lines(), ...pend];
+  if (tool === "tangent") {
+    const t = tangentLines(p, all);
+    return { lines: t ? t.map((s, i) => i === t.length - 1 ? writeStyle(s, { faint: true }) : s + " {gray nolabel}") : [] };
+  }
   if (tool === "point" || (tool === "intersect" && !picks.length)) {
     const s = snap(scene, p, cam.u, gridSnap());
     if (s.ref) return { lines: [], hot: s.thing };
@@ -279,7 +309,7 @@ function ghost(p) {
   const out = [];
   let ref = c.ref;
   if (c.s) { ref = namer(all).name(prefsFor(c.s)); out.push(c.s.make(ref) + " {gray nolabel}"); }
-  if (tool === "intersect" || picks.some(x => x.ref === ref)) return { lines: out, hot: c.thing };
+  if (["intersect", "root", "extremum"].includes(tool) || picks.some(x => x.ref === ref)) return { lines: out, hot: c.thing };
   const list = [...picks, { kind: c.kind, ref }];
   if (TOOLS[tool].many ? list.length > 2 : list.length === argsOf().length) {
     const line = writeStyle(makeLine(list, [...all, ...out]), { faint: true });
@@ -294,13 +324,18 @@ function click(p) {
   const all = [...lines(), ...pend];
   scene = readScene(all);
   if (tool === "text") { askText(p); return; }
+  if (tool === "tangent") {
+    const t = tangentLines(p, all);
+    if (t) commit([...all, ...t]); else hint("没点到圆或曲线，或者这里作不出切线", true);
+    return;
+  }
   if (tool === "point" || (tool === "intersect" && !picks.length)) {
     const s = snap(scene, p, cam.u, gridSnap());
     if (s.ref && tool === "point") { hint("这里已经有点了", true); return; }
     if (tool === "point" || s.kind === "cross") { commit([...all, s.make(namer(all).name(prefsFor(s)))]); return; }
   }
   const c = pickAt(p);
-  if (!c) { hint(wants().includes("curve") ? "没点到线或圆" : "没点到直线", true); return; }
+  if (!c) { hint(tool === "root" || tool === "extremum" ? "没点到函数图像" : wants().includes("curve") ? "没点到线或圆" : "没点到直线", true); return; }
   if (TOOLS[tool].many && picks.length > 2 && c.ref === picks[0].ref) { finish(); return; }
   if (c.ref && picks.some(x => x.ref === c.ref)) { hint("已经点过它了", true); return; }
   if (c.s) { c.ref = namer(all).name(prefsFor(c.s)); pend.push(c.s.make(c.ref)); }
@@ -311,9 +346,15 @@ function click(p) {
 function finish() {
   const all = [...lines(), ...pend];
   if (tool === "intersect") {
-    const add = crossLines(scene, picks[0].thing, picks[1].thing, namer(all).name);
+    const add = crossLines(scene, picks[0].thing, picks[1].thing, namer(all).name, range(), cam.u);
     if (!add.length) { cancel(); hint("它们没有新的交点", true); return; }
     commit([...all, ...add]);
+    return;
+  }
+  if (tool === "root" || tool === "extremum") {
+    const add = specialLines(scene, picks[0].thing, tool, namer(all).name, range(), cam.u);
+    if (add.length) commit([...all, ...add]);
+    else { cancel(); hint(`画面里没有新的${tool === "root" ? "零点" : "极值点"}`, true); }
     return;
   }
   if (TOOLS[tool].many && picks.length < 3) { hint("多边形至少要三个顶点", true); return; }
@@ -370,7 +411,7 @@ stage.addEventListener("pointermove", e => {
     if (!drag) { panning = true; stage.classList.add("is-moving"); }
   }
   if (down?.moved) {
-    if (drag) live = { line: drag.line, text: drag.to(mouse, cam.u, gridSnap()) };
+    if (drag) setLive(drag.line, drag.to(mouse, cam.u, gridSnap()));
     else { cam.x = down.cam.x - (e.clientX - down.x) * cam.u; cam.y = down.cam.y + (e.clientY - down.y) * cam.u; }
   }
   render();
@@ -380,7 +421,7 @@ function up(e) {
   const was = down, moved = live;
   down = null; drag = null; panning = null; live = null;
   stage.classList.remove("is-moving");
-  if (moved) commit(lines().map((s, i) => i === moved.line ? moved.text : s));
+  if (moved) commit(moved);
   else if (!was.moved && was.button === 0 && tool !== "select" && e.type === "pointerup") click(was.p);
   render();
 }
@@ -411,6 +452,7 @@ function select(line, name = null) {
 const COLOR_NAMES = { "": "默认", red: "红", orange: "橙", yellow: "黄", green: "绿", blue: "蓝", purple: "紫", gray: "灰" };
 const KIND_NAMES = { pt: "点", seg: "线段", line: "直线", ray: "射线", circ: "圆", arc: "圆弧", poly: "多边形", curve: "曲线", text: "文字", dim: "尺寸线" };
 function syncStyle() {
+  for (const el of document.querySelectorAll(".b-f")) el.classList.toggle("is-on", Number(el.dataset.line) === selected);
   const box = $("#style"), t = selectedThing();
   if (!t && !(selected < 0 && CURVES.has(tool))) { box.innerHTML = ""; return; }
   const raw = t ? lines()[selected] : "", st = t ? readStyle(raw) : pen, kind = t?.v.t;
@@ -418,10 +460,10 @@ function syncStyle() {
   const check = (key, on, label) => `<label><input type="checkbox" data-check="${key}"${on ? " checked" : ""}>${label}</label>`;
   const field = (key, label, value, hintText = "") => `<div class="b-row"><label style="flex:1">${label} <input type="text" data-text="${key}" value="${esc(value)}" placeholder="${hintText}"></label></div>`;
   const words = t ? readText(raw) : null;
-  box.innerHTML = `<h2>${t ? `选中：${KIND_NAMES[kind] || ""}${t.item.name ? " " + esc(t.item.name) : ""}` : "接下来画的线"}</h2>
+  box.innerHTML = `<h2>${t ? `选中：${isGraph(t.v) ? "函数图像" : isFormula(t.v) ? "方程曲线" : KIND_NAMES[kind] || ""}${t.item.name ? " " + esc(t.item.name) : ""}` : "接下来画的线"}</h2>
     <div class="b-row">${Object.entries(COLOR_NAMES).map(([c, l]) => `<button type="button" class="b-swatch" data-set="color" data-v="${c}" aria-pressed="${st.color === c}" aria-label="${l}" title="${l}" style="--c:var(--fig-${c || "ink"})"></button>`).join("")}</div>
     ${!["pt", "text"].includes(kind) ? `<div class="b-row">${seg("weight", [["thin", "细"], ["", "中"], ["thick", "粗"]])}${seg("dash", [["", "实线"], ["dashed", "虚线"], ["dotted", "点线"]])}</div>` : ""}
-    ${t ? `<div class="b-row">${kind !== "text" ? check("faint", st.faint, "淡色辅助线") : ""}${["circ", "poly", "curve"].includes(kind) ? check("fill", st.fill, "填色") : ""}${kind === "pt" ? check("name", !st.nolabel, "显示名字") : ""}</div>
+    ${t ? `<div class="b-row">${kind !== "text" ? check("faint", st.faint, "淡色辅助线") : ""}${["circ", "poly"].includes(kind) || t.v.box || st.fill ? check("fill", st.fill, "填色") : ""}${kind === "pt" ? check("name", !st.nolabel, "显示名字") : ""}</div>
       ${kind === "pt" && !st.nolabel ? field("label", "标注", st.label, "不写就是名字") : ""}${words !== null ? field("words", "文字", words) : ""}
       <div class="b-row"><button type="button" class="btn small danger" data-del title="删除（Delete）。用它作出来的东西会一起删掉">删除</button></div>` : ""}`;
 }
@@ -451,6 +493,99 @@ function del() {
   if (r.removed > 1) hint(`一共删掉 ${r.removed} 行：用它作出来的也一起删了。撤销可以恢复`, true);
 }
 
+// ---------- 函数列表 ----------
+const formulaList = $("#formula-list");
+const LINE_COLORS = ["blue", "red", "green", "purple", "orange"];
+function renderFormulas() {
+  const all = lines(), rows = formulaRows(all), { vars, errors } = evaluate(boardSource(all).join("\n"));
+  const isNum = n => !isGraph(vars.get(n)) && !BUILTINS.has(n), bad = new Map(errors.map(e => [e.line - 1, e.message]));
+  const focus = document.activeElement?.closest?.(".b-f") && [document.activeElement.closest(".b-f").dataset.line, document.activeElement.dataset.num];
+  formulaList.innerHTML = rows.map(r => {
+    const del = `<button type="button" class="b-del" data-del aria-label="删除" title="删除">×</button>`;
+    if (r.kind === "num") {
+      return `<div class="b-f b-num" data-line="${r.line}"><span>${katex.renderToString(formulaTex({ kind: "eq", text: `${r.name} = 0` }, isNum)?.replace(/ = 0$/, " =") || r.name, { throwOnError: false, output: "html" })}<input type="number" data-num="box" step="any" value="${r.value}" aria-label="${r.name} 的值"></span><span></span>${del}
+        <div><input type="text" data-end="min" value="${r.min}" aria-label="滑块最小值" title="滑块最小值"><input type="range" data-num="slide" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.value}" aria-label="拖动改 ${r.name}"><input type="text" data-end="max" value="${r.max}" aria-label="滑块最大值" title="滑块最大值"></div></div>`;
+    }
+    const tex = formulaTex(r, isNum), error = bad.get(r.line);
+    return `<div class="b-f" data-line="${r.line}"><button type="button" class="b-eye" data-eye aria-pressed="${!r.hidden}" title="${r.hidden ? "显示" : "隐藏"}" aria-label="显示这条曲线" style="--c:var(--fig-${readStyle(all[r.line]).color || "ink"})"></button>
+      <button type="button" class="b-tex${error ? " bad" : ""}" data-edit title="${esc(error || "点一下修改")}">${tex ? katex.renderToString(tex, { throwOnError: false, output: "html" }) : esc(r.text)}</button>${del}</div>`;
+  }).join("");
+  if (focus?.[1]) formulaList.querySelector(`.b-f[data-line="${focus[0]}"] [data-num="${focus[1]}"]`)?.focus();
+}
+function formulaError(text) { $("#formula-error").textContent = text || ""; }
+$("#formula").oninput = () => formulaError("");
+$("#formula-add").onsubmit = e => {
+  e.preventDefault();
+  const input = $("#formula"), r = addFormula(lines(), input.value);
+  if (r.error) { formulaError(r.error); return; }
+  const isNew = r.lines.length > lines().length, row = formulaRows(r.lines).find(x => x.line === r.line);
+  if (isNew && row?.kind !== "num") {
+    const n = formulaRows(lines()).filter(x => x.kind !== "num").length;
+    r.lines[r.line] = writeStyle(r.lines[r.line], { ...pen, color: pen.color || LINE_COLORS[n % LINE_COLORS.length] });
+  }
+  input.value = "";
+  formulaError("");
+  commit(r.lines);
+  if (r.notes.length) hint(r.notes.join("；"), true);
+};
+const rowLine = e => Number(e.target.closest(".b-f").dataset.line);
+formulaList.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const i = rowLine(e), all = lines();
+  if ("del" in b.dataset) { selected = i; selItem = null; del(); }
+  else if ("eye" in b.dataset) commit(all.map((s, n) => n === i ? writeStyle(s, { hide: !readStyle(s).hide }) : s));
+  else if ("edit" in b.dataset) {
+    if (tool !== "select") setTool("select");
+    select(i);
+    const box = document.createElement("input"), old = formulaRows(all).find(r => r.line === i).text;
+    box.type = "text"; box.value = old; box.dataset.edit = ""; box.spellcheck = false;
+    box.setAttribute("aria-label", "修改式子");
+    b.replaceWith(box);
+    box.focus();
+    let done = false;
+    const end = ok => {
+      if (done) return;
+      if (!ok || box.value.trim() === old) { done = true; formulaError(""); renderFormulas(); syncStyle(); return; }
+      const r = addFormula(lines(), box.value, i);
+      if (r.error) { formulaError(r.error); return; }
+      done = true;
+      formulaError("");
+      commit(r.lines);
+      select(r.line);
+      if (r.notes?.length) hint(r.notes.join("；"), true);
+    };
+    box.onkeydown = ev => { if (ev.isComposing) return; if (ev.key === "Enter") end(true); if (ev.key === "Escape") { ev.stopPropagation(); end(false); } };
+    box.onblur = () => end(true);
+  }
+});
+// 拖滑块时只临时改，松手才写进代码（一步撤销）。一下子拖得远时分几小步走，零点、交点才跟得上
+function slideTo(i, v) {
+  const raw = lines()[i], r = formulaRows(live || lines()).find(x => x.line === i);
+  const n = Math.max(1, Math.min(24, Math.ceil(Math.abs(v - r.value) / (r.max - r.min) * 60)));
+  for (let k = 1; k <= n; k++) setLive(i, setNumber(raw, k === n ? v : r.value + (v - r.value) * k / n));
+}
+formulaList.addEventListener("input", e => {
+  if (!e.target.dataset.num || e.target.value === "") return;
+  slideTo(rowLine(e), Number(e.target.value));
+  for (const el of e.target.closest(".b-f").querySelectorAll("[data-num]")) if (el !== e.target) el.value = e.target.value;
+  render();
+});
+formulaList.addEventListener("change", e => {
+  const i = rowLine(e), all = lines(), { num, end } = e.target.dataset, v = Number(e.target.value);
+  const moved = live;
+  live = null;
+  if (num && moved) commit(moved);
+  else if (end) {
+    const r = formulaRows(all).find(x => x.line === i);
+    if (Number.isFinite(v) && e.target.value.trim() && (end === "min" ? v < r.max : v > r.min)) {
+      const next = { min: r.min, max: r.max, [end]: v };
+      commit(all.map((s, n) => n === i ? setNumber(setRange(s, next), Math.max(next.min, Math.min(next.max, r.value))) : s));
+    } else renderFormulas();
+  }
+  render();
+});
+
 // ---------- 顶栏 ----------
 $("#undo").onclick = () => undo(editor);
 $("#redo").onclick = () => redo(editor);
@@ -458,6 +593,18 @@ $("#grid").onclick = e => { grid = !grid; e.currentTarget.setAttribute("aria-pre
 $("#magnet").onclick = e => { magnet = !magnet; e.currentTarget.setAttribute("aria-pressed", String(magnet)); };
 $("#fit").onclick = fit;
 $("#fix").onclick = () => { const all = lines(); commit(setView(all, hasView(all) ? null : range().map(v => round(v, cam.u * 4)))); };
+// 坐标轴：写在最前面（有动画步骤时第一步就有），刻度按现在的缩放挑
+const axesLine = () => lines().findIndex(s => /^\s*axes\b/.test(s));
+function hasAxes() { return axesLine() >= 0; }
+$("#axes").onclick = () => {
+  const all = lines(), i = axesLine();
+  if (i >= 0) { select(-1); commit(all.filter((_, n) => n !== i)); return; }
+  const at = hasView(all) ? all.findIndex(s => /^\s*view\b/.test(s)) + 1 : 0;
+  select(-1);
+  commit([...all.slice(0, at), `axes {ticks=${+(gridStep() * 2).toPrecision(3)}}`, ...all.slice(at)]);
+};
+// 放进文章、导出用的代码：有画不完的曲线时，把现在看到的范围写上，出来的就是眼前这个样子
+const finished = () => { const all = lines(); return endless(all) ? setView(all, range().map(v => round(v, cam.u * 4))) : all; };
 $("#name").oninput = remember;
 window.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -470,6 +617,7 @@ window.addEventListener("keydown", e => {
   else if (e.key === "Escape") { if (!cancel()) { if (tool === "select") select(-1); else setTool("select"); } }
   else if (e.key === "Enter" && TOOLS[tool]?.many) { e.preventDefault(); finish(); }
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); del(); }
+  else if (k === "f") { e.preventDefault(); $("#formula").focus(); }
   else if (KEYS[k]) setTool(KEYS[k]);
 });
 
@@ -535,7 +683,7 @@ function load(text, name = "") {
 // Word、Illustrator 多半不认，所以插进别的软件用 PNG
 async function exportSvg() {
   const box = document.createElement("div");
-  box.innerHTML = renderFigure(code(), { katex }).html;
+  box.innerHTML = renderFigure(finished().join("\n"), { katex }).html;
   const st = [...box.querySelectorAll(".fig-stage")].at(-1), svg = st.querySelector("svg"), labels = st.querySelector(".fig-labels");
   const [, , w, h] = svg.getAttribute("viewBox").split(" ").map(Number), pad = 28;
   const href = $("#katex-css").href;
@@ -592,7 +740,7 @@ $("#export").onchange = async e => {
 // ---------- 和后台来往 ----------
 const post = data => window.parent.postMessage(data, location.origin);
 $("#insert").onclick = async () => {
-  const all = lines();
+  const all = finished();
   if (!all.length) { hint("还没画东西", true); return; }
   if (!embedded) { await navigator.clipboard.writeText(all.join("\n")); hint("代码已复制", true); return; }
   post({ type: "board:insert", code: all.join("\n"), name: $("#name").value.trim() });
