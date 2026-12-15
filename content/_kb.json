@@ -5,25 +5,44 @@
       "id": "complex-conjugate",
       "discipline": "math",
       "title": "复数共轭",
-      "en": "Complex Conjugate",
-      "aliases": [],
+      "en": "complex conjugate",
+      "aliases": [
+        "共轭复数",
+        "共轭"
+      ],
       "kind": "definition",
-      "tags": [],
-      "see": [],
-      "links": [],
-      "body": "设复数\n$$\nz=a+bi,\\qquad a,b\\in\\mathbb{R}\n$$\n\n则其共轭复数（Complex Conjugate）定义为\n\n$$\n\\boxed{\\overline{z}=a-bi}\n$$\n\n即保持实部不变，将虚部变号。\n\n### 几何意义\n\n在复平面上，复数 $z$ 与其共轭复数 $\\overline{z}$ 关于实轴对称。\n\n### 基本性质\n\n设 $z,w\\in\\mathbb{C}$，则有以下性质：\n\n**① 加法与减法**\n\n$$\n\\overline{z\\pm w}=\\overline{z}\\pm\\overline{w}\n$$\n\n**② 乘法**\n\n$$\n\\overline{zw}=\\overline{z}\\,\\overline{w}\n$$\n\n**③ 除法**\n\n$$\n\\overline{\\left(\\frac{z}{w}\\right)}\n=\\frac{\\overline{z}}{\\overline{w}},\n\\qquad w\\ne0\n$$\n\n**④ 二次共轭**\n\n$$\n\\overline{\\overline{z}}=z\n$$\n\n**⑤ 共轭与模**\n\n$$\nz\\overline{z}=|z|^2\n$$\n\n**⑥ 共轭与实部、虚部**\n\n$$\n\\operatorname{Re}(z)\n=\\frac{z+\\overline{z}}{2}\n$$\n\n$$\n\\operatorname{Im}(z)\n=\\frac{z-\\overline{z}}{2i}\n$$\n\n### 特殊情况\n\n$$\nz\\in\\mathbb{R}\n\\iff z=\\overline{z}\n$$\n\n$$\nz\\in i\\mathbb{R}\n\\iff z=-\\overline{z}\n$$\n\n### 与欧拉公式的联系\n\n由欧拉公式\n\n$$\ne^{ix}=\\cos x+i\\sin x\n$$\n\n两边取共轭，可得\n\n$$\n\\boxed{\n\\overline{e^{ix}}=e^{-ix}\n}\n$$\n\n即\n\n$$\n\\overline{e^{ix}}\n=\\cos x-i\\sin x\n$$\n\n这表明，复指数的共轭对应于辐角取反。\n"
+      "tags": [
+        "复数"
+      ],
+      "see": [
+        "euler-s-formula"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Complex_conjugate"
+      ],
+      "body": "设 $z = a + bi$（$a, b \\in \\mathbb{R}$），它的共轭是\n\n$$\n\\overline{z} = a - bi,\n$$\n\n即实部不变，虚部变号。在复平面上，$z$ 与 $\\overline{z}$ 关于实轴对称。\n\n对任意复数 $z, w$，有以下性质：\n\n- $\\overline{z \\pm w} = \\overline{z} \\pm \\overline{w}$，$\\overline{zw} = \\overline{z}\\,\\overline{w}$，$\\overline{z / w} = \\overline{z} / \\overline{w}$（$w \\neq 0$）；\n- $\\overline{\\overline{z}} = z$，$z\\overline{z} = |z|^2$；\n- $\\operatorname{Re} z = \\dfrac{z + \\overline{z}}{2}$，$\\operatorname{Im} z = \\dfrac{z - \\overline{z}}{2i}$；\n- $z$ 是实数当且仅当 $\\overline{z} = z$，$z$ 在虚轴上当且仅当 $\\overline{z} = -z$。\n\n当 $x \\in \\mathbb{R}$ 时，由[[Euler 公式]]得 $\\overline{e^{ix}} = e^{-ix}$。\n"
     },
     {
       "id": "euler-s-formula",
       "discipline": "math",
       "title": "Euler 公式",
-      "en": "Euler's Formula",
-      "aliases": [],
-      "kind": "definition",
-      "tags": [],
-      "see": [],
-      "links": [],
-      "body": "$$\ne^{ix}=\\cos x+i\\sin x\n$$\n由于三角函数的若干性质，可以推出：\n$$\n\\begin{aligned}\ne^{i\\left( x\\pm 2k\\pi \\right)}&=e^{ix},k\\in \\mathbb{Z}\\\\ \n-e^{ix}&=e^{i\\left( x+\\pi \\right)}\\\\ \ne^{-ix}&=\\overline{e^{ix}}\n\\end{aligned}\n$$\n::: proof {status=sketch}\n等式左边 Talyor 展开后整理实部和虚部即为右边的 Talyor 展开。\n:::\n"
+      "en": "Euler's formula",
+      "aliases": [
+        "欧拉公式"
+      ],
+      "kind": "formula",
+      "tags": [
+        "复数",
+        "三角函数"
+      ],
+      "see": [
+        "complex-conjugate",
+        "root-of-unity"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Euler%27s_formula"
+      ],
+      "body": "对任意实数 $x$，有\n\n$$\ne^{ix} = \\cos x + i\\sin x.\n$$\n\n由三角函数的性质可以推出：\n\n- $e^{i(x + 2k\\pi)} = e^{ix}$（$k \\in \\mathbb{Z}$）；\n- $e^{i(x + \\pi)} = -e^{ix}$；\n- $e^{-ix} = \\overline{e^{ix}}$，即 $e^{ix}$ 的[[复数共轭|共轭]]。\n\n::: proof {status=sketch}\n把左边展开成 Taylor 级数，整理出实部和虚部，分别就是 $\\cos x$ 和 $\\sin x$ 的 Taylor 级数。\n:::\n"
     },
     {
       "id": "gauss-sum",
@@ -35,18 +54,19 @@
         "Gauss 和",
         "Gauss 和公式"
       ],
-      "kind": "formula",
+      "kind": "definition",
       "tags": [
         "数论",
         "单位根"
       ],
       "see": [
-        "root-of-unity"
+        "root-of-unity",
+        "quadratic-residue"
       ],
       "links": [
         "https://en.wikipedia.org/wiki/Quadratic_Gauss_sum"
       ],
-      "body": "设 $p$ 为奇素数，$\\zeta = e^{i\\frac{2\\pi}{p}}$ 为 $p$ 次[[单位根]]，称\n\n$$\ng(p) = \\sum_{k=0}^{p-1} \\zeta^{k^2}\n$$\n\n为模 $p$ 的二次 Gauss 和。其值为\n\n$$\ng(p) =\n\\begin{cases}\n\\sqrt{p}, & p \\equiv 1 \\pmod 4, \\\\\ni\\sqrt{p}, & p \\equiv 3 \\pmod 4.\n\\end{cases}\n$$\n\n由于 $k^2 \\equiv (p - k)^2 \\pmod p$，也可以写成 $g(p) = 1 + 2\\sum_{r} \\zeta^{r}$，其中 $r$ 取遍模 $p$ 的二次剩余（$1 \\leqslant r \\leqslant p - 1$）。\n\n::: proof {status=sketch}\n记 $\\left(\\frac{a}{p}\\right)$ 为 Legendre 符号。同余方程 $k^2 \\equiv a \\pmod p$ 恰有 $1 + \\left(\\frac{a}{p}\\right)$ 个解，又 $\\sum_{a=0}^{p-1} \\zeta^a = 0$，所以\n\n$$\ng(p) = \\sum_{a=0}^{p-1} \\left(1 + \\left(\\frac{a}{p}\\right)\\right) \\zeta^a = \\sum_{a=1}^{p-1} \\left(\\frac{a}{p}\\right) \\zeta^a.\n$$\n\n平方后令 $b = at$：\n\n$$\n\\begin{aligned}\ng(p)^2 &= \\sum_{t=1}^{p-1} \\left(\\frac{t}{p}\\right) \\sum_{a=1}^{p-1} \\zeta^{a(1+t)} \\\\\n&= \\left(\\frac{-1}{p}\\right)(p - 1) - \\sum_{t \\neq p-1} \\left(\\frac{t}{p}\\right) = \\left(\\frac{-1}{p}\\right) p,\n\\end{aligned}\n$$\n\n即 $g(p)^2 = (-1)^{\\frac{p-1}{2}} p$，这就确定了 $g(p)$ 的值，只差一个正负号。符号的确定是难点：Gauss 为此花了四年。\n:::\n"
+      "body": "设 $p$ 为奇素数，$\\zeta = e^{i\\frac{2\\pi}{p}}$ 为 $p$ 次[[单位根]]，称\n\n$$\ng(p) = \\sum_{k=0}^{p-1} \\zeta^{k^2}\n$$\n\n为模 $p$ 的二次 Gauss 和。其值为\n\n$$\ng(p) =\n\\begin{cases}\n\\sqrt{p}, & p \\equiv 1 \\pmod 4, \\\\\ni\\sqrt{p}, & p \\equiv 3 \\pmod 4.\n\\end{cases}\n$$\n\n由于 $k^2 \\equiv (p - k)^2 \\pmod p$，也可以写成 $g(p) = 1 + 2\\sum_{r} \\zeta^{r}$，其中 $r$ 取遍模 $p$ 的[[二次剩余]]（$1 \\leqslant r \\leqslant p - 1$）。\n\n::: proof {status=sketch}\n记 $\\left(\\frac{a}{p}\\right)$ 为 Legendre 符号。同余方程 $k^2 \\equiv a \\pmod p$ 恰有 $1 + \\left(\\frac{a}{p}\\right)$ 个解，又 $\\sum_{a=0}^{p-1} \\zeta^a = 0$，所以\n\n$$\ng(p) = \\sum_{a=0}^{p-1} \\left(1 + \\left(\\frac{a}{p}\\right)\\right) \\zeta^a = \\sum_{a=1}^{p-1} \\left(\\frac{a}{p}\\right) \\zeta^a.\n$$\n\n平方后令 $b = at$：\n\n$$\n\\begin{aligned}\ng(p)^2 &= \\sum_{t=1}^{p-1} \\left(\\frac{t}{p}\\right) \\sum_{a=1}^{p-1} \\zeta^{a(1+t)} \\\\\n&= \\left(\\frac{-1}{p}\\right)(p - 1) - \\sum_{t \\neq p-1} \\left(\\frac{t}{p}\\right) = \\left(\\frac{-1}{p}\\right) p,\n\\end{aligned}\n$$\n\n即 $g(p)^2 = (-1)^{\\frac{p-1}{2}} p$，这就确定了 $g(p)$ 的值，只差一个正负号。符号的确定是难点：Gauss 为此花了四年。\n:::\n"
     },
     {
       "id": "quadratic-residue",
@@ -87,7 +107,7 @@
       "links": [
         "https://en.wikipedia.org/wiki/Geometric_mean_theorem"
       ],
-      "body": "在 $\\triangle ABC$ 中，$\\angle ACB = 90^\\circ$，$CD$ 是斜边 $AB$ 上的高，则\n\n$$\nCD^2 = AD \\cdot DB, \\qquad AC^2 = AD \\cdot AB, \\qquad BC^2 = BD \\cdot BA.\n$$\n\n也就是说，斜边上的高是两直角边在斜边上的射影的比例中项；每条直角边是它在斜边上的射影与斜边的比例中项。\n\n第一式给出了用尺规作 $\\sqrt{a}$ 的方法：在直线上依次截取 $AD = a$、$DB = 1$，以 $AB$ 为直径作圆，过 $D$ 作 $AB$ 的垂线交圆于 $C$，则 $CD = \\sqrt{a}$。\n\n::: proof\n$\\angle ACD$ 与 $\\angle CBD$ 都与 $\\angle A$ 互余，所以 $\\angle ACD = \\angle CBD$，从而 $\\triangle ADC \\sim \\triangle CDB$，得 $\\dfrac{AD}{CD} = \\dfrac{CD}{DB}$，即 $CD^2 = AD \\cdot DB$。同理由 $\\triangle ACD \\sim \\triangle ABC$、$\\triangle CBD \\sim \\triangle ABC$ 得另外两式。\n:::\n"
+      "body": "在 $\\triangle ABC$ 中，$\\angle ACB = 90^\\circ$，$CD$ 是斜边 $AB$ 上的高，则\n\n$$\nCD^2 = AD \\cdot DB, \\quad AC^2 = AD \\cdot AB, \\quad BC^2 = BD \\cdot BA.\n$$\n\n也就是说，斜边上的高是两直角边在斜边上的射影的比例中项；每条直角边是它在斜边上的射影与斜边的比例中项。\n\n第一式给出了用尺规作 $\\sqrt{a}$ 的方法：在直线上依次截取 $AD = a$、$DB = 1$，以 $AB$ 为直径作圆，过 $D$ 作 $AB$ 的垂线交圆于 $C$，则 $CD = \\sqrt{a}$。\n\n::: proof\n$\\angle ACD$ 与 $\\angle CBD$ 都与 $\\angle A$ 互余，所以 $\\angle ACD = \\angle CBD$，从而 $\\triangle ADC \\sim \\triangle CDB$，得 $\\dfrac{AD}{CD} = \\dfrac{CD}{DB}$，即 $CD^2 = AD \\cdot DB$。同理由 $\\triangle ACD \\sim \\triangle ABC$、$\\triangle CBD \\sim \\triangle ABC$ 得另外两式。\n:::\n"
     },
     {
       "id": "root-of-unity",
@@ -104,6 +124,7 @@
         "数论"
       ],
       "see": [
+        "euler-s-formula",
         "gauss-sum"
       ],
       "links": [
@@ -130,7 +151,7 @@
       "links": [
         "https://en.wikipedia.org/wiki/Vieta%27s_formulas"
       ],
-      "body": "若一元二次方程 $ax^2 + bx + c = 0$（$a \\neq 0$）的两根为 $x_1, x_2$，则\n\n$$\nx_1 + x_2 = -\\frac{b}{a}, \\qquad x_1 x_2 = \\frac{c}{a}.\n$$\n\n反过来，若已知两数之和 $s$ 与积 $p$，这两个数就是方程\n\n$$\nx^2 - sx + p = 0\n$$\n\n的两根，即 $\\dfrac{s \\pm \\sqrt{s^2 - 4p}}{2}$。只要 $s$、$p$ 能用四则运算和二次根号表示，这两个数也能。\n\n一般地，$n$ 次多项式 $a_n x^n + a_{n-1} x^{n-1} + \\cdots + a_0$ 的 $n$ 个根 $x_1, \\ldots, x_n$ 满足\n\n$$\n\\sum_{1 \\leqslant i_1 < \\cdots < i_k \\leqslant n} x_{i_1} x_{i_2} \\cdots x_{i_k} = (-1)^k \\frac{a_{n-k}}{a_n}, \\qquad k = 1, 2, \\ldots, n.\n$$\n\n::: proof\n由 $a_n x^n + \\cdots + a_0 = a_n (x - x_1)(x - x_2) \\cdots (x - x_n)$，展开右边，比较 $x^{n-k}$ 的系数即得。\n:::\n"
+      "body": "若一元二次方程 $ax^2 + bx + c = 0$（$a \\neq 0$）的两根为 $x_1, x_2$，则\n\n$$\nx_1 + x_2 = -\\frac{b}{a}, \\qquad x_1 x_2 = \\frac{c}{a}.\n$$\n\n反过来，若已知两数之和 $s$ 与积 $p$，这两个数就是方程\n\n$$\nx^2 - sx + p = 0\n$$\n\n的两根，即 $\\dfrac{s \\pm \\sqrt{s^2 - 4p}}{2}$。\n\n一般地，$n$ 次多项式 $a_n x^n + a_{n-1} x^{n-1} + \\cdots + a_0$ 的 $n$ 个根 $x_1, \\ldots, x_n$ 满足\n\n$$\n\\sum_{1 \\leqslant i_1 < \\cdots < i_k \\leqslant n} x_{i_1} x_{i_2} \\cdots x_{i_k} = (-1)^k \\frac{a_{n-k}}{a_n}, \\qquad k = 1, 2, \\ldots, n.\n$$\n\n::: proof\n由 $a_n x^n + \\cdots + a_0 = a_n (x - x_1)(x - x_2) \\cdots (x - x_n)$，展开右边，比较 $x^{n-k}$ 的系数即得。\n:::\n"
     }
   ],
   "titles": {}
