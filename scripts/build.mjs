@@ -599,12 +599,18 @@ function semanticBlocks(md) {
 const md = createMarkdown();
 
 // 纯文字（给摘要、搜索、字数统计用）：去掉公式、代码、语义块的 ::: 行和 Markdown 符号
-function plainText(markdown) {
+//   simpleMath（搜索索引用）：只有数字、字母和简单符号的行内公式留下来，「在 $1796$ 年」才搜得到 1796；
+//   带命令、上下标的照样去掉。app.js 的 textOf 对网页里的公式用同样的判断
+const SIMPLE_MATH = /^[A-Za-z0-9 .,+=()/:!'%]+$/;
+export function plainText(markdown, { simpleMath = false } = {}) {
   return markdown
     .replace(/^:::.*$/gm, " ")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " ")
-    .replace(/\$[^$\n]*\$|\\\([\s\S]*?\\\)/g, " ")
+    .replace(/\$([^$\n]*)\$|\\\(([\s\S]*?)\\\)/g, (_, a, b) => {
+      const tex = (a ?? b).trim();
+      return simpleMath && SIMPLE_MATH.test(tex) ? tex : " ";
+    })
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[\[[^\]|\n]*\|([^\]\n]*)\]\]/g, "$1")
     .replace(/\[\[#?([^\]\n]*)\]\]/g, "$1")
@@ -732,7 +738,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     // 杂题列表直接显示题目，要按段落排；其余摘要是一行文字
     summaryHtml: isProblem ? md.render(summarySource, { headings: [], warnings: [], errors: [], blocks: [] }) : md.renderInline(summarySource, { warnings: [] }),
     summaryText: plainText(isProblem ? hideMath(summarySource) : summarySource),
-    text,
+    searchText: plainText(body, { simpleMath: true }),
     words: countWords(text),
     where,
   };
@@ -1145,7 +1151,8 @@ export function postPage(post, ctx) {
       ["来源", post.source ? escapeHtml(post.source) + (post.sourceVerified ? "" : ' <span class="unverified">待核实</span>') : ""],
       ["成文", article ? `<a href="${article.url}">${escapeHtml(article.title)}</a>` : ""],
     ].filter(([, v]) => v);
-    problemMeta = `<dl class="problem-meta">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+    // 来源、成文比较长，各占一整行
+    problemMeta = `<dl class="problem-meta">${rows.map(([k, v]) => `<div${k === "来源" || k === "成文" ? ' class="wide"' : ""}><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
   }
 
   // 落款：署名；文件头写了 written（写于）/ place（地点）才显示第二行。杂题是档案，不落款
@@ -1311,7 +1318,7 @@ export async function build({ quiet = false } = {}) {
     tags: p.tags,
     summary: p.summaryText,
     headings: p.headings.map(h => ({ id: h.id, text: h.html.replace(/<[^>]+>/g, "") })),
-    text: p.text,
+    text: p.searchText,
   }))));
 
   const words = list => list.reduce((s, p) => s + p.words, 0);

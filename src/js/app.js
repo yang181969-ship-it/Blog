@@ -767,11 +767,16 @@
     return (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
   }
 
-  // 正文里的可搜索段落：跳过公式和代码
+  // 正文里的可搜索段落：跳过代码和公式；只有数字、字母和简单符号的公式（年份、n = 17）留下，判断和 build.mjs 的 SIMPLE_MATH 一样
+  function simpleMath(el) {
+    var s = el.querySelector(".vlist") ? "" : el.textContent.replace(/[\u200b\u00a0]/g, "");   // .vlist：有上下标、分数、根号
+    return /^[A-Za-z0-9 .,+=()/:!'%]+$/.test(s) ? s : "";
+  }
   function textOf(el) {
     var s = "";
     el.childNodes.forEach(function (n) {
       if (n.nodeType === 3) s += n.nodeValue;
+      else if (n.nodeType === 1 && n.matches(".katex")) s += simpleMath(n);
       else if (n.nodeType === 1 && !n.matches(".katex, ul, ol, pre, .formula, p")) s += textOf(n);
     });
     return s;
@@ -806,18 +811,22 @@
     } else {
       if (!siteIndex) { note.textContent = "正在加载索引…"; results.innerHTML = ""; loadSite(); return; }
       siteIndex.map(function (p) {
-        var hit = has(p.title + " " + p.headings.map(function (h) { return h.text; }).join(" ") + " " + p.text);
+        var tags = (p.tags || []).join("、");
+        var hit = has(p.title + " " + tags + " " + p.headings.map(function (h) { return h.text; }).join(" ") + " " + p.text);
         if (!hit) return null;
+        var found = function (s) { s = s.toLowerCase(); return ts.some(function (t) { return s.indexOf(t) !== -1; }); };
         var score = 0, low = p.title.toLowerCase();
         ts.forEach(function (t) { if (low.indexOf(t) !== -1) score += 10; });
         var head = null;
         p.headings.forEach(function (h) { if (!head && ts.some(function (t) { return h.text.toLowerCase().indexOf(t) !== -1; })) head = h; });
         if (head) score += 5;
-        return { p: p, score: score, head: head };
+        if (found(tags)) score += 5;
+        // 标题、章节、正文里都没有，只是标签对上了：摘录处显示标签
+        return { p: p, score: score, head: head, tags: !head && !found(p.title) && !found(p.text) ? tags : "" };
       }).filter(Boolean).sort(function (a, b) { return b.score - a.score || b.p.date.localeCompare(a.p.date); }).slice(0, 30).forEach(function (r) {
         var p = r.p;
         var inTitle = ts.some(function (t) { return p.title.toLowerCase().indexOf(t) !== -1; });
-        var snip = r.head && !inTitle ? "§ " + r.head.text : snippet(p.text || p.summary, ts);
+        var snip = r.tags ? "标签：" + r.tags : r.head && !inTitle ? "§ " + r.head.text : snippet(p.text || p.summary, ts);
         html.push('<li role="none"><a href="' + p.url + (r.head && !inTitle ? "#" + encodeURIComponent(r.head.id) : "") + '" role="option">' +
           '<span class="r-title">' + mark(p.title, ts) + '<span class="r-meta">' + esc(p.category) + " · " + p.date.replace(/-/g, ".") + "</span></span>" +
           '<span class="r-snip">' + mark(snip, ts) + "</span></a></li>");

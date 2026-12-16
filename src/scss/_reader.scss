@@ -20,7 +20,7 @@
   display: grid; grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); gap: .35em 1.6em;
   margin: 1.2em 0 0; font: 13px/1.6 var(--f-ui); color: var(--ink);
   div { display: flex; gap: .8em; min-width: 0; }
-  div:has(> dd > .unverified), div:has(> dd > a) { grid-column: 1 / -1; }
+  .wide { grid-column: 1 / -1; }
   dt { color: var(--muted); flex: none; }
   dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .stars { letter-spacing: .08em; }
