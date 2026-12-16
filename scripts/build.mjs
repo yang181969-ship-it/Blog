@@ -32,6 +32,7 @@ import { createRequire } from "node:module";
 import MarkdownIt from "markdown-it";
 import katex from "katex";
 import * as sass from "sass";
+import { transform } from "esbuild";
 import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
 import { linkLabel } from "./link-label.mjs";
 import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
@@ -1316,14 +1317,30 @@ export function fontFaces(codes, urlPrefix = "/fonts/") {
   return { css, files };
 }
 
-function buildFonts(text) {
+async function buildFonts(text) {
   const codes = [...new Set([...text].map(c => c.codePointAt(0)))].filter(c => c >= 0x2070);
-  const { css, files } = fontFaces(codes);
+  let { css, files } = fontFaces(codes);
+  // 共用全站字表，跨文章复用浏览器缓存。后台预览仍用完整切片。
+  const glyphs = [...new Set(text)].join("");
+  let subset;
+  try {
+    subset = require("subset-font");
+  } catch (error) {
+    if (error.code !== "MODULE_NOT_FOUND") throw error;
+    console.warn("未安装 subset-font，保留完整字体切片。运行 npm install 可启用字体压缩。");
+  }
   let bytes = 0;
   for (const { pkg, file, from } of files) {
-    fs.mkdirSync(path.join(DIST, "fonts", pkg), { recursive: true });
-    fs.copyFileSync(from, path.join(DIST, "fonts", pkg, file));
-    bytes += fs.statSync(from).size;
+    let data = fs.readFileSync(from);
+    let name = file;
+    if (subset && pkg.startsWith("noto-")) {
+      data = await subset(data, glyphs, { targetFormat: "woff2" });
+      // 字体缓存 30 天。新增字符后即使切片编号没变，也必须换 URL。
+      name = file.replace(/\.woff2$/, "-" + hash(data) + ".woff2");
+      css = css.replace("/" + file + ")", "/" + name + ")");
+    }
+    write("fonts/" + pkg + "/" + name, data);
+    bytes += data.length;
   }
   write("fonts/fonts.css", css);
   return { href: `/fonts/fonts.css?v=${hash(css)}`, files: files.length, bytes };
@@ -1429,8 +1446,13 @@ export async function build({ quiet = false } = {}) {
   }));
 
   // ----- 字体：只带上用到的切片 -----
-  const text = pages.map(([, html]) => html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ")).join(" ");
-  const fonts = buildFonts(text);
+  // 保留内嵌索引、引用侧栏和交互时才出现的文字。
+  const app = await transform(fs.readFileSync(path.join(SRC, "js/app.js"), "utf8"), {
+    charset: "utf8", legalComments: "none", // 不收录源码注释中的字
+  });
+  const text = pages.map(([, html]) => html).join("") + app.code +
+    fs.readFileSync(path.join(DIST, "css/blog.css"), "utf8");
+  const fonts = await buildFonts(text);
   for (const [rel, html] of pages) write(rel, html.replace("__FONTS_CSS__", fonts.href));
 
   // ----- 给机器读的文件 -----
