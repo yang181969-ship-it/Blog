@@ -14,16 +14,10 @@
 
 <div class="panel" id="panel-more" role="dialog" aria-modal="false" aria-label="更多" hidden>
   <div class="menu">
-    <button type="button" data-open="music">音乐</button>
+    <button type="button" data-music-open aria-haspopup="dialog" aria-expanded="false">音乐</button>
     <button type="button" data-open="settings">阅读设置</button>
     <a href="{{ site.hub }}">回到主站 yang181969.com</a>
   </div>
-</div>
-
-<div class="panel panel--music" id="panel-music" role="dialog" aria-modal="true" aria-labelledby="t-music" hidden>
-  <button type="button" class="ib close" data-close aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <h2 class="panel-title" id="t-music">MUSIC / ETHAN XU</h2>
-  <div class="placeholder"><p>音乐播放器尚未开放。<br>歌单与音源确定之后会出现在这里。</p></div>
 </div>
 
 <div class="panel panel--search" id="panel-search" role="dialog" aria-modal="true" aria-label="搜索" hidden>

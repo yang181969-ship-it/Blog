@@ -41,6 +41,7 @@ import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
 import { renderFigure } from "./figure.mjs";
 import { gluePunct, noBreakMath } from "./no-break.mjs";
 import { listSource, leadOf, leadText, hideMath } from "./problem.mjs";
+import { musicChanges, PLAYLIST } from "./music.mjs";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -936,8 +937,9 @@ const ICONS = {
   home: '<path d="M3.5 10.5L12 4l8.5 6.5"/><path d="M6 9v10.5h12V9"/>',
 };
 const svg = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+// open：点了打开哪个浮层；音乐不是浮层，由 music-player.js 按 data-music-open 打开
 const iconButton = (name, label, open, extra = "") =>
-  `<button type="button" class="ib${name === "more" ? " ib--more" : ""}" data-open="${open}" aria-haspopup="dialog" aria-expanded="false" aria-label="${label}" title="${label}"${extra}>${svg(name)}</button>`;
+  `<button type="button" class="ib${name === "more" ? " ib--more" : ""}"${open ? ` data-open="${open}"` : ""} aria-haspopup="dialog" aria-expanded="false" aria-label="${label}" title="${label}"${extra}>${svg(name)}</button>`;
 
 // 纸张右上角：搜索 + 分类（主页）或目录（正文）；手机上再加「⋯」（音乐、设置、回到主站）
 function headIcons(second) {
@@ -949,7 +951,7 @@ function headIcons(second) {
 // 纸张右下角外侧：音乐、阅读设置、返回
 function utilsHtml(back) {
   return `<div class="utils">
-  ${iconButton("music", "音乐", "music")}
+  ${iconButton("music", "音乐", "", " data-music-open")}
   ${iconButton("settings", "阅读设置", "settings")}
   <a class="ib" href="${back.href}"${back.data ? " data-back" : ""} aria-label="${back.label}" title="${back.label}">${svg(back.icon)}</a>
 </div>`;
@@ -1306,10 +1308,15 @@ export async function build({ quiet = false } = {}) {
   const app = await transform(fs.readFileSync(path.join(SRC, "js/app.js"), "utf8"), {
     charset: "utf8", legalComments: "none", // 不收录源码注释中的字
   });
-  const common = homeHtml + app.code +
+  // 歌单的歌名在面板里用正文和标题的字体，也要带上
+  const songs = JSON.parse(fs.readFileSync(path.join(ROOT, PLAYLIST), "utf8")).tracks.map(t => t.title).join("");
+  const common = homeHtml + app.code + songs +
     fs.readFileSync(path.join(DIST, "css/blog.css"), "utf8");
   const fonts = await buildFonts(common, pages.map(([, html]) => html).join(""), write, hash);
   for (const [rel, html] of pages) write(rel, html.replace("__FONTS_CSS__", fonts.href));
+
+  const stale = musicChanges();
+  if (stale.length) warnings.push(`音乐播放器和主站不一致（${stale.map(x => x.to).join("、")}）：运行 npm run music:sync`);
 
   // ----- 给机器读的文件 -----
   write("search-index.json", JSON.stringify(all.map(p => ({

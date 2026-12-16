@@ -33,7 +33,7 @@
   // ============================================================
   var scrim = $("#scrim");
   var current = null;   // { panel, anchor }
-  var FREE = { music: 1, search: 1 };   // 不锚定按钮的浮层（居中 / 顶部），背景压暗
+  var FREE = { search: 1 };   // 不锚定按钮的浮层（屏幕上方），背景压暗
 
   function openPanel(id, anchor) {
     var panel = $("#panel-" + id);
@@ -150,6 +150,37 @@
     else if (t.matches("[data-back]") && plain) { back(e); }
     else if (t.matches("[data-scope]")) { setScope(t.dataset.scope); }
   });
+
+  // ============================================================
+  // 音乐：面板和播放都在 music-player.js（和主站共用，见 scripts/music.mjs）
+  //   第一次点开时加载；刚才正在听的（主站或上一页，看 cookie），进来就加载，好接着放
+  // ============================================================
+  var music = { loading: false, ready: false, wanted: null };
+  function loadMusic() {
+    if (music.loading || !body.dataset.musicSrc) return;
+    music.loading = true;
+    var s = document.createElement("script");
+    s.src = body.dataset.musicSrc;
+    s.onload = function () { music.ready = true; if (music.wanted) music.wanted.click(); };
+    s.onerror = function () { music.loading = false; s.remove(); musicFailed(); };
+    document.head.append(s);
+  }
+  function musicFailed() {
+    if (!music.wanted || $(".music-note")) return;
+    body.insertAdjacentHTML("beforeend", '<p class="music-note" role="status">音乐加载失败，请再点一次</p>');
+    setTimeout(function () { $(".music-note").remove(); }, 3000);
+  }
+  function resumeMusic() { if (/y181_music=[^;]*playing%22%3Atrue/.test(document.cookie)) loadMusic(); }
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-music-open]");
+    if (!t) return;
+    closePanel();   // 手机上从「⋯」菜单点进来的
+    music.wanted = t;
+    if (!music.ready) loadMusic();
+  });
+  window.addEventListener("music:error", musicFailed);
+  window.addEventListener("pageshow", function (e) { if (e.persisted) resumeMusic(); });   // 按「后退」回来
+  resumeMusic();
 
   // 目录跳转：只滚动并改写地址里的 #，不新增历史记录（否则「返回」会先退回上一个章节）
   function gotoHeading(e, id) {

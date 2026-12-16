@@ -57,6 +57,7 @@ src/js/                           prefs.js（阅读设置，构建时内联进 <
 src/assets/  src/static/          图片 / 原样复制到根目录的文件
 scripts/build.mjs  scripts/dev.mjs
 scripts/figure.mjs                插图：```figure 代码 → SVG（构建时；测试 scripts/figure.test.mjs）
+scripts/music.mjs                 从主站复制音乐播放器（npm run music:sync）
 scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admin，只在本机运行）
 ```
 
@@ -188,6 +189,10 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 外观：纸张（棉纸 / 坐标纸）、明暗（默认跟随系统）、字号、阅读宽度，保存在 localStorage「blog-prefs」。不再有主题色。
 - 写了 `\tag` 的公式外层是 `.formula.numbered`：两边留出编号的位置；差一点放不下时 `fitFormula` 缩小（最多 15%），再长就横向滚动。
 - 行内公式和紧贴的标点不分行（`scripts/no-break.mjs`）：公式的最后一段和标点包成 `.nb`，长公式中间照常换行；依赖 KaTeX 的 `.katex-base` 类名，升级 KaTeX 后跑 `npm run test:kb`。
+- 音乐：播放器和主站共用一份，**以主站为准**：`src/js/music-player.js`、`_music-player.scss`、`_music-trigger.scss`、`src/static/data/playlist.json`
+  不要在这里改，去 `../Home` 改完运行 `npm run music:sync`，复制过来的文件一起提交（不一致时本机构建会警告）。本站自己的只有 `_music-skin.scss`。
+  音频只放在主站，歌单里是完整网址。入口是 `[data-music-open]`（右下角图标，手机「⋯」菜单里的文字），`app.js` 在第一次点开或刚才正在听时才加载它。
+  面板底部的署名必须保留（CC BY）。进度存在 `.yang181969.com` 的 cookie `y181_music` 里，和主站接着放；账本不放音乐。
 - 断点：手机 ≤ 699px（工具并入纸张顶部一行，浮层变成底部抽屉）；双栏 ≥ 1360px。
 - 字体由 `scripts/fonts.mjs` 按首页常用字和正文增量分组，标点和缺字沿用 @fontsource 切片。写作后台保留全部切片。纸纹由 `scripts/paper.mjs` 生成无损调色板 PNG。
 - 验证改动：`npm run build` 无警告，`npm run dev` 在桌面和手机宽度下都看一遍。
@@ -210,6 +215,6 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 ## 6. 待办
 
 1. 知识库与右侧栏（协作记录/需求/知识库与右侧栏需求.md）：步骤 1–3 已做；步骤 4 暂缓（方案见 协作记录/需求/后台上线需求.md）
-2. 第二阶段：反馈、搜索 LaTeX、修订历史、音乐播放器（音源须有合法授权）
+2. 第二阶段：反馈、搜索 LaTeX、修订历史
 3. 分页浏览（暂时只做连续滚动）
 4. 之后做主站
