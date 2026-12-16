@@ -11,6 +11,7 @@
     "admin:shortcut": "node scripts/admin-shortcut.mjs",
     "test:writing": "node --test admin/writing.test.mjs admin/style-tools.test.mjs admin/latex-catalog.test.mjs",
     "test:autocorrect": "node scripts/test-autocorrect.mjs",
+    "test:assets": "node --test scripts/assets.test.mjs",
     "test:kb": "node --test scripts/kb.test.mjs scripts/problem.test.mjs scripts/no-break.test.mjs admin/picker.test.mjs",
     "test:figure": "node --test scripts/figure.test.mjs admin/figure-tools.test.mjs admin/board-core.test.mjs",
     "prepare": "node scripts/version.mjs --install",
@@ -34,9 +35,11 @@
     "@lezer/markdown": "^1.8.3",
     "codemirror": "^6.0.2",
     "esbuild": "^0.28.2",
+    "harfbuzzjs": "^1.6.4",
     "katex": "^0.19.1",
     "markdown-it": "^15.0.3",
     "sass": "^1.108.2",
-    "subset-font": "^2.10.0"
+    "subset-font": "^2.10.0",
+    "wawoff2": "^2.0.1"
   }
 }

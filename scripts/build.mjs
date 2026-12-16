@@ -13,7 +13,7 @@
 //   5. 套进 src/templates/ 里手写的模板：每篇文章一个页面；文章索引按筛选状态输出多份
 //        /  /notes/  /archive/  全部博客    /category/<学科>/  某学科    /problems/  杂题    /diary/  日记
 //        （类型、标签、排序是地址参数 ?type= ?tags= ?sort=，由 app.js 在页内筛选）
-//   6. 网页字体：只复制本站实际用到的字符所在的切片（@fontsource 的 unicode-range 切片）
+//   6. 网页字体：按首页与正文分组裁剪汉字，保留标点和缺字切片
 //   7. 给机器读的文件：
 //        search-index.json  站内搜索
 //        meta.json          给主站 yang181969.com 的统计页：文章数、字数
@@ -25,7 +25,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
+import { paperTexture } from "./paper.mjs";
+import { buildFonts } from "./fonts.mjs";
+export { fontFaces } from "./fonts.mjs";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
@@ -1193,160 +1195,6 @@ export function postPage(post, ctx) {
 }
 
 // ============================================================
-// 纸纹：两张可平铺的灰度 + 透明度 PNG，构建时生成（不需要图片文件，也不在浏览器里现算）
-//   paper-grain.png   256px 细颗粒：每个像素随机偏黑或偏白
-//   paper-mottle.png  512px 纸浆云纹：90 个半径 50–150px 的极淡斑块，跨边界环绕，平铺无接缝
-// 平均颜色仍是纸色；强度由 CSS 的 --tex-opacity 控制（明亮 .6，黑暗 .69）
-// ============================================================
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-function encodePng(size, la /* Uint8Array：每像素 灰度, 透明度 */) {
-  const chunk = (type, data) => {
-    const head = Buffer.alloc(4); head.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-    const tail = Buffer.alloc(4); tail.writeUInt32BE(crc32(body));
-    return Buffer.concat([head, body, tail]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8; ihdr[9] = 4; // 8 位，灰度 + 透明度
-  const stride = size * 2;
-  const raw = Buffer.alloc(size * (stride + 1));
-  for (let y = 0; y < size; y++) Buffer.from(la.buffer, y * stride, stride).copy(raw, y * (stride + 1) + 1);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", zlib.deflateSync(raw, { level: 9 })),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-function random(seed) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function paperTexture() {
-  // 细颗粒
-  {
-    const N = 256, r = random(2166136261), px = new Uint8Array(N * N * 2);
-    for (let i = 0; i < N * N; i++) {
-      const v = (r() + r()) / 2 - 0.5;
-      px[i * 2] = v > 0 ? 0 : 255;
-      px[i * 2 + 1] = Math.round(Math.abs(v) * 2.4 * 0.07 * 255);
-    }
-    write("assets/paper-grain.png", encodePng(N, px));
-  }
-  // 云纹
-  {
-    const N = 512, r = random(97531), field = new Float32Array(N * N);
-    for (let k = 0; k < 90; k++) {
-      const cx = Math.round(r() * N), cy = Math.round(r() * N), rad = 50 + r() * 150;
-      const sign = r() < 0.5 ? -1 : 1, a = 0.016 * (0.3 + r() * 0.7);
-      const R = Math.ceil(rad);
-      for (let dy = -R; dy <= R; dy++) {
-        for (let dx = -R; dx <= R; dx++) {
-          const d = Math.hypot(dx, dy);
-          if (d >= rad) continue;
-          const x = (cx + dx + N * 2) % N, y = (cy + dy + N * 2) % N;
-          field[y * N + x] += sign * a * (1 - d / rad);
-        }
-      }
-    }
-    const dither = random(424242), px = new Uint8Array(N * N * 2);
-    for (let i = 0; i < N * N; i++) {
-      const v = field[i];
-      px[i * 2] = v > 0 ? 255 : 0;
-      px[i * 2 + 1] = Math.min(255, Math.floor(Math.abs(v) * 255 + dither()));
-    }
-    write("assets/paper-mottle.png", encodePng(N, px));
-  }
-}
-
-// ============================================================
-// 网页字体：@fontsource 的切片（每片一段 unicode-range），只复制本站文字用得到的
-//   标题 Inter 600 + 思源黑体 600；正文 Source Serif 4 400 / 400 斜体 / 600 + 思源宋体 400 / 600
-//   拉丁字体整包（很小）；中文字体按切片挑选：只看 U+2070 以上的字符（拉丁部分由前面的西文字体负责）
-//   新文章用到新字时，下次构建会自动带上对应切片
-// ============================================================
-const FONTS = [
-  { pkg: "inter", css: ["latin-600.css"] },
-  { pkg: "source-serif-4", css: ["latin-400.css", "latin-400-italic.css", "latin-600.css"] },
-  { pkg: "noto-sans-sc", css: ["600.css"], cjk: true },
-  { pkg: "noto-serif-sc", css: ["400.css", "600.css"], cjk: true },
-];
-
-// codes：用到的字符；null = 全部切片（后台预览用，新文章里第一次出现的字也能显示成正式字体）
-// urlPrefix：字体文件的网址前缀，文件在 <urlPrefix><包名>/<文件名>
-export function fontFaces(codes, urlPrefix = "/fonts/") {
-  let css = "";
-  const files = [];
-  for (const font of FONTS) {
-    const dir = path.join(ROOT, "node_modules", "@fontsource", font.pkg);
-    for (const name of font.css) {
-      const source = fs.readFileSync(path.join(dir, name), "utf8");
-      for (const block of source.match(/@font-face\s*{[^}]+}/g) || []) {
-        const range = block.match(/unicode-range:\s*([^;}]+)/);
-        if (codes && font.cjk && range) {
-          const ranges = range[1].split(",").map(s => s.trim().replace(/^U\+/i, "")).map(r => {
-            const [a, b = a] = r.split("-");
-            return [parseInt(a.replace(/\?/g, "0"), 16), parseInt(b.replace(/\?/g, "f"), 16)];
-          });
-          if (!codes.some(c => ranges.some(([a, b]) => c >= a && c <= b))) continue;
-        }
-        const file = block.match(/files\/([^)'"]+\.woff2)/)[1];
-        files.push({ pkg: font.pkg, file, from: path.join(dir, "files", file) });
-        css += block
-          .replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, "")
-          .replace(/url\(['"]?\.\/files\/([^)'"]+)['"]?\)/g, (_, f) => `url(${urlPrefix}${font.pkg}/${f})`) + "\n";
-      }
-    }
-  }
-  return { css, files };
-}
-
-async function buildFonts(text) {
-  const codes = [...new Set([...text].map(c => c.codePointAt(0)))].filter(c => c >= 0x2070);
-  let { css, files } = fontFaces(codes);
-  // 共用全站字表，跨文章复用浏览器缓存。后台预览仍用完整切片。
-  const glyphs = [...new Set(text)].join("");
-  let subset;
-  try {
-    subset = require("subset-font");
-  } catch (error) {
-    if (error.code !== "MODULE_NOT_FOUND") throw error;
-    console.warn("未安装 subset-font，保留完整字体切片。运行 npm install 可启用字体压缩。");
-  }
-  let bytes = 0;
-  for (const { pkg, file, from } of files) {
-    let data = fs.readFileSync(from);
-    let name = file;
-    if (subset && pkg.startsWith("noto-")) {
-      data = await subset(data, glyphs, { targetFormat: "woff2" });
-      // 字体缓存 30 天。新增字符后即使切片编号没变，也必须换 URL。
-      name = file.replace(/\.woff2$/, "-" + hash(data) + ".woff2");
-      css = css.replace("/" + file + ")", "/" + name + ")");
-    }
-    write("fonts/" + pkg + "/" + name, data);
-    bytes += data.length;
-  }
-  write("fonts/fonts.css", css);
-  return { href: `/fonts/fonts.css?v=${hash(css)}`, files: files.length, bytes };
-}
-
-// ============================================================
 // 资源：图片、纸纹、KaTeX、SCSS、JS
 // ============================================================
 function buildAssets() {
@@ -1355,7 +1203,7 @@ function buildAssets() {
   // 静态文件原样复制到根目录（favicon、robots.txt 等）
   fs.cpSync(path.join(SRC, "static"), DIST, { recursive: true });
   if (fs.existsSync(path.join(SRC, "assets"))) fs.cpSync(path.join(SRC, "assets"), path.join(DIST, "assets"), { recursive: true });
-  paperTexture();
+  paperTexture(write);
 
   // KaTeX：本地托管样式和字体，不依赖任何 CDN
   const katexDist = path.dirname(require.resolve("katex/dist/katex.min.css"));
@@ -1431,7 +1279,8 @@ export async function build({ quiet = false } = {}) {
 
   // ----- 索引：同一个页面，不同的筛选状态 -----
   const index = (cat, pagePath, canonical) => indexPage({ taxonomy, posts: all, cat, pagePath, canonical, ctx });
-  out("index.html", index("", "/"));
+  const homeHtml = index("", "/");
+  out("index.html", homeHtml);
   out("notes/index.html", index("", "/notes/", "/"));
   out("archive/index.html", index("", "/archive/", "/"));
   out("diary/index.html", index("diary", "/diary/"));
@@ -1450,9 +1299,9 @@ export async function build({ quiet = false } = {}) {
   const app = await transform(fs.readFileSync(path.join(SRC, "js/app.js"), "utf8"), {
     charset: "utf8", legalComments: "none", // 不收录源码注释中的字
   });
-  const text = pages.map(([, html]) => html).join("") + app.code +
+  const common = homeHtml + app.code +
     fs.readFileSync(path.join(DIST, "css/blog.css"), "utf8");
-  const fonts = await buildFonts(text);
+  const fonts = await buildFonts(common, pages.map(([, html]) => html).join(""), write, hash);
   for (const [rel, html] of pages) write(rel, html.replace("__FONTS_CSS__", fonts.href));
 
   // ----- 给机器读的文件 -----
