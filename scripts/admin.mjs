@@ -507,7 +507,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === `${BASE}figures/`) {
       return send(res, 200, TYPES[".html"], figureSheetPage({ katexCss: base.assets.katexCss, appJs: base.assets.app, base: BASE }));
     }
-    if (pathname === `${BASE}admin.css` || pathname === `${BASE}board.css` || pathname === `${BASE}preview.js`) {
+    if (pathname === `${BASE}admin.css` || pathname === `${BASE}board.css` || pathname === `${BASE}preview.js` || pathname === `${BASE}icon.ico`) {
       return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));
     }
     if (pathname === `${BASE}preview/`) {

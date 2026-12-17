@@ -107,7 +107,7 @@ scripts/
   build.mjs             构建脚本（写作后台的预览也调用这里的 parsePost / postPage）
   dev.mjs               本地预览服务器
   admin-launch.vbs      快捷方式双击时运行的启动器（不弹命令行窗口）
-  admin-shortcut.mjs    生成桌面 / 开始菜单的「写作后台」快捷方式
+  admin-shortcut.mjs    生成桌面 / 开始菜单的「写作后台」快捷方式（图标 admin/icon.ico，原图 icon.svg）
   admin.mjs             写作后台的服务器
   admin-store.mjs       写作后台的存储层：读写文章、git 提交和推送（以后搬到线上只需换这一个文件）
 admin/                  写作后台的页面（不会进 dist/，不会上线）；snippets.json 是自定义的 LaTeX 缩写

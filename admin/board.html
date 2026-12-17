@@ -8,7 +8,7 @@
     window.ADMIN_BASE = __BASE__;
     try { var p = JSON.parse(localStorage.getItem("admin-prefs") || "{}"); if (p.mode) document.documentElement.dataset.mode = p.mode; if (p.paper) document.documentElement.dataset.paper = p.paper; } catch (e) {}
   </script>
-  <link rel="icon" href="/favicon-32.png" type="image/png">
+  <link rel="icon" href="__ROOT__icon.ico" sizes="any">
   <link rel="stylesheet" href="__KATEX__" id="katex-css">
   <link rel="stylesheet" href="__ROOT__admin.css">
   <link rel="stylesheet" href="__ROOT__figure.css">

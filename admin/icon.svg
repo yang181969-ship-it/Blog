@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- 写作后台的图标：纸、坐标轴、正在画曲线的笔。小尺寸用 icon.ico 里另一版简化的 -->
+  <rect x="10" y="10" width="236" height="236" rx="48" fill="#faf9f5" stroke="#cfcec6" stroke-width="4"/>
+  <path d="M104 34V222M148 34V222M192 34V222M34 62H222M34 106H222M34 150H222" stroke="#e4e3dc" stroke-width="3"/>
+  <g fill="none" stroke="#2c2c2a" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M60 222V40M48 54L60 40L72 54"/>
+    <path d="M34 194H220M206 182L220 194L206 206"/>
+  </g>
+  <path d="M60 194C92 194 88 92 112 92C132 92 128 150 146 150" fill="none" stroke="#3d6f9f" stroke-width="13" stroke-linecap="round"/>
+  <!-- 笔：先按竖直画，再转过去；笔尖在原点 -->
+  <g transform="translate(146 150) rotate(38)">
+    <path d="M0 0L-15 -34H15Z" fill="#f0d9b5"/>
+    <path d="M0 0L-6 -13.600H6Z" fill="#2c2c2a"/>
+    <path d="M-15 -34H15V-96H-15Z" fill="#d9694f"/>
+    <path d="M-15 -34H-5V-96H-15Z" fill="#e88a73"/>
+    <path d="M-15 -96H15V-106H-15Z" fill="#cfcec6"/>
+    <path d="M-15 -106H15V-116A10 10 0 0 0 5 -126H-5A10 10 0 0 0 -15 -116Z" fill="#2c2c2a"/>
+  </g>
+</svg>

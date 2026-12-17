@@ -142,7 +142,7 @@ export function cheatsheetPage({ snippets, prefs, katexCss, base }) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>代码表 · 写作后台</title>
-<link rel="icon" href="/favicon-32.png" type="image/png">
+<link rel="icon" href="${base}icon.ico" sizes="any">
 <link rel="stylesheet" href="${esc(katexCss)}">
 <script>try { document.documentElement.dataset.mode = JSON.parse(localStorage.getItem("admin-prefs") || "{}").mode || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch {}</script>
 <style>

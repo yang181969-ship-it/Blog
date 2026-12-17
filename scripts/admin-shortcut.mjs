@@ -28,7 +28,7 @@ foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFo
   $lnk.TargetPath = Join-Path $env:WINDIR 'System32\\wscript.exe'
   $lnk.Arguments = '"' + ${quote(path.join(ROOT, "scripts", "admin-launch.vbs"))} + '"'
   $lnk.WorkingDirectory = ${quote(ROOT)}
-  $lnk.IconLocation = ${quote(path.join(ROOT, "src", "static", "favicon.ico"))} + ',0'
+  $lnk.IconLocation = ${quote(path.join(ROOT, "admin", "icon.ico"))} + ',0'
   $lnk.Description = '打开博客的写作后台'
   $lnk.Save()
   Write-Output $file
