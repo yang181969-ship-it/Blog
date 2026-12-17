@@ -2,6 +2,55 @@
   "_说明": "自动生成，不要手改：本机构建时从 Knowledge 仓库生成，只含已发布文章引用到的条目（见 scripts/kb.mjs）",
   "entries": [
     {
+      "id": "angle-addition-formulas",
+      "discipline": "math",
+      "title": "和角公式",
+      "en": "angle addition formulas",
+      "aliases": [
+        "两角和公式",
+        "两角和与差公式",
+        "两角和与差的三角函数公式"
+      ],
+      "kind": "formula",
+      "tags": [
+        "三角函数"
+      ],
+      "see": [
+        "reduction-formulas",
+        "euler-s-formula"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/List_of_trigonometric_identities#Angle_sum_and_difference_identities"
+      ],
+      "body": "对任意实数 $\\alpha, \\beta$，有\n\n$$\n\\begin{aligned}\n\\sin(\\alpha \\pm \\beta) &= \\sin\\alpha\\cos\\beta \\pm \\cos\\alpha\\sin\\beta, \\\\\n\\cos(\\alpha \\pm \\beta) &= \\cos\\alpha\\cos\\beta \\mp \\sin\\alpha\\sin\\beta.\n\\end{aligned}\n$$\n\n两式相除，在各个正切都有意义时得到\n\n$$\n\\tan(\\alpha \\pm \\beta) = \\frac{\\tan\\alpha \\pm \\tan\\beta}{1 \\mp \\tan\\alpha\\tan\\beta}.\n$$\n\n::: proof\n在平面直角坐标系中，把向量绕原点逆时针旋转 $\\alpha$。$(1, 0)$ 转到 $(\\cos\\alpha, \\sin\\alpha)$；$(0, 1)$ 由 $(1, 0)$ 逆时针旋转 $90^\\circ$ 得到，所以它转到 $(\\cos\\alpha, \\sin\\alpha)$ 再逆时针旋转 $90^\\circ$ 的位置，即 $(-\\sin\\alpha, \\cos\\alpha)$。\n\n旋转保持向量的加法和数乘，而 $(\\cos\\beta, \\sin\\beta) = \\cos\\beta\\,(1, 0) + \\sin\\beta\\,(0, 1)$，所以它旋转后成为\n\n$$\n\\cos\\beta\\,(\\cos\\alpha, \\sin\\alpha) + \\sin\\beta\\,(-\\sin\\alpha, \\cos\\alpha).\n$$\n\n另一方面，$(\\cos\\beta, \\sin\\beta)$ 旋转 $\\alpha$ 后就是 $(\\cos(\\alpha + \\beta), \\sin(\\alpha + \\beta))$。比较两个坐标，即得 $\\alpha + \\beta$ 的公式。把 $\\beta$ 换成 $-\\beta$，由 $\\cos(-\\beta) = \\cos\\beta$、$\\sin(-\\beta) = -\\sin\\beta$ 得 $\\alpha - \\beta$ 的公式。\n:::\n"
+    },
+    {
+      "id": "cardano-s-formula",
+      "discipline": "math",
+      "title": "Cardano 公式",
+      "en": "Cardano's formula",
+      "aliases": [
+        "卡尔达诺公式",
+        "卡尔丹公式",
+        "卡丹公式",
+        "三次方程求根公式"
+      ],
+      "kind": "formula",
+      "tags": [
+        "代数",
+        "多项式",
+        "解方程"
+      ],
+      "see": [
+        "vieta-formulas",
+        "root-of-unity"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Cubic_equation#Cardano's_formula"
+      ],
+      "body": "方程 $x^3 + px + q = 0$ 的根为\n\n$$\nx = \\sqrt[3]{-\\frac{q}{2} + \\sqrt{\\Delta}} + \\sqrt[3]{-\\frac{q}{2} - \\sqrt{\\Delta}},\n$$\n\n其中 $\\Delta = \\frac{q^2}{4} + \\frac{p^3}{27}$，两个立方根在复数范围内取值，并且要求它们的乘积为 $-\\frac{p}{3}$。取定满足要求的一组 $a, b$，记 $\\omega = e^{i\\frac{2\\pi}{3}}$，则三个根为\n\n$$\na + b, \\quad \\omega a + \\omega^2 b, \\quad \\omega^2 a + \\omega b.\n$$\n\n一般的三次方程 $Ax^3 + Bx^2 + Cx + D = 0$ 令 $x = y - \\frac{B}{3A}$ 就能消去二次项，化成上面的形式。\n\n$p, q$ 为实数且 $\\Delta < 0$ 时，方程有三个不同的实根，但公式中会出现虚数的立方根。\n\n::: proof\n令 $x = a + b$。由 $(a + b)^3 = a^3 + b^3 + 3ab(a + b)$，原方程化为\n\n$$\n(a^3 + b^3 + q) + (3ab + p)(a + b) = 0.\n$$\n\n对任意的 $x$，由[[Vieta 定理]]，总可以取 $a, b$ 为方程 $t^2 - xt - \\frac{p}{3} = 0$ 的两根，使得 $a + b = x$ 且 $ab = -\\frac{p}{3}$。这时第二项为零，所以 $x$ 是原方程的根当且仅当\n\n$$\na^3 + b^3 = -q, \\quad ab = -\\frac{p}{3}.\n$$\n\n于是 $a^3 b^3 = -\\frac{p^3}{27}$，$a^3, b^3$ 是方程\n\n$$\nt^2 + qt - \\frac{p^3}{27} = 0\n$$\n\n的两根，即 $-\\frac{q}{2} \\pm \\sqrt{\\Delta}$。开立方并保留 $ab = -\\frac{p}{3}$ 的要求，就得到公式。\n\n若 $a, b$ 满足要求，把 $a$ 换成另外两个立方根 $\\omega a, \\omega^2 a$ 时，$b$ 要相应换成 $\\omega^2 b, \\omega b$，乘积才不变，这就是三个根的写法。\n:::\n"
+    },
+    {
       "id": "complex-conjugate",
       "discipline": "math",
       "title": "复数共轭",
@@ -67,6 +116,28 @@
         "https://en.wikipedia.org/wiki/Euler%27s_formula"
       ],
       "body": "对任意实数 $x$，有\n\n$$\ne^{ix} = \\cos x + i\\sin x.\n$$\n\n由三角函数的性质可以推出：\n\n- $e^{i(x + 2k\\pi)} = e^{ix}$（$k \\in \\mathbb{Z}$）；\n- $e^{i(x + \\pi)} = -e^{ix}$；\n- $e^{-ix} = \\overline{e^{ix}}$，即 $e^{ix}$ 的[[复数共轭|共轭]]。\n\n::: proof {status=sketch}\n把左边展开成 Taylor 级数，整理出实部和虚部，分别就是 $\\cos x$ 和 $\\sin x$ 的 Taylor 级数。\n:::\n"
+    },
+    {
+      "id": "fundamental-theorem-of-algebra",
+      "discipline": "math",
+      "title": "代数基本定理",
+      "en": "fundamental theorem of algebra",
+      "aliases": [],
+      "kind": "theorem",
+      "tags": [
+        "代数",
+        "多项式",
+        "复数"
+      ],
+      "see": [
+        "polynomial-long-division",
+        "vieta-formulas",
+        "complex-conjugate"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Fundamental_theorem_of_algebra"
+      ],
+      "body": "设 $f(x) = a_n x^n + a_{n-1} x^{n-1} + \\cdots + a_0$ 是复系数多项式，$n \\geqslant 1$，$a_n \\neq 0$，则 $f(x)$ 至少有一个复数根。\n\n找到一个根 $x_1$，就可以用[[多项式除法]]分解出因式 $x - x_1$，对商式重复这个过程，得到\n\n$$\nf(x) = a_n (x - x_1)(x - x_2) \\cdots (x - x_n).\n$$\n\n所以 $n$ 次多项式在复数范围内恰有 $n$ 个根，重根按重数计算。特别地，不同的根至多有 $n$ 个。\n\n若系数都是实数，则虚根成对出现：$z$ 是根时，它的[[复数共轭|共轭]] $\\overline{z}$ 也是根，并且重数相同。因此奇数次的实系数多项式至少有一个实根。\n"
     },
     {
       "id": "gauss-sum",
@@ -160,6 +231,27 @@
         "https://en.wikipedia.org/wiki/Quadratic_residue"
       ],
       "body": "设 $p$ 为奇素数，$p \\nmid a$。若同余方程\n\n$$\nx^2 \\equiv a \\pmod{p}\n$$\n\n有解，则称 $a$ 为模 $p$ 的二次剩余，否则称 $a$ 为模 $p$ 的二次非剩余。\n\n在 $1, 2, \\ldots, p - 1$ 中，二次剩余和二次非剩余各有 $\\frac{p-1}{2}$ 个，二次剩余就是 $1^2, 2^2, \\ldots, \\left(\\frac{p-1}{2}\\right)^2$ 模 $p$ 的余数。例如模 $17$ 的二次剩余是\n\n$$\n1, 2, 4, 8, 9, 13, 15, 16.\n$$\n\n二次剩余对乘法封闭：两个二次剩余之积是二次剩余，二次剩余与二次非剩余之积是二次非剩余，两个二次非剩余之积是二次剩余。\n\n$-1$ 是模 $p$ 的二次剩余，当且仅当 $p \\equiv 1 \\pmod{4}$。\n\n::: proof {status=sketch}\n若 $x^2 \\equiv y^2 \\pmod{p}$，则 $p \\mid (x - y)(x + y)$，所以 $y \\equiv \\pm x$。于是 $1^2, 2^2, \\ldots, \\left(\\frac{p-1}{2}\\right)^2$ 两两不同余，且 $k^2 \\equiv (p - k)^2$，二次剩余恰有 $\\frac{p-1}{2}$ 个。乘法的性质由 $x^2 y^2 = (xy)^2$ 与计数得到；最后一条由 Euler 判别法 $a^{\\frac{p-1}{2}} \\equiv \\pm 1 \\pmod{p}$ 得到。\n:::\n"
+    },
+    {
+      "id": "reduction-formulas",
+      "discipline": "math",
+      "title": "诱导公式",
+      "en": "reduction formulas",
+      "aliases": [
+        "三角函数诱导公式",
+        "三角函数的诱导公式"
+      ],
+      "kind": "formula",
+      "tags": [
+        "三角函数"
+      ],
+      "see": [
+        "angle-addition-formulas"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/List_of_trigonometric_identities"
+      ],
+      "body": "对任意实数 $\\alpha$ 和整数 $k$，有\n\n$$\n\\def\\arraystretch{1.35}\n\\begin{array}{ll}\n\\sin(2k\\pi + \\alpha) = \\sin\\alpha, & \\cos(2k\\pi + \\alpha) = \\cos\\alpha, \\\\\n\\sin(-\\alpha) = -\\sin\\alpha, & \\cos(-\\alpha) = \\cos\\alpha, \\\\\n\\sin(\\pi + \\alpha) = -\\sin\\alpha, & \\cos(\\pi + \\alpha) = -\\cos\\alpha, \\\\\n\\sin(\\pi - \\alpha) = \\sin\\alpha, & \\cos(\\pi - \\alpha) = -\\cos\\alpha, \\\\\n\\sin(\\frac{\\pi}{2} + \\alpha) = \\cos\\alpha, & \\cos(\\frac{\\pi}{2} + \\alpha) = -\\sin\\alpha, \\\\\n\\sin(\\frac{\\pi}{2} - \\alpha) = \\cos\\alpha, & \\cos(\\frac{\\pi}{2} - \\alpha) = \\sin\\alpha.\n\\end{array}\n$$\n\n口诀是「奇变偶不变，符号看象限」：对 $\\frac{n\\pi}{2} \\pm \\alpha$（$n \\in \\mathbb{Z}$），$n$ 为奇数时正弦、余弦互换，$n$ 为偶数时不变；符号取把 $\\alpha$ 看作锐角时原来的函数值的符号。\n\n::: proof\n前两行由三角函数在单位圆上的定义直接得到。其余各式是[[和角公式]]的推论，把 $\\pi$ 或 $\\frac{\\pi}{2}$ 的函数值代入展开即可，例如\n\n$$\n\\begin{aligned}\n\\sin(\\pi - \\alpha) &= \\sin\\pi\\cos\\alpha - \\cos\\pi\\sin\\alpha \\\\\n&= \\sin\\alpha, \\\\\n\\cos(\\pi - \\alpha) &= \\cos\\pi\\cos\\alpha + \\sin\\pi\\sin\\alpha \\\\\n&= -\\cos\\alpha.\n\\end{aligned}\n$$\n:::\n"
     },
     {
       "id": "right-triangle-altitude",
