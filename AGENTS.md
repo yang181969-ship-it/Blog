@@ -50,7 +50,7 @@ content/problems/0001.md          杂题，文件名是 4 位编号（就是网�
                                   正文从「## 题目」开始（新建时只带这一个），后面的小标题自己定。
                                   列表不显示标题，直接显示编号和「## 题目」的内容（最多约四行，再长渐隐）；没写标题时，
                                   搜索、浏览器标签用「杂题 0001：」加题目第一句（scripts/problem.mjs）
-content/diary/*.md                日记（同样的文件头；_示例.md 是模板）
+content/diary/*.md                日记（同样的文件头；_示例.md 是模板）；一篇都没有时网站上不显示这个栏目，/diary/ 转到首页
 src/templates/                    页面模板：{{ x }} 转义、{{{ x }}} 原样、{{> partial }}
 src/scss/                         样式，入口 main.scss
 src/js/                           prefs.js（阅读设置，构建时内联进 <head>）、app.js（浮层、筛选、目录、搜索）

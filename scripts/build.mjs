@@ -1015,7 +1015,7 @@ const inCat = (post, cat) => cat === "diary" ? post.kind === "diary"
   : post.kind === "blog" && (!cat || post.discipline === cat);
 const byNumber = (a, b) => a.number.localeCompare(b.number);
 
-// 左栏 / 分类面板：全部博客 → 学科 → 类型；杂题 → 状态；日记。没有内容的学科、类型、状态不显示
+// 左栏 / 分类面板：全部博客 → 学科 → 类型；杂题 → 状态；日记。没有内容的都不显示
 function catNav({ disciplines, types }, posts, cat) {
   const count = (c, t = "") => posts.filter(p => inCat(p, c) && (!t || typeOf(p) === t)).length;
   const link = (c, t, label) => {
@@ -1032,7 +1032,7 @@ function catNav({ disciplines, types }, posts, cat) {
   return `<nav class="nav-group" aria-label="分类"><h2 class="nav-title">分类</h2><ul class="nav-list">
   <li>${link("", "", "全部博客")}<ul class="nav-list">${subjects}</ul></li>
   ${count("problems") ? group("problems", "杂题", STATUSES) : ""}
-  <li>${link("diary", "", "日记")}</li>
+  ${count("diary") ? `<li>${link("diary", "", "日记")}</li>` : ""}
 </ul></nav>
 <nav class="nav-group" aria-label="标签" data-tags-group hidden><h2 class="nav-title">标签</h2><div class="tag-cloud" data-tags></div></nav>`;
 }
@@ -1309,7 +1309,7 @@ export async function build({ quiet = false } = {}) {
   out("index.html", homeHtml);
   out("notes/index.html", index("", "/notes/", "/"));
   out("archive/index.html", index("", "/archive/", "/"));
-  out("diary/index.html", index("diary", "/diary/"));
+  if (diary.length) out("diary/index.html", index("diary", "/diary/"));   // 还没有日记：不生成，/diary/ 转到首页（见 _redirects）
   out("problems/index.html", index("problems", "/problems/"));
   const categoryPages = Object.keys(taxonomy.disciplines).filter(d => notes.some(n => n.discipline === d));
   for (const d of categoryPages) out(`category/${d}/index.html`, index(d, `/category/${d}/`));
@@ -1383,7 +1383,9 @@ ${rssItems}
 </channel></rss>
 `);
 
-  const urls = ["/", "/diary/", ...(problems.length ? ["/problems/"] : []), ...categoryPages.map(catUrl), ...all.map(p => p.url)];
+  if (!diary.length) fs.appendFileSync(path.join(DIST, "_redirects"), "\n# 还没有日记\n/diary / 302\n/diary/ / 302\n");
+
+  const urls = ["/", ...(diary.length ? ["/diary/"] : []), ...(problems.length ? ["/problems/"] : []), ...categoryPages.map(catUrl), ...all.map(p => p.url)];
   // 主站的更新页和统计页跨域读取：版本号、每天更新次数（_headers 里允许跨域）
   write("version.json", JSON.stringify({ version: SITE.version, date: SITE.updated }) + "\n");
   write("activity.json", fs.readFileSync(path.join(ROOT, "activity.json"), "utf8"));
