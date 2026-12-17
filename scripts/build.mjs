@@ -40,6 +40,7 @@ import { linkLabel } from "./link-label.mjs";
 import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
 import { renderFigure } from "./figure.mjs";
 import { gluePunct, noBreakMath } from "./no-break.mjs";
+import { halfWidthTex } from "./tex-chars.mjs";
 import { listSource, leadOf, leadText, hideMath } from "./problem.mjs";
 import { musicChanges, PLAYLIST } from "./music.mjs";
 
@@ -131,7 +132,8 @@ function findMathEnd(src, delimiter, start, max) {
 // line：公式在正文里的行号（从 0 数），给后台的报错列表定位用；不影响输出
 // 公式里的颜色名换成网站自己的颜色（和作图、正文同一套，深色模式跟着换）
 const TEX_COLOR = new RegExp(`(style="(?:[^"]*;)?)color:(${TEXT_COLORS.join("|")})(?=[;"])`, "g");
-function renderTex(tex, displayMode, env, line) {
+function renderTex(source, displayMode, env, line) {
+  const tex = halfWidthTex(source);   // 漏改的全角括号、标点不影响渲染（后台照样提醒）
   try {
     return katex.renderToString(tex, { displayMode, throwOnError: true, strict: false, output: "html" }).replace(TEX_COLOR, "$1color:var(--tx-$2)");
   } catch (err) {
@@ -349,7 +351,7 @@ function crossRefs(md) {
     }
     for (const token of tokens) {
       if (token.type === "semantic_open" && token.meta.id) {
-        targets.set(token.meta.id, { kind: "block", label: token.meta.label, explicit: !!token.meta.attrs.id });
+        targets.set(token.meta.id, { kind: "block", label: token.meta.label, refText: token.meta.refText, explicit: !!token.meta.attrs.id });
       }
     }
 
@@ -379,7 +381,7 @@ function crossRefs(md) {
             meta.kind = hit.kind;
             if (hit.kind === "block" && !hit.explicit) warnings.push(`${where}：[[${meta.target}]] 引用的块没写 {#id}，增删块后编号会变，请给它起个 id`);
           }
-          meta.display = meta.text || (hit ? hit.label : meta.id);
+          meta.display = meta.text || (hit ? hit.refText || hit.label : meta.id);
         } else {
           const hit = env.kb ? env.kb.resolve(meta.target) : { status: "missing" };
           if (hit.status === "ok") {
@@ -434,7 +436,7 @@ function crossRefs(md) {
 }
 
 // ============================================================
-// 语义块：定义、引理、定理、证明、图
+// 语义块：定义、引理、定理、证明、图、结论、补充
 //
 //   ::: theorem 名称 {#id}
 //   正文（普通 Markdown，可以有公式、列表）
@@ -455,6 +457,8 @@ export const BLOCK_TYPES = {
   figure: { label: "图", numbered: true },
   // 结论：只加框、不写标题（写了名称就只显示名称）；不编号，引用时显示名称或「结论」
   result: { label: "结论", numbered: false, headless: true },
+  // 补充：正文里只显示一个入口「补充：名称」，点开在右侧栏看（app.js）；没有 JS、打印时内容直接显示在入口下面
+  note: { label: "补充", numbered: false, aside: true },
 };
 export const PROOF_STATUS = { sketch: "证明概要", attempt: "证明尝试", heuristic: "直觉解释" };
 
@@ -518,6 +522,7 @@ function semanticBlocks(md) {
     }
     const ids = new Set();
     const counters = {};
+    let notes = 0;
     for (let i = 0; i < tokens.length; i++) {
       if (tokens[i].type !== "semantic_open") continue;
       const meta = tokens[i].meta;
@@ -533,7 +538,8 @@ function semanticBlocks(md) {
       meta.status = status;
       meta.label = status ? PROOF_STATUS[status] : (def?.label || meta.type) + (meta.number ? ` ${meta.number}` : "");
       meta.qed = !!def?.qed && !status;
-      meta.id = meta.attrs.id || (meta.number ? `${meta.type}-${meta.number}` : "");
+      if (def?.aside) notes++;
+      meta.id = meta.attrs.id || (meta.number || def?.aside ? `${meta.type}-${meta.number || notes}` : "");
       if (meta.id && ids.has(meta.id)) warnings.push(`${where}：锚点 #${meta.id} 重复了`);
       ids.add(meta.id);
       // 写作后台在 ::: 行末尾显示编号（行号相对正文）
@@ -542,6 +548,15 @@ function semanticBlocks(md) {
       let j = i + 1;
       while (tokens[j].type !== "semantic_close") j++;
 
+      // 补充：标题就是入口（semantic_open 里输出），引用时显示名称或「补充」
+      if (def?.aside) {
+        // 名称里有公式：纯文字的地方只写「补充」，本文的引用按名称渲染（crossRefs 用 refText）
+        meta.refText = meta.name || def.label;
+        meta.label = meta.name.includes("$") ? def.label : meta.name.replace(/[*_`\\]/g, "") || def.label;
+        tokens[j].meta = meta;
+        i = j;
+        continue;
+      }
       // 标题放在第一段开头；第一块不是段落（比如公式）就单独成一段
       // 结论块没写名称时没有标题
       if (def?.headless) {
@@ -576,13 +591,15 @@ function semanticBlocks(md) {
   });
 
   const attr = s => escapeHtml(String(s));
-  md.renderer.rules.semantic_open = (tokens, idx) => {
-    const { type, id, status } = tokens[idx].meta;
+  md.renderer.rules.semantic_open = (tokens, idx, _options, env) => {
+    const { type, id, status, name } = tokens[idx].meta;
     const line = tokens[idx].attrGet("data-line");
     const cls = ["sb", `sb-${type}`, status && `sb-${status}`].filter(Boolean).map(attr).join(" ");
-    return `<section class="${cls}"${id ? ` id="${attr(id)}"` : ""}${line === null ? "" : ` data-line="${line}"`}>\n`;
+    return `<section class="${cls}"${id ? ` id="${attr(id)}"` : ""}${line === null ? "" : ` data-line="${line}"`}>\n${!BLOCK_TYPES[type]?.aside ? ""
+      : `<p class="sb-note-entry"><span class="xref xref--note" data-xref="note" role="button" tabindex="0">${BLOCK_TYPES[type].label}` +
+        `${name ? `：<span class="sb-note-name">${md.renderInline(name, env)}</span>` : ""}</span></p>\n<div class="sb-note-body">\n`}`;
   };
-  md.renderer.rules.semantic_close = () => "</section>\n";
+  md.renderer.rules.semantic_close = (tokens, idx) => BLOCK_TYPES[tokens[idx].meta?.type]?.aside ? "</div></section>\n" : "</section>\n";
   // 标题：定义、引理、定理「定理 3 · 名称」单独一行；证明「证明（名称）」接在正文前面
   md.renderer.rules.semantic_head = (tokens, idx, _options, env) => {
     const { type, label, name } = tokens[idx].meta;
@@ -632,7 +649,7 @@ function countWords(text) {
 
 // 摘要：文件头写了 summary 就用它，否则取正文第一段（保留行内公式），到紧跟着的下一个 ## 标题为止
 function firstParagraph(markdown) {
-  for (const block of markdown.split(/\n\s*\n/)) {
+  for (const block of markdown.replace(/^:::[ \t]*note\b[\s\S]*?^:::[ \t]*$/gm, "").split(/\n\s*\n/)) {
     const t = block.replace(/^:::.*$/gm, "").trim().replace(/\n#{1,6}\s[\s\S]*$/, "").trim();   // 文章以语义块开头：去掉 ::: 行，取块里的第一段
     if (!t || /^(#|\$\$|\\\[|```|\||>|-\s|\d+\.\s|!\[)/.test(t)) continue;
     return t;
@@ -644,7 +661,7 @@ function firstParagraph(markdown) {
 // 读取内容：博客（content/notes/<学科>/*.md）、日记（content/diary/*.md）、杂题（content/problems/0001.md）
 //   博客：学科 = 所在文件夹；文件头 title / slug / date / type 必填，tags / updated / summary / related / written / place 可选
 //   杂题：文件名就是编号；文件头 discipline / date 必填，title（有名字的题才写，列表里只显示题目）/ tags / status / source / sourceVerified /
-//         difficulty / time / article / updated 可选；正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记 分段
+//         difficulty / time / article / updated 可选；正文从 ## 题目 开始，后面的小标题自己定
 //   学科、类型的中文名在 content/_taxonomy.json；以 _ 开头的文件不发布（模板、说明）
 //   文件头写了 draft: true 的是草稿：正式构建跳过（也不检查），只在后台里预览
 // ============================================================

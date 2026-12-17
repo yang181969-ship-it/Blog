@@ -16,6 +16,7 @@ import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
 import { extraCompletions } from "./latex-catalog.js";
 import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
 import { jumpOutTarget } from "./jump-out.js";
+import { lineDiff } from "./line-diff.js";
 import { linkLabel } from "../scripts/link-label.mjs";
 import { initToolbar } from "./toolbar.js";
 import { attachPicker, splitList as listOf } from "./picker.js";
@@ -788,7 +789,7 @@ const F = name => form.elements[name];
 // 三种文章：blog 博客（content/notes/<学科>/，学科就是文件夹）、diary 日记、problem 杂题（content/problems/0001.md）
 const FIELDS = ["title", "slug", "date", "updated", "summary", "written", "place", "related"];
 const PROBLEM_FIELDS = ["status", "source", "difficulty", "time", "article"];
-const PROBLEM_TEMPLATE = "## 题目\n\n\n\n## 解答\n\n\n\n## 尝试\n\n\n\n## 笔记\n\n";
+const PROBLEM_TEMPLATE = "## 题目\n\n";
 let taxonomy = { disciplines: {}, types: {} };
 let statuses = {};
 let posts = [];
@@ -1312,11 +1313,11 @@ for (const [id, key] of [["#seg-paper", "paper"], ["#seg-mode", "mode"], ["#seg-
 // ============================================================
 // 保存
 // ============================================================
-async function save({ auto = false } = {}) {
+async function save({ auto = false, overwrite } = {}) {
   if (saving) return;
   clearTimeout(autosaveTimer);
   dirtySince = 0;
-  if (doc.kind === "entry") return saveEntry({ auto });
+  if (doc.kind === "entry") return saveEntry({ auto, overwrite });
   const { kind, folder, data } = readForm();
   if (!data.date) { data.date = today(); F("date").value = data.date; }
   // 日记没写 slug：用日期（同一天第二篇加 -2）
@@ -1332,8 +1333,9 @@ async function save({ auto = false } = {}) {
   saving = true;
   updateState();
   try {
-    const out = await api("save", { path: doc.path, kind, folder, data, body: sent });
-    doc = { ...doc, path: out.path, kind, folder, data };
+    const out = await api("save", { path: doc.path, kind, folder, data, body: sent, rev: doc.rev, overwrite });
+    if (out.conflict) { showConflict(out, auto); throw new Error(CONFLICT); }
+    doc = { ...doc, path: out.path, rev: out.rev, kind, folder, data };
     if (kind === "problem") { F("slug").value = numberOf(out.path); metaSummary(); }   // 新杂题：显示分到的编号
     saved = JSON.stringify({ ...readForm(), body: sent });
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
@@ -1354,9 +1356,54 @@ async function save({ auto = false } = {}) {
 const clock = () => new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 $("#btn-save").addEventListener("click", () => save().catch(() => {}));
 
+// ----- 文件在别处改过（另一个窗口、别的编辑器、AI 助手）：不保存，列出差别，由作者选用哪一份 -----
+//   没选中的那一份备份在 .admin/conflicts/。选「先不处理」后，自动保存停下，点保存再问
+const CONFLICT = "文件在别处改过，没有覆盖";
+const conflictBox = $("#conflict");
+let conflict = null;
+function showConflict(out, auto) {
+  if (auto && doc.held === out.rev) return;   // 选过「先不处理」：自动保存只在状态栏提示，不再弹出来
+  conflict = out;
+  const gone = out.theirs === null;
+  let html = "";
+  if (!gone) {
+    const rows = lineDiff(out.theirs, out.mine), near = i => rows.slice(Math.max(0, i - 1), i + 2).some(r => r.type !== "same");
+    let skipped = false;
+    rows.forEach((r, i) => {
+      if (!near(i)) { if (!skipped) html += '<div class="gap">⋯</div>'; skipped = true; return; }
+      skipped = false;
+      html += `<div class="${r.type}">${{ same: " ", del: "−", add: "+" }[r.type]} ${esc(r.text)}</div>`;
+    });
+  }
+  $("#conflict-body").innerHTML = gone
+    ? "<p>文件已经被删除或挪走了。「用我的版本」会在原来的位置重新建一个。</p>"
+    : `<p>为免盖掉别处的修改，这次没有保存。<span class="bad">− 只在别处的版本里</span>，<span class="good">+ 只在你这边</span>。没选中的那份会备份到 <code>.admin/conflicts/</code>。</p><div class="diff">${html}</div>`;
+  conflictBox.querySelector("[data-pick=theirs]").hidden = gone;
+  if (!conflictBox.open) conflictBox.showModal();
+  conflictBox.focus();   // 正在打字时弹出来：焦点不能落在按钮上，免得空格、回车误选
+}
+conflictBox.addEventListener("click", async e => {
+  const pick = e.target.closest("[data-pick]")?.dataset.pick;
+  if (!pick) return;
+  const { mine, rev } = conflict;
+  conflictBox.close();
+  try {
+    if (pick === "mine") await save({ overwrite: rev });
+    else if (pick === "theirs") {
+      const { path } = doc, at = view.state.selection.main.head, top = view.scrollDOM.scrollTop;
+      const kept = await api("backup", { path, text: mine });
+      await openAny(path);
+      view.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) } });
+      view.focus();
+      requestAnimationFrame(() => { view.scrollDOM.scrollTop = top; });
+      updateState(`已换成别处的版本，你的那份在 ${kept.path}`);
+    } else { doc.held = rev; view.focus(); }
+  } catch (err) { if (err.message !== CONFLICT) updateState(err.message, "error"); }
+});
+
 // 保存条目：写进 Knowledge/entries/<学科>/<id>.md；改了 id 时服务器同时改掉所有 [[旧 id]]
 //   从文章的「新建条目」过来的：保存后回到那篇文章原来的位置
-async function saveEntry({ auto = false } = {}) {
+async function saveEntry({ auto = false, overwrite } = {}) {
   const form0 = readForm();
   if (auto && form0.id !== doc.id) return;   // 正在改 id：等手动保存
   const id = form0.id || idFrom(form0.data.en);
@@ -1372,9 +1419,10 @@ async function saveEntry({ auto = false } = {}) {
   saving = true;
   updateState();
   try {
-    const out = await api("kb-save", { path: doc.path, id, discipline: folder, data, body: sent });
+    const out = await api("kb-save", { path: doc.path, id, discipline: folder, data, body: sent, rev: doc.rev, overwrite });
+    if (out.conflict) { showConflict(out, auto); throw new Error(CONFLICT); }
     const back = doc.returnTo;
-    doc = { ...doc, path: out.path, id: out.id, folder, data, returnTo: null };
+    doc = { ...doc, path: out.path, rev: out.rev, id: out.id, folder, data, returnTo: null };
     saved = JSON.stringify({ ...readForm(), body: sent });
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
     saving = false;
@@ -1502,7 +1550,7 @@ function setTab(tab) {
 const openAny = path => path.startsWith("entries/") ? openEntry(path) : openPost(path);
 async function openEntry(path) {
   const e = await api("kb-entry?path=" + encodeURIComponent(path));
-  setDoc({ path: e.path, kind: "entry", folder: e.discipline, id: e.id, data: e.data, published: e.public, tracked: true }, e.body);
+  setDoc({ path: e.path, rev: e.rev, kind: "entry", folder: e.discipline, id: e.id, data: e.data, published: e.public, tracked: true }, e.body);
 }
 function newEntry(title = "") {
   const last = localStorage.getItem("admin-last-kb-folder");
@@ -1522,10 +1570,10 @@ async function newEntryFrom(name) {
 
 async function openPost(path) {
   const post = await api("post?path=" + encodeURIComponent(path));
-  setDoc({ path: post.path, kind: post.kind, folder: post.folder, data: post.data, published: post.published, tracked: post.tracked }, post.body);
+  setDoc({ path: post.path, rev: post.rev, kind: post.kind, folder: post.folder, data: post.data, published: post.published, tracked: post.tracked }, post.body);
 }
 
-// 新文章：学科、类型沿用上次保存时选的；新杂题带上「题目 / 解答 / 尝试 / 笔记」四段
+// 新文章：学科、类型沿用上次保存时选的；新杂题只带「## 题目」，后面的小标题自己写
 function newPost(kind) {
   const last = localStorage.getItem("admin-last-folder");
   const lastType = localStorage.getItem("admin-last-type");

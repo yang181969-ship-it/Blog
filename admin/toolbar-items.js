@@ -39,8 +39,8 @@ export const MENUS = [
       wrap("上花括号", "\\overbrace{a+b}^{n}", "\\overbrace{", "}^{}", { cursor: 3 }), wrap("下花括号", "\\underbrace{a+b}_{n}", "\\underbrace{", "}_{}", { cursor: 3 }),
     ] },
     { title: "括号、分式", grid: true, items: [
-      wrap("括号", "\\left(x\\right)", "\\left( ", " \\right)"), wrap("绝对值", "\\lvert x\\rvert", "\\lvert ", " \\rvert"), wrap("范数", "\\lVert x\\rVert", "\\lVert ", " \\rVert"),
-      wrap("集合", "\\{x\\}", "\\left\\{ ", " \\right\\}"), wrap("分数", "\\tfrac{a}{b}", "\\frac{", "}{}", { cursor: 2, title: "选中的放在分子" }),
+      wrap("括号", "\\left(x\\right)", "\\left(", "\\right)"), wrap("绝对值", "\\lvert x\\rvert", "\\lvert ", "\\rvert"), wrap("范数", "\\lVert x\\rVert", "\\lVert ", "\\rVert"),
+      wrap("集合", "\\{x\\}", "\\left\\{", "\\right\\}"), wrap("分数", "\\tfrac{a}{b}", "\\frac{", "}{}", { cursor: 2, title: "选中的放在分子" }),
       wrap("根号", "\\sqrt{x}", "\\sqrt{", "}"), wrap("方框", "\\boxed{x}", "\\boxed{", "}"),
     ] },
     { title: "插入符号", grid: true, items: [
@@ -50,7 +50,7 @@ export const MENUS = [
   ] },
   { id: "block", label: "插入块", title: "插入语义块；选中几行文字时，把它们包成块", groups: [{ items: [
     block("definition", "定义"), block("lemma", "引理"), block("theorem", "定理"), block("proof", "证明"), block("proof {status=sketch}", "证明概要"),
-    block("proof {status=attempt}", "证明尝试"), block("proof {status=heuristic}", "直觉解释"), block("result", "结论（加框）"), block("figure", "插图"),
+    block("proof {status=attempt}", "证明尝试"), block("proof {status=heuristic}", "直觉解释"), block("result", "结论（加框）"), block("note", "补充（侧栏里看）"), block("figure", "插图"),
   ] }] },
 ];
 export const SAMPLE_TEX = [...new Set(MENUS.flatMap(m => m.groups.flatMap(g => g.items.map(i => i.tex).filter(Boolean))))];

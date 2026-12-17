@@ -7,6 +7,7 @@
    和后台页面之间用 postMessage 通信（同源） */
 (function () {
   "use strict";
+  document.documentElement.classList.add("is-preview");   // 补充（::: note）在预览里展开，网站上点开才看得到
   var KEY = "admin-preview-scroll";
   var parentWin = window.parent;
   var origin = location.origin;

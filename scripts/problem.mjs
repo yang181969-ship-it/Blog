@@ -18,6 +18,7 @@ export function statementOf(body) {
 // 列表整条都是链接，里面不能再有链接和按钮
 function unwrap(src) {
   return src
+    .replace(/^:::[ \t]*note\b[\s\S]*?^:::[ \t]*$/gm, "")
     .replace(/^:::[ \t]*figure\b[\s\S]*?^:::[ \t]*$/gm, "")
     .replace(/^```[\s\S]*?^```[ \t]*$/gm, "")
     .replace(/^:::.*$/gm, "")

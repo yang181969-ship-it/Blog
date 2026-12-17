@@ -16,6 +16,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, parseTags } from "./build.mjs";
 import { leadText } from "./problem.mjs";
+import { checkRev, revOf, fileRev } from "./file-guard.mjs";
 import { writingPreferences } from "../admin/writing.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -265,7 +266,9 @@ export async function listPosts() {
 
 export async function readPost(rel) {
   const file = resolvePost(rel);
-  const post = describe(rel, fs.readFileSync(file, "utf8"));
+  const source = fs.readFileSync(file, "utf8");
+  const post = describe(rel, source);
+  post.rev = revOf(source);
   post.published = (await publishedIndex()).has(rel, post.data);
   post.tracked = await isTracked(rel);
   return post;
@@ -291,8 +294,9 @@ export async function deletePost({ path: rel }) {
   return { path: rel };
 }
 
+//   rev、overwrite：检查文件有没有被别处改过（file-guard.mjs），改过就不写，返回 { conflict }
 // 保存：新博客放进学科文件夹，文件名用标题；新杂题取下一个编号；博客换了学科就移动文件
-export async function savePost({ path: rel, kind, folder, data, body }) {
+export async function savePost({ path: rel, kind, folder, data, body, rev, overwrite }) {
   if (!["blog", "diary", "problem"].includes(kind)) throw new Error("kind 只能是 blog、diary 或 problem");
   if (kind !== "diary" && !Object.hasOwn(loadTaxonomy().disciplines, folder)) throw new Error(`没有这个学科：${folder || "（未选）"}`);
   if (kind === "problem") {
@@ -315,9 +319,11 @@ export async function savePost({ path: rel, kind, folder, data, body }) {
     const moved = kindChanged || (kind === "blog" && current.folder !== folder);
     target = moved ? uniquePath(dir, path.posix.basename(rel, ".md")) : rel;
     resolvePost(target);
+    const conflict = checkRev(file, rev, source, overwrite);   // 紧挨着写文件，中间不能有 await
+    if (conflict) return conflict;
     fs.mkdirSync(path.dirname(path.join(ROOT, target)), { recursive: true });
     fs.writeFileSync(path.join(ROOT, target), source);
-    if (moved) removeFile(rel);
+    if (moved && fs.existsSync(file)) removeFile(rel);
   } else {
     target = kind === "problem" ? `${dir}/${nextProblemNumber()}.md`
       : uniquePath(dir, safeName(data.title || "") || safeName(data.slug || "") || "未命名");
@@ -325,7 +331,7 @@ export async function savePost({ path: rel, kind, folder, data, body }) {
     fs.mkdirSync(path.dirname(path.join(ROOT, target)), { recursive: true });
     fs.writeFileSync(path.join(ROOT, target), source);
   }
-  return { path: target };
+  return { path: target, rev: fileRev(path.join(ROOT, target)) };
 }
 
 function uniquePath(dir, name) {

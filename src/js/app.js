@@ -588,6 +588,11 @@
     });
   }
 
+  // 补充块（::: note）→ 侧栏里的一项；标题就是入口上的名称
+  function noteItem(section) {
+    var name = $(".sb-note-name", section);
+    return { kind: "note", id: section.id, title: name ? name.textContent.trim() : "补充" };
+  }
   // 一个引用 → 侧栏里的一项 { kind, id, key, name, title }
   function refItem(el) {
     var kind = el.dataset.xref;
@@ -597,6 +602,10 @@
       var name = el.textContent.trim();
       return entry ? { kind: kind, key: el.dataset.kb, title: entry.title } : { kind: "missing", name: name, title: name };
     }
+    if (kind === "note") {
+      var own = el.closest(".sb-note[id]");
+      return own && prose.contains(own) ? noteItem(own) : null;   // 侧栏里已经展开的补充，入口只是标题
+    }
     if (kind === "ext") {
       var block = rnData.ext[el.dataset.key];
       return block ? { kind: kind, key: el.dataset.key, title: block.label } : null;   // 没有数据：当普通链接打开原文
@@ -605,6 +614,7 @@
     try { id = decodeURIComponent(el.getAttribute("href").slice(1)); } catch (err) { return null; }
     var target = document.getElementById(id);
     if (!target) return null;
+    if (target.classList.contains("sb-note")) return noteItem(target);
     var label = kind === "block" ? $(".sb-label", target) : null;
     return { kind: kind, id: id, title: label ? label.textContent : textOf(target).trim() };
   }
@@ -629,7 +639,7 @@
   function rnRender() {
     var item = rn.stack[rn.stack.length - 1];
     // 顶栏：只有一层时写这是什么；点进去以后是查阅路径
-    var kind = item.kind === "missing" ? "知识库" : item.kind === "heading" ? "本文 · 章节"
+    var kind = item.kind === "missing" ? "知识库" : item.kind === "note" ? "本文 · 补充" : item.kind === "heading" ? "本文 · 章节"
       : item.kind === "kb" ? "知识库 · " + rnData.kb[item.key].kind
       : (item.kind === "ext" ? "其他文章 · " : "本文 · ") + item.title.replace(/\s*\d+$/, "");
     rnCrumbs.innerHTML = rn.stack.length > 1 ? rn.stack.map(function (it, i) {
@@ -649,12 +659,17 @@
         '<div class="rnote-actions"><span class="rnote-from">出自《' + esc(x.title) + '》</span>' +
         '<a href="' + esc(x.url + "#" + encodeURIComponent(item.key.slice(item.key.indexOf("#") + 1))) + '">打开原文 ›</a></div>';
     } else {
-      html += (item.kind === "heading" ? '<h3 class="rnote-title">' + esc(item.title) + "</h3>" : "") +
+      var noteName = item.kind === "note" ? $(".sb-note-name", target) : null;
+      html += (noteName ? '<h3 class="rnote-title">' + noteName.innerHTML + "</h3>" : item.kind === "heading" ? '<h3 class="rnote-title">' + esc(item.title) + "</h3>" : "") +
         '<div class="prose rnote-prose"></div>' +
         '<div class="rnote-actions"><button type="button" data-locate>在正文中定位 ›</button></div>';
       rnBody.innerHTML = html;
       var box = $(".rnote-prose", rnBody);
       if (item.kind === "block") box.appendChild(cloneForPanel(target));
+      else if (item.kind === "note") {
+        var copy = cloneForPanel($(".sb-note-body", target));
+        while (copy.firstChild) box.appendChild(copy.firstChild);
+      }
       else {
         // 章节：标题后面的第一块内容
         var next = target.nextElementSibling;
@@ -872,6 +887,12 @@
     if (a.dataset.block != null) {
       var el = blocks[Number(a.dataset.block)].el;
       closePanel(true);
+      // 在补充里：滚到入口，在侧栏里打开
+      var inNote = el.closest(".sb-note"), entry = inNote && $(".xref--note", inNote);
+      if (entry && rnote) {
+        if (!(rnote.classList.contains("is-open") && rn.origin === entry && rn.stack.length === 1)) rnOpen(noteItem(inNote), entry);
+        el = entry;
+      }
       el.scrollIntoView({ block: "center", behavior: motion() });
       el.classList.remove("flash");
       void el.offsetWidth;

@@ -47,7 +47,7 @@ content/notes/_legacy.json        旧站笔记路径 → slug，用来生成 red
 content/problems/0001.md          杂题，文件名是 4 位编号（就是网址）。文件头：date / discipline / status（solved | unsolved）
                                   / title（可以不写，有名字的题才写，如「巴塞尔问题」）
                                   / tags / source / sourceVerified: false（待核实）/ difficulty（1–5）/ time / article（成文的 slug）
-                                  正文用 ## 题目 / ## 解答 / ## 尝试 / ## 笔记（都直接显示，不折叠）。
+                                  正文从「## 题目」开始（新建时只带这一个），后面的小标题自己定。
                                   列表不显示标题，直接显示编号和「## 题目」的内容（最多约四行，再长渐隐）；没写标题时，
                                   搜索、浏览器标签用「杂题 0001：」加题目第一句（scripts/problem.mjs）
 content/diary/*.md                日记（同样的文件头；_示例.md 是模板）
@@ -73,8 +73,12 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   每次纠正单独进撤销记录，紧接着按退格恢复原样；改了以后跑 `npm run test:autocorrect`（无头浏览器里真实输入）。
   保存时自动规范（偏好 `normalize`，默认开）：用 `normalizeText` 把「一键修复」反复做到没有可改的，正文合成一步可撤销的修改，
   标题、摘要、来源、用时也处理；只做 `batchFixable` 的修改，可能改变含义的（batch: false）永远不自动做。
+  公式里的全角括号、标点：表在 `scripts/tex-chars.mjs`，检查、打字纠正、渲染共用；渲染前 `halfWidthTex` 当半角处理（`\text{…}` 里的不动），漏改也不报错。
+  块标题、插图文字（`"…"`、`step` 说明）里的式子要写在 `$…$` 里才渲染，没写时检查器提示，点「确认修复」加上，不自动改。
   标点约定：只有紧跟中文的半角标点才改成中文标点；字母、数字、行内公式后面用英文标点（「则有 $OB=a+b$.」），检查、输入、规范都不改。
   自动保存：已经有文件的文章 / 条目停笔 3 秒就存（一直写最多 30 秒存一次），只写本地文件，不做自动规范、不改条目 id；
+  写文件前检查（`scripts/file-guard.mjs`）：打开时记下文件的版本（`rev`），保存时文件已被别处改过就不写，弹窗显示差别（`admin/line-diff.js`），由用户选「先不处理 / 用我的版本 / 用别处的版本」；
+  没被选中的那份备份到 `.admin/conflicts/`（只在本机）。文章和知识库条目都检查。
   手动保存（Ctrl S）和发布前的保存才做自动规范。新文章要先手动保存一次。
   刷新（顶栏「刷新」、F5、Ctrl R）：先保存，再 `api/restart`——`admin.mjs` 是守护进程，真正的服务器是它拉起的子进程（`ADMIN_CHILD`），
   子进程以退出码 75 退出时守护进程重新拉起（重新读代码、完整构建），页面等新的 `boot` 出现后重新载入，回到同一篇、同一个光标位置。
@@ -99,15 +103,17 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 写作后台换学科只挪文件夹，网址不变，已发布的也可以；已发布的不能改 slug，也不能在博客和日记之间转换。
 - 正文的颜色和字号：`[文字]{red}`、`[文字]{large}`、`[文字]{red large}`，名字和 LaTeX 一样（颜色 7 种、字号 5 种，见 `scripts/text-style.mjs`），
   别的 `[…]{…}` 原样显示。公式里的 `\textcolor{red}` 也换成网站的颜色（`--tx-red` 等，深色模式跟着换）。
-- 语义块（定义、引理、定理、证明、图、结论），写在正文里，可选：
+- 语义块（定义、引理、定理、证明、图、结论、补充），写在正文里，可选：
   ```
   ::: theorem 名称 {#id}
   正文（普通 Markdown）
   :::
   ```
-  类型用英文：definition / lemma / theorem / proof / figure / result；每种类型各自编号（引理 1、定义 1、定理 1、引理 2），证明、结论不编号。
+  类型用英文：definition / lemma / theorem / proof / figure / result / note；每种类型各自编号（引理 1、定义 1、定理 1、引理 2），证明、结论、补充不编号。
   结论（result）：强调色细框、不写标题（写了名称就只显示名称），引用时显示名称或「结论」；
   块里的行间公式放不下时由 `app.js` 缩小到放得下（最小 70%，再长照常横向滚动），其他地方的公式不缩。
+  补充（note）：写在正文相关的位置，网站上只显示入口「补充：名称」，点开在右侧栏看（手机从底部弹出），`[[#id]]` 也能打开；不点开正文也要读得通。
+  没有 JS、打印、后台预览（`.is-preview`）时内容直接展开；站内搜索搜得到；杂题列表和摘要里不出现（`problem.mjs`、`firstParagraph`）。
   编号不写进源文件：写作后台在 `:::` 行末尾显示灰色的编号（来自渲染结果，和预览一致）。
   证明结尾自动加 □；`::: proof {status=sketch | attempt | heuristic}` 是「证明概要 / 证明尝试 / 直觉解释」，不加 □。
   块不能嵌套。

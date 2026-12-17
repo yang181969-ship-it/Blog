@@ -1,3 +1,6 @@
+import { IME_IN_MATH, groupEnd, textRanges } from "../scripts/tex-chars.mjs";
+export { IME_IN_MATH };
+
 // 每项的首选值也是初始默认值。数学对象的含义由作者在插入时指定。
 const font = { italic: "斜体", upright: "正体" };
 export const notationFields = {
@@ -105,15 +108,6 @@ const ARITY = {
   boldsymbol: 1, vec: 1, hat: 1, bar: 1, tilde: 1, dot: 1, ddot: 1, overline: 1, underline: 1,
   widehat: 1, widetilde: 1, overrightarrow: 1, overleftarrow: 1,
 };
-// 这些命令的参数是文字、名字或选项，不按公式检查
-const TEXT_ARG = /\\(?:text(?:bf|it|rm|sf|tt|normal|up)?|mbox|operatorname\*?|mathrm|label|tag\*?|color|textcolor|href|url|hspace|vspace|begin|end)\s*\{/g;
-// 公式里用输入法打出的全角符号 → 半角（中文输入法下 Shift 6 是「……」、Shift - 是「——」、\ 是「、」、` 是「·」）
-// 编辑器打字时自动换，检查器也报；「……」「——」「、」也可能是有意写的，检查器只提示、不批量改
-export const IME_IN_MATH = {
-  "，": ",", "；": ";", "：": ":", "。": ".", "（": "(", "）": ")", "！": "!", "？": "?", "【": "[", "】": "]",
-  "｛": "{", "｝": "}", "《": "<", "》": ">", "＜": "<", "＞": ">", "‘": "'", "’": "'", "｜": "|", "＝": "=",
-  "＋": "+", "－": "-", "……": "^", "——": "_", "、": "\\", "·": "\\cdot ",
-};
 // 公式里直接用键盘打的关系符号 → 命令。编辑器打字时自动替换（!= 除外：可能是阶乘 n! 后面接等号），检查器也用它
 export const ASCII_RELATIONS = ["<=>", "<=", ">=", "=>", "->", "!="];
 export function asciiCommand(seq, prefs) {
@@ -121,16 +115,16 @@ export function asciiCommand(seq, prefs) {
 }
 const UPRIGHT_LETTER = { e: "euler", i: "imaginary", d: "diff" };
 
-// s[i] 是 {：返回配对的 } 之后的位置；没有配对返回 -1
-function groupEnd(s, i) {
-  let depth = 0;
-  for (let j = i; j < s.length; j++) {
-    const c = s[j];
-    if (c === "\\") j++;
-    else if (c === "{") depth++;
-    else if (c === "}" && --depth === 0) return j + 1;
+// 一段文字里没放进 $…$ 的式子（带 ^、下标或 \\命令 的才算）：[[位置, 式子], …]
+const BARE_ATOM = String.raw`(?:\\[A-Za-z]+|\\[{}|,;]|[0-9^_{}()+\-*/=.,<>|[\]']|(?<![A-Za-z])[A-Za-z]{1,2}(?![A-Za-z]))`;
+const BARE_MATH = new RegExp(`${BARE_ATOM}(?: *${BARE_ATOM})*`, "g");
+function bareMath(words) {
+  const rest = words.replace(/\$[^$]*\$|\[\[.*?\]\]/g, s => "\0".repeat(s.length)), out = [];
+  for (const m of rest.matchAll(BARE_MATH)) {
+    const tex = m[0].replace(/[.,]+$/, "");
+    if (/[\w)}\]]\^|[A-Za-z]_[\w{]|\\[A-Za-z]/.test(tex)) out.push([m.index, tex]);
   }
-  return -1;
+  return out;
 }
 
 // 位置都相对于同一份 Markdown，供逐条定位、批量修改和粘贴整理共用。
@@ -300,6 +294,26 @@ export function checkWriting(text, tree, prefs) {
     }
   }
 
+  // ---- 块标题、插图里的文字：式子没放进 $…$ 就不会渲染 ----
+  const reportBare = (from, words) => {
+    for (const [i, tex] of bareMath(words)) {
+      report(from + i, from + i + tex.length, "「" + tex + "」不在 $…$ 里，会原样显示；加上 $ 才渲染成公式", "$" + tex + "$", "text", { batch: false });
+    }
+  };
+  for (const m of text.matchAll(/^(:::[ \t]*[A-Za-z]+[ \t]+)(.*?)(?:\{[^{}]*[#=][^{}]*\})?[ \t]*\r?$/gm)) {
+    if (!protectedAt(tree.resolveInner(m.index, 1))) reportBare(m.index + m[1].length, m[2]);
+  }
+  for (const m of text.matchAll(/^```figure\b.*\n([\s\S]*?)^```/gm)) {
+    const fence = tree.resolveInner(m.index, 1);
+    if ((fence.name === "CodeMark" ? fence.parent : fence).from !== m.index) continue;   // 讲写法的代码块里举的例子
+    const start = m.index + m[0].indexOf("\n") + 1;
+    for (const line of m[1].matchAll(/^.*$/gm)) {
+      const step = /^(\s*step\s+)(.*)/.exec(line[0]);
+      if (step) reportBare(start + line.index + step[1].length, step[2]);
+      else for (const s of line[0].matchAll(/"([^"]*)"/g)) reportBare(start + line.index + s.index + 1, s[1]);
+    }
+  }
+
   for (const span of formulas) checkMath(span.from, span.to, span.inline);
 
   function checkMath(from, to, inline) {
@@ -318,12 +332,7 @@ export function checkWriting(text, tree, prefs) {
     const close = { "$$": "$$", "$": "$", "\\(": "\\)", "\\[": "\\]" }[open] || "";
     const end = close && formula.length >= open.length + close.length && formula.endsWith(close) ? formula.length - close.length : formula.length;
     const s = formula.slice(open.length, end), base = from + open.length;
-    const textRanges = [];
-    for (const m of s.matchAll(TEXT_ARG)) {
-      const stop = groupEnd(s, m.index + m[0].length - 1);
-      textRanges.push([m.index, stop < 0 ? s.length : stop]);
-    }
-    const inText = i => textRanges.some(([a, b]) => i >= a && i < b);
+    const inText = textRanges(s);
     const at = (i, len, message, insert, kind, extra) => report(base + i, base + i + len, message, insert, kind, extra);
     const spaceIfLetter = i => isLetter(s[i]) ? " " : "";
 

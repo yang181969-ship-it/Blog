@@ -22,6 +22,7 @@ import {
   isGraph, isEquation, isFormula, quadratic, ellipseBox, zeroNear, extremumNear, meetNear, nearestOn, tangentAt, sampleCurve, curveBox,
 } from "./figure-curves.mjs";
 import { noBreakParts } from "./no-break.mjs";
+import { halfWidthTex } from "./tex-chars.mjs";
 
 const W = 640;                       // SVG 宽度（用户单位）；线宽由页面脚本按实际显示宽度换算成屏幕像素
 
@@ -690,7 +691,7 @@ function autoLabel(name) {
 // 标签和步骤说明的文字：$…$ 里交给 KaTeX，其余原样
 const texParts = s => String(s).split(/(\$[^$]+\$)/);   // [文字, 公式, 文字…]
 function texPart(part, katex) {
-  try { return katex.renderToString(part.slice(1, -1), { throwOnError: false, output: "html" }); }
+  try { return katex.renderToString(halfWidthTex(part.slice(1, -1)), { throwOnError: false, output: "html" }); }
   catch { return esc(part); }
 }
 const texHtml = (s, katex) => texParts(s).map((part, i) => i % 2 ? texPart(part, katex) : esc(part)).join("");

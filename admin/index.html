@@ -199,6 +199,17 @@
   <!-- 画板：第一次打开时才载入 board/ -->
   <dialog class="board-dialog" id="board" aria-label="画板"></dialog>
 
+  <!-- 文件被别处改过：选用哪一份 -->
+  <dialog class="modal modal--wide" id="conflict" aria-labelledby="conflict-title" tabindex="-1">
+    <h2 id="conflict-title">这个文件在别处改过</h2>
+    <div id="conflict-body"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" data-pick="later">先不处理</button>
+      <button type="button" class="btn" data-pick="mine">用我的版本</button>
+      <button type="button" class="btn" data-pick="theirs">用别处的版本</button>
+    </div>
+  </dialog>
+
   <!-- 发布 -->
   <dialog class="modal" id="publish" aria-labelledby="publish-title">
     <h2 id="publish-title">发布</h2>

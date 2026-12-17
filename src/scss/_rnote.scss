@@ -30,6 +30,24 @@ button.xref--kb { font: inherit; color: rgb(var(--grid)); padding: 0; }
   text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px;
   text-decoration-color: var(--line);
 }
+// 补充（::: note）的入口：单独一行，和条目同一种颜色；内容收起来，点开在侧栏看
+//   没有 JS、打印时内容直接显示在入口下面；写作后台的预览里（.is-preview）也展开，方便边写边看
+.prose .sb.sb-note:not(.sb-proof) { margin: .9em 0 1.2em; padding: 0; background: none; border: 0; }
+.prose .sb-note-entry { margin: 0; text-indent: 0; line-height: 1.6; }
+.prose .sb-note-body { margin-top: .7em; padding-left: 1.1em; border-left: 1px dashed var(--line-strong); font-size: .96em; }
+.prose .sb-note-body > :last-child { margin-bottom: 0; }
+.xref--note {
+  display: inline-block; padding: .22em .7em; border-radius: 4px;
+  font: 500 .86em/1.6 var(--f-ui); color: rgb(var(--grid)); background: rgb(var(--grid) / .1);
+}
+@media screen {
+  .js:not(.is-preview) .prose:not(.rnote-prose) .sb-note-body { display: none; }
+  .js .xref--note::after { content: " ›"; }
+  .js .xref--note:hover { background: rgb(var(--grid) / .2); }
+  .js .xref--note.is-viewing { background: var(--mark); }
+}
+// 引用别的文章的补充时，侧栏里内容已经展开，入口只当标题
+.rnote .sb-note .xref--note { cursor: default; padding: 0; background: none; &::after { content: none; } }
 .xref:hover { text-decoration-color: currentColor; }
 .xref:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
 .xref.is-viewing { background: var(--mark); }

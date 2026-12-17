@@ -80,12 +80,13 @@ export const SNIPPET_GROUPS = [
     ["operatorname*", "\\operatorname*{#{}}", "算子（上下限在正下方）"], ["color", "\\color{#{red}}{#{}}", "从这里往后都变色"],
     ["textcolor", "\\textcolor{#{red}}{#{}}", "文字颜色"],
   ]],
+  // 括号里不留空格（空格不影响显示）；\langle、\lfloor 这类命令后面的空格要留着，否则会和字母连成另一个命令
   ["括号", [
-    ["left(", "\\left( #{} \\right)", "自动大小的括号"], ["left[", "\\left[ #{} \\right]", "自动大小的方括号"],
-    ["left\\{", "\\left\\{ #{} \\right\\}", "自动大小的花括号"], ["left|", "\\left| #{} \\right|", "自动大小的竖线"],
-    ["left\\|", "\\left\\| #{} \\right\\|", "自动大小的双竖线"], ["left\\langle", "\\left\\langle #{} \\right\\rangle", "尖括号 ⟨⟩"],
-    ["left\\lfloor", "\\left\\lfloor #{} \\right\\rfloor", "下取整 ⌊⌋"], ["left\\lceil", "\\left\\lceil #{} \\right\\rceil", "上取整 ⌈⌉"],
-    ["bigl(", "\\bigl( #{} \\bigr)", "大一号的括号"], ["pmod", "\\pmod{#{}}", "(mod n)"],
+    ["left(", "\\left(#{}\\right)", "自动大小的括号"], ["left[", "\\left[#{}\\right]", "自动大小的方括号"],
+    ["left\\{", "\\left\\{#{}\\right\\}", "自动大小的花括号"], ["left|", "\\left|#{}\\right|", "自动大小的竖线"],
+    ["left\\|", "\\left\\|#{}\\right\\|", "自动大小的双竖线"], ["left\\langle", "\\left\\langle #{}\\right\\rangle", "尖括号 ⟨⟩"],
+    ["left\\lfloor", "\\left\\lfloor #{}\\right\\rfloor", "下取整 ⌊⌋"], ["left\\lceil", "\\left\\lceil #{}\\right\\rceil", "上取整 ⌈⌉"],
+    ["bigl(", "\\bigl(#{}\\bigr)", "大一号的括号"], ["pmod", "\\pmod{#{}}", "(mod n)"],
   ]],
   ["带上下限", [
     ["sum_", "\\sum_{#{i=1}}^{#{n}}", "求和"], ["prod_", "\\prod_{#{i=1}}^{#{n}}", "连乘"],

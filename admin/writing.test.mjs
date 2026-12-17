@@ -11,6 +11,8 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { texMarkdown } from "./tex-markdown.js";
 import { checkWriting, writingPreferences, fixOf, normalizeText } from "./writing.js";
 import { jumpOutTarget } from "./jump-out.js";
+import { halfWidthTex } from "../scripts/tex-chars.mjs";
+import { createMarkdown } from "../scripts/build.mjs";
 
 const parser = markdown({ base: markdownLanguage, extensions: [texMarkdown] }).language.parser;
 const check = (src, prefs = writingPreferences()) => checkWriting(src, parser.parse(src), prefs);
@@ -78,6 +80,8 @@ const FIXES = [
   ["$\\frac\\alpha\\beta$", "$\\frac{\\alpha}{\\beta}$"],
   ["$1, 2, ..., n$ 与 $1 + 2 + ... + n$", "$1, 2, \\ldots, n$ 与 $1 + 2 + \\cdots + n$"],
   ["$x，y：z$", "$x,y:z$"],
+  // 公式里的全角括号
+  ["当 $x\\in（0,1]$ 时，$f\\left（x\\right）$", "当 $x\\in(0,1]$ 时，$f\\left(x\\right)$"],
   ["$a·b + f‘(x) + 【1】$", "$a\\cdot b + f'(x) + [1]$"],
   ["$\\mathrm{d}x$ 与 $\\cdot\\mathrm{e}^x$ 与 $2\\mathrm{i}$", "$dx$ 与 $\\cdot e^x$ 与 $2i$"],
 ];
@@ -101,6 +105,12 @@ const HINTS = [
   ["$x……2$", "「^」"],
   ["$a——1$", "「_」"],
   ["$、alpha$", "「\\」"],
+  // 块标题、插图文字里的式子没加 $
+  ["::: figure x^6-2x+9的部分图像\n内容\n:::", "$x^6-2x+9$"],
+  ["::: theorem 关于 x^{2} + 2ab 的结论 {#id}\n内容\n:::", "$x^{2} + 2ab$"],
+  ["```figure\ntext((5.61, 15.54), \"x^6+2x^4-2x+9\")\n```", "$x^6+2x^4-2x+9$"],
+  ["```figure\nA = (0, 0) {label=\"P_1\"}\n```", "$P_1$"],
+  ["```figure\nstep 作 y=x^2 的图像\n```", "$y=x^2$"],
 ];
 for (const [input, needle] of HINTS) {
   test("只提示：" + input, () => {
@@ -150,6 +160,10 @@ const CLEAN = [
   "中文……省略。",
   "$\\text{当 } x > 0 \\text{ 时}$",
   "第一行  \n第二行",
+  "::: figure $x^6-2x+9$ 的部分图像 {#id}\n内容\n:::",
+  "::: theorem 见[[#a_1]]，n=5 的情形 {#thm_1}\n内容\n:::",
+  "```figure\nf(x) = x^2 {blue}\nA_1 = (0, 0) {label=\"$A_{1}$\"}\nstep 作 $y=x^2$ 的图像\ntext(A_1, \"原点 O\")\n```",
+  "````\n::: figure x^2\n```figure\ntext(O, \"x^2\")\n```\n:::\n````",
 ];
 for (const input of CLEAN) {
   test("不报：" + JSON.stringify(input).slice(0, 40), () => assert.deepEqual(check(input), []));
@@ -212,4 +226,13 @@ test("Tab 跳出括号", () => {
     const to = jumpOutTarget(line, col);
     assert.equal(to < 0 ? null : line.slice(0, to) + "|" + line.slice(to), after, before);
   }
+});
+
+// 漏改的全角括号、标点：渲染时当半角，\text{…} 里的不动
+test("渲染：公式里的全角括号当半角", () => {
+  assert.equal(halfWidthTex("x\\in（0，1]"), "x\\in(0,1]");
+  assert.equal(halfWidthTex("f\\left（x\\right）"), "f\\left(x\\right)");
+  assert.equal(halfWidthTex("x \\text{（其中 $x$，略）}（1）"), "x \\text{（其中 $x$，略）}(1)");
+  const html = createMarkdown().render("$f\\left（x\\right）$");
+  assert.ok(!html.includes("katex-error") && !html.includes("（"), html);
 });

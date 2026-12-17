@@ -10,6 +10,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy } from "./build.mjs";
 import { loadKnowledge, kbDir, snapshotFile, KB_KINDS, kbKey } from "./kb.mjs";
+import { checkRev, revOf, fileRev } from "./file-guard.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = path.join(ROOT, "content");
@@ -162,7 +163,7 @@ export async function readEntry(rel) {
   try { ({ data, body } = parseFrontMatter(text, rel)); } catch { /* 文件头坏了：整个当正文 */ }
   const [, discipline, name] = toPosix(rel).split("/");
   const id = name.replace(/\.md$/, "");
-  return { path: toPosix(rel), id, discipline, data, body: body.replace(/^\n+/, ""), backlinks: backlinks(id), public: snapshotIds().has(id) };
+  return { path: toPosix(rel), id, discipline, rev: revOf(text), data, body: body.replace(/^\n+/, ""), backlinks: backlinks(id), public: snapshotIds().has(id) };
 }
 
 //   names：还没保存的新条目按名称、别名去对没找到的引用（「新建条目」时能看到是哪篇文章要用它）
@@ -194,8 +195,8 @@ function renameRefs(oldId, newId) {
   return files;
 }
 
-// 保存：新条目、改学科（挪文件夹）、改 id（同时改掉所有 [[旧 id]]）
-export async function saveEntry({ path: rel, id, discipline, data, body }) {
+// 保存：新条目、改学科（挪文件夹）、改 id（同时改掉所有 [[旧 id]]）；rev、overwrite 见 file-guard.mjs
+export async function saveEntry({ path: rel, id, discipline, data, body, rev, overwrite }) {
   if (!available()) throw new Error(`找不到知识库仓库：${dir()}`);
   if (!ID.test(id || "")) throw new Error("条目 id 只能用小写英文、数字和连字符，例如 gauss-sum");
   if (!Object.hasOwn(loadTaxonomy().disciplines, discipline)) throw new Error(`没有这个学科：${discipline || "（未选）"}`);
@@ -207,16 +208,21 @@ export async function saveEntry({ path: rel, id, discipline, data, body }) {
   if (kb.entries.has(id) && id !== old) throw new Error(`条目 id「${id}」已经有了（${kb.entries.get(id).title}）`);
   const clean = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? "").trim()]));
   resolveEntry(target);
+  const source = serialize(clean, body);
+  if (rel) {
+    const conflict = checkRev(resolveEntry(rel), rev, source, overwrite);
+    if (conflict) return conflict;
+  }
   fs.mkdirSync(path.dirname(path.join(dir(), target)), { recursive: true });
-  fs.writeFileSync(path.join(dir(), target), serialize(clean, body));
+  fs.writeFileSync(path.join(dir(), target), source);
   let rewritten = 0;
   if (rel && toPosix(rel) !== target) {
-    fs.rmSync(resolveEntry(rel));
+    fs.rmSync(resolveEntry(rel), { force: true });
     const folder = path.dirname(resolveEntry(rel));
     if (fs.existsSync(folder) && !fs.readdirSync(folder).length) fs.rmdirSync(folder);
     if (old && old !== id) rewritten = renameRefs(old, id);
   }
-  return { path: target, id, rewritten };
+  return { path: target, id, rewritten, rev: fileRev(path.join(dir(), target)) };
 }
 const readEntryId = rel => path.posix.basename(toPosix(rel), ".md");
 

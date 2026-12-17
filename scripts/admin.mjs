@@ -29,6 +29,7 @@ import {
 import { KB_KINDS, kbKey, loadKnowledge } from "./kb.mjs";
 import * as store from "./admin-store.mjs";
 import * as kbStore from "./admin-kb.mjs";
+import { backup } from "./file-guard.mjs";
 import katex from "katex";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
 import { leadOf } from "./problem.mjs";
@@ -344,9 +345,11 @@ const API = {
   },
   "POST save": async body => {
     const out = await store.savePost(body);
-    refreshIndexes();
+    if (!out.conflict) refreshIndexes();
     return out;
   },
+  // 保存冲突时作者选了用别处的版本：他自己的这一份先留个底
+  "POST backup": body => ({ path: backup(String(body.path || "未命名"), String(body.text || "")) }),
   "POST delete": async body => {
     const out = await store.deletePost(body);
     refreshIndexes();

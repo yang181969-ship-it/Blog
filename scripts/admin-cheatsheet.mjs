@@ -45,7 +45,7 @@ function targetsOf(tpl, byCode, byTemplate) {
   if ((m = tpl.match(/^\\begin\{([A-Za-z*]+)\}/))) return [`begin{${m[1]}}`];
   if ((m = tpl.match(/^\\left\\([a-z]+) /))) return [`left\\${m[1]}`];
   if ((m = tpl.match(/^\\([a-z]+)_/))) return [m[1] + "_"];
-  if ((m = tpl.match(/^\\([A-Za-z]+) #\{\} \\([A-Za-z]+)$/))) return [m[1], m[2]];
+  if ((m = tpl.match(/^\\([A-Za-z]+) #\{\} ?\\([A-Za-z]+)$/))) return [m[1], m[2]];
   return [];
 }
 

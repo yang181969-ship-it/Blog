@@ -29,6 +29,7 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* 只影响记忆，不影响显示 */ } }
   function changed() { apply(); save(); document.dispatchEvent(new CustomEvent("prefs:change", { detail: prefs })); }
 
+  root.classList.add("js");   // 样式用：没有 JS 时补充的内容直接显示（_rnote.scss）
   apply();
   if (dark && dark.addEventListener) dark.addEventListener("change", function () { if (prefs.mode === "auto") changed(); });
 

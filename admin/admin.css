@@ -427,6 +427,12 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
 .modal label.msg { display: grid; gap: 6px; margin: 10px 0 4px; color: var(--muted); font-size: 13px; }
 .modal label.msg input, .modal label.msg select { height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); outline: none; }
 .modal pre { max-height: 220px; overflow: auto; margin: 8px 0; padding: 10px; border-radius: var(--radius); background: var(--field); font: 12.5px/1.6 var(--f-mono); white-space: pre-wrap; word-break: break-all; }
+#conflict:focus { outline: none; }
+.modal .diff { max-height: 46vh; overflow: auto; margin: 8px 0; padding: 8px 0; border-radius: var(--radius); background: var(--field); font: 12.5px/1.7 var(--f-mono); }
+.modal .diff div { padding: 0 12px 0 26px; text-indent: -14px; white-space: pre-wrap; word-break: break-word; }
+.modal .diff .del { color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.modal .diff .add { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.modal .diff .gap { color: var(--muted); }
 .modal .bad { color: var(--danger); }
 .modal .good { color: var(--ok); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
