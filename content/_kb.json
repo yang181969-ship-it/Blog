@@ -23,6 +23,30 @@
       "body": "设 $z = a + bi$（$a, b \\in \\mathbb{R}$），它的共轭是\n\n$$\n\\overline{z} = a - bi,\n$$\n\n即实部不变，虚部变号。在复平面上，$z$ 与 $\\overline{z}$ 关于实轴对称。\n\n对任意复数 $z, w$，有以下性质：\n\n- $\\overline{z \\pm w} = \\overline{z} \\pm \\overline{w}$，$\\overline{zw} = \\overline{z}\\,\\overline{w}$，$\\overline{z / w} = \\overline{z} / \\overline{w}$（$w \\neq 0$）；\n- $\\overline{\\overline{z}} = z$，$z\\overline{z} = |z|^2$；\n- $\\operatorname{Re} z = \\dfrac{z + \\overline{z}}{2}$，$\\operatorname{Im} z = \\dfrac{z - \\overline{z}}{2i}$；\n- $z$ 是实数当且仅当 $\\overline{z} = z$，$z$ 在虚轴上当且仅当 $\\overline{z} = -z$。\n\n当 $x \\in \\mathbb{R}$ 时，由[[Euler 公式]]得 $\\overline{e^{ix}} = e^{-ix}$。\n"
     },
     {
+      "id": "eisenstein-s-criterion",
+      "discipline": "math",
+      "title": "Eisenstein 判别法",
+      "en": "Eisenstein's criterion",
+      "aliases": [
+        "艾森斯坦判别法",
+        "爱森斯坦判别法",
+        "艾氏判别法"
+      ],
+      "kind": "theorem",
+      "tags": [
+        "代数",
+        "多项式",
+        "数论"
+      ],
+      "see": [
+        "polynomial-long-division"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Eisenstein%27s_criterion"
+      ],
+      "body": "设 $f(x) = a_n x^n + a_{n-1} x^{n-1} + \\cdots + a_0$ 是整系数多项式，$n \\geqslant 1$。若存在素数 $p$，使得\n\n$$\np \\nmid a_n, \\quad p \\mid a_0, a_1, \\ldots, a_{n-1}, \\quad p^2 \\nmid a_0,\n$$\n\n则 $f(x)$ 在有理数域上不可约，即不能写成两个次数都不小于 $1$ 的有理系数多项式之积。\n\n例如取 $p = 2$，可知 $x^n - 2$ 对任意 $n \\geqslant 1$ 都在有理数域上不可约。\n\n使用时注意：\n\n- 条件是充分的，不是必要的。找不到这样的 $p$，不能说明 $f(x)$ 可约；\n- 有时要先平移。$x^2 + 1$ 不满足条件，但把 $x$ 换成 $x + 1$ 得 $x^2 + 2x + 2$，取 $p = 2$ 即知它不可约，而平移不改变可约性；\n- 当 $n \\geqslant 2$ 时，不可约说明 $f(x)$ 没有有理根，但可能有实根，例如 $x^2 - 2$。\n"
+    },
+    {
       "id": "euler-s-formula",
       "discipline": "math",
       "title": "Euler 公式",
@@ -67,6 +91,54 @@
         "https://en.wikipedia.org/wiki/Quadratic_Gauss_sum"
       ],
       "body": "设 $p$ 为奇素数，$\\zeta = e^{i\\frac{2\\pi}{p}}$ 为 $p$ 次[[单位根]]，称\n\n$$\ng(p) = \\sum_{k=0}^{p-1} \\zeta^{k^2}\n$$\n\n为模 $p$ 的二次 Gauss 和。其值为\n\n$$\ng(p) =\n\\begin{cases}\n\\sqrt{p}, & p \\equiv 1 \\pmod 4, \\\\\ni\\sqrt{p}, & p \\equiv 3 \\pmod 4.\n\\end{cases}\n$$\n\n由于 $k^2 \\equiv (p - k)^2 \\pmod p$，也可以写成 $g(p) = 1 + 2\\sum_{r} \\zeta^{r}$，其中 $r$ 取遍模 $p$ 的[[二次剩余]]（$1 \\leqslant r \\leqslant p - 1$）。\n\n::: proof {status=sketch}\n记 $\\left(\\frac{a}{p}\\right)$ 为 Legendre 符号。同余方程 $k^2 \\equiv a \\pmod p$ 恰有 $1 + \\left(\\frac{a}{p}\\right)$ 个解，又 $\\sum_{a=0}^{p-1} \\zeta^a = 0$，所以\n\n$$\ng(p) = \\sum_{a=0}^{p-1} \\left(1 + \\left(\\frac{a}{p}\\right)\\right) \\zeta^a = \\sum_{a=1}^{p-1} \\left(\\frac{a}{p}\\right) \\zeta^a.\n$$\n\n平方后令 $b = at$：\n\n$$\n\\begin{aligned}\ng(p)^2 &= \\sum_{t=1}^{p-1} \\left(\\frac{t}{p}\\right) \\sum_{a=1}^{p-1} \\zeta^{a(1+t)} \\\\\n&= \\left(\\frac{-1}{p}\\right)(p - 1) - \\sum_{t \\neq p-1} \\left(\\frac{t}{p}\\right) = \\left(\\frac{-1}{p}\\right) p,\n\\end{aligned}\n$$\n\n即 $g(p)^2 = (-1)^{\\frac{p-1}{2}} p$，这就确定了 $g(p)$ 的值，只差一个正负号。符号的确定是难点：Gauss 为此花了四年。\n:::\n"
+    },
+    {
+      "id": "mod-p-irreducibility-test",
+      "discipline": "math",
+      "title": "模素数不可约定理",
+      "en": "mod p irreducibility test",
+      "aliases": [
+        "模 p 不可约判别法",
+        "模 p 判别法"
+      ],
+      "kind": "theorem",
+      "tags": [
+        "代数",
+        "多项式",
+        "数论"
+      ],
+      "see": [
+        "eisenstein-s-criterion",
+        "polynomial-long-division"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Irreducible_polynomial"
+      ],
+      "body": "设 $f(x) = a_n x^n + a_{n-1} x^{n-1} + \\cdots + a_0$ 是整系数多项式，$n \\geqslant 1$，$p$ 是素数，$p \\nmid a_n$。把各项系数换成模 $p$ 的余数，得到系数在 $\\mathbb{F}_p = \\{0, 1, \\ldots, p - 1\\}$ 中的多项式 $\\overline{f}(x)$，运算都在模 $p$ 意义下进行。\n\n若 $\\overline{f}(x)$ 不能写成两个次数都不小于 $1$ 的多项式之积（称 $f(x)$ 模 $p$ 不可约），则 $f(x)$ 在有理数域上不可约。\n\n例如 $f(x) = x^3 + 3x + 5$，取 $p = 2$ 得 $\\overline{f}(x) = x^3 + x + 1$。三次多项式若可约，必有一次因式，从而有根；但 $\\overline{f}(0) = \\overline{f}(1) = 1$，所以 $f(x)$ 模 $2$ 不可约，在有理数域上也不可约。\n\n使用时注意：\n\n- 条件 $p \\nmid a_n$ 不能去掉。$2x^2 + 3x + 1 = (2x + 1)(x + 1)$ 可约，但模 $2$ 后成为 $x + 1$，不可约；\n- 与 [[Eisenstein 判别法]]一样，条件是充分的，不是必要的。模某个 $p$ 可约时不能下结论，可以换一个 $p$ 再试；\n- 有的多项式对每个 $p$ 都失效：$x^4 + 1$ 在有理数域上不可约，但模任何素数都可约。\n"
+    },
+    {
+      "id": "polynomial-long-division",
+      "discipline": "math",
+      "title": "多项式除法",
+      "en": "polynomial long division",
+      "aliases": [
+        "长除法",
+        "多项式长除法",
+        "带余除法"
+      ],
+      "kind": "definition",
+      "tags": [
+        "代数",
+        "多项式"
+      ],
+      "see": [
+        "vieta-formulas",
+        "eisenstein-s-criterion"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Polynomial_long_division"
+      ],
+      "body": "设 $f(x), g(x)$ 是实系数多项式，$g(x) \\neq 0$，则存在唯一的一对实系数多项式 $q(x), r(x)$，使得\n\n$$\nf(x) = g(x)\\,q(x) + r(x),\n$$\n\n其中 $r(x) = 0$ 或 $\\deg r < \\deg g$。由 $f(x), g(x)$ 求商式 $q(x)$ 和余式 $r(x)$ 的运算称为多项式除法。系数都取有理数或都取复数时，结论同样成立。\n\n计算时列竖式，与整数的除法相同：两式按降幂排列，缺的项用 $0$ 补上；每一步用余下部分的首项除以 $g(x)$ 的首项，得到商的一项，乘回 $g(x)$ 再相减，直到余下部分的次数低于 $g(x)$。例如 $x^3 - 2x + 3$ 除以 $x + 1$：\n\n$$\n\\def\\arraystretch{1.15}\n\\begin{array}{r}\nx^2 - \\phantom{2}x - 1 \\\\\nx + 1\\,\\overline{\\smash{\\big)}\\,x^3 + 0x^2 - 2x + 3} \\\\\n\\underline{x^3 + \\phantom{0}x^2}\\phantom{{} - 2x + 3} \\\\\n-x^2 - 2x\\phantom{{} + 3} \\\\\n\\underline{-x^2 - \\phantom{2}x}\\phantom{{} + 3} \\\\\n-x + 3 \\\\\n\\underline{-x - 1} \\\\\n4\n\\end{array}\n$$\n\n商式为 $x^2 - x - 1$，余式为 $4$，即\n\n$$\nx^3 - 2x + 3 = (x + 1)(x^2 - x - 1) + 4.\n$$\n\n除式为 $x - a$ 时，余式就是常数 $f(a)$（余式定理）。因此 $x - a$ 整除 $f(x)$ 当且仅当 $f(a) = 0$：试出一个根 $a$，就可以用除法分解出因式 $x - a$。\n"
     },
     {
       "id": "quadratic-residue",
