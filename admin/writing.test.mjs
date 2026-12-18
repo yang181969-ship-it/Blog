@@ -71,6 +71,7 @@ const FIXES = [
   ["然后…再", "然后……再"],
   // 公式：首选写法
   ["设 $a \\leq b$ 且 $c \\geq d$，$\\emptyset$。", "设 $a \\leqslant b$ 且 $c \\geqslant d$，$\\varnothing$。"],
+  ["$a \\le b$，$c \\ge d$", "$a \\leqslant b$，$c \\geqslant d$"],
   ["$a<=b$，$a>=b$，$p<=>q$，$p=>q$，$f: A->B$", "$a\\leqslant b$，$a\\geqslant b$，$p\\iff q$，$p\\implies q$，$f: A\\to B$"],
   // 公式：运算符、花括号
   ["$sin x + cos(x) + log_2 n$", "$\\sin x + \\cos(x) + \\log_2 n$"],
@@ -83,6 +84,11 @@ const FIXES = [
   // 公式里的全角括号
   ["当 $x\\in（0,1]$ 时，$f\\left（x\\right）$", "当 $x\\in(0,1]$ 时，$f\\left(x\\right)$"],
   ["$a·b + f‘(x) + 【1】$", "$a\\cdot b + f'(x) + [1]$"],
+  // \begin…\end 的缩进
+  ["$$\n\\begin{cases}\nx=1,\\\\\n   y=2.\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  x=1,\\\\\n  y=2.\n\\end{cases}\n$$"],
+  ["$$\n  \\begin{aligned}\nx&=1\n  \\end{aligned}\n$$", "$$\n\\begin{aligned}\n  x&=1\n\\end{aligned}\n$$"],
+  ["$$\n\\begin{aligned}\nA&=\\begin{cases}\n1\\\\\n0\n\\end{cases}\n\\end{aligned}\n$$",
+    "$$\n\\begin{aligned}\n  A&=\\begin{cases}\n    1\\\\\n    0\n  \\end{cases}\n\\end{aligned}\n$$"],
   ["$\\mathrm{d}x$ 与 $\\cdot\\mathrm{e}^x$ 与 $2\\mathrm{i}$", "$dx$ 与 $\\cdot e^x$ 与 $2i$"],
 ];
 
@@ -111,6 +117,15 @@ const HINTS = [
   ["```figure\ntext((5.61, 15.54), \"x^6+2x^4-2x+9\")\n```", "$x^6+2x^4-2x+9$"],
   ["```figure\nA = (0, 0) {label=\"P_1\"}\n```", "$P_1$"],
   ["```figure\nstep 作 y=x^2 的图像\n```", "$y=x^2$"],
+  // 括号大小：都只逐条确认
+  ["$f\\left(x^2\\right)$", "撑大"],
+  ["$\\left\\{ x \\mid x \\geqslant 0 \\right\\}$", "普通括号"],
+  ["$bq^{n-1}\\left(a+(n-1)d\\right)$", "\\bigl"],
+  ["$$\n\\left[1+2\\left(a+b\\right)\\right]\n$$", "普通括号"],
+  ["$$\n(1+\\frac{1}{n})^n\n$$", "\\left("],
+  ["$$\n\\{ x \\mid \\sum_{i=1}^n x_i = 1 \\}\n$$", "\\left\\{"],
+  ["$$\nA=(\\begin{matrix} a & b \\\\ c & d \\end{matrix})\n$$", "\\left("],
+  ["$(1+\\dfrac{1}{n})^n$", "\\left("],
 ];
 for (const [input, needle] of HINTS) {
   test("只提示：" + input, () => {
@@ -153,7 +168,18 @@ const CLEAN = [
   "```\n中文,代码 x<=y\n```",
   "$\\sin x + \\cosh y + \\arctan z + \\operatorname{rank} A + \\text{if } x$",
   "$A^* + x_*$ 与 $f^{*}$",
-  "$\\left\\{ x \\mid x \\geqslant 0 \\right\\}$",
+  "$\\{ x \\mid x \\geqslant 0 \\}$",
+  "$$\n\\begin{cases}\n  x=1,\\\\\n  \\\\\n  y=2.\n\\end{cases}\n$$",
+  "$$\nf(x)=\\begin{cases}\n  x^2, & x \\geqslant 0\\\\\n  -x, & x < 0\n\\end{cases}\n$$",
+  "$\\begin{pmatrix}a\\\\b\\end{pmatrix}$",
+  // 括号大小：该用 \left 的、说不准的、普通括号在行内或 cases 里的、跨行的、区间，都不提示
+  "$\\left(\\frac{a}{b}\\right)^2 + \\left(\\sqrt{2}+1\\right) + \\left(\\sum_{i\\in M}\\omega^i\\right)$",
+  "$\\left.\\frac{d}{dx}f\\right|_{x=0}$ 和 $\\left(a \\bigl(b+c\\bigr)\\right)$",
+  "$(1+\\frac{1}{n})^n$ 和 $f(x^2)$",
+  "$$\nx\\in[0,\\frac{\\pi}{2}) \\cup (\\frac{\\pi}{2}, \\pi]\n$$",
+  "$$\n\\begin{cases}\n  T_n=(1+\\frac{1}{n})^n,\\\\\n  x=1.\n\\end{cases}\n$$",
+  "$$\n\\begin{aligned}\n  S&=(a+\\frac{1}{2}\\\\\n  &\\quad+b)\n\\end{aligned}\n$$",
+  "$\\text{(若 \\left(x\\right))}$",
   "$e^{i\\pi} + 1 = 0$，$\\int_0^1 f(x)\\,dx$",
   "这是 (i) 和 (a) 两种情形。",
   "English sentence, with commas. And periods!",
@@ -169,10 +195,25 @@ for (const input of CLEAN) {
   test("不报：" + JSON.stringify(input).slice(0, 40), () => assert.deepEqual(check(input), []));
 }
 
+test("括号大小：确认修复后的写法", () => {
+  const fixBracket = src => {
+    const issue = check(src).find(i => /括号/.test(i.message));
+    let out = src;
+    for (const e of [...fixOf(issue)].sort((a, b) => b.from - a.from)) out = out.slice(0, e.from) + e.insert + out.slice(e.to);
+    return out;
+  };
+  assert.equal(fixBracket("$f\\left(x^2\\right)y$"), "$f(x^2)y$");
+  assert.equal(fixBracket("$\\left\\{ x \\right\\}$"), "$\\{ x \\}$");
+  assert.equal(fixBracket("$\\left\\langle u, v\\right\\rangle$"), "$\\langle u, v\\rangle$");
+  assert.equal(fixBracket("$$\n(1+\\frac{1}{n})^n\n$$"), "$$\n\\left(1+\\frac{1}{n}\\right)^n\n$$");
+  assert.equal(fixBracket("$$\n\\{ \\frac{1}{n} \\}\n$$"), "$$\n\\left\\{ \\frac{1}{n} \\right\\}\n$$");
+});
+
 test("偏好：选 \\leq、正体 d 时不改它们", () => {
   const prefs = writingPreferences({ leq: "leq", diff: "upright" });
   assert.equal(fixAll("$a \\leq b$，$\\mathrm{d}x$", prefs), "$a \\leq b$，$\\mathrm{d}x$");
   assert.equal(fixAll("$a<=b$", prefs), "$a\\leq b$");
+  assert.equal(fixAll("$a \\le b$", prefs), "$a \\leq b$");
 });
 
 test("偏好：关掉标点、空格检查后不再提示", () => {

@@ -33,9 +33,12 @@ export function symbolTex(key, prefs) {
   return prefs[key] === "italic" ? letter : "\\mathrm{" + letter + "}";
 }
 
+// \le、\ge 是 \leq、\geq 的简写，也换成首选写法
+const COMMAND_ALIAS = { le: "leq", ge: "geq" };
 export function preferredCommand(name, prefs) {
+  const full = COMMAND_ALIAS[name] || name;
   for (const key of ["leq", "geq", "emptyset"]) {
-    if (Object.hasOwn(notationFields[key][1], name)) return prefs[key];
+    if (Object.hasOwn(notationFields[key][1], full)) return prefs[key];
   }
   return name;
 }
@@ -125,6 +128,87 @@ function bareMath(words) {
     if (/[\w)}\]]\^|[A-Za-z]_[\w{]|\\[A-Za-z]/.test(tex)) out.push([m.index, tex]);
   }
   return out;
+}
+
+// ---- 括号大小：普通括号还是 \left…\right ----
+// 高的式子：括号里有这些，普通括号盖不住，\left…\right 才有用
+const TALL = /\\(?:[dc]?frac|d?binom|sum|prod|coprod|i{1,3}nt|oint|big(?:cup|cap|oplus|otimes|odot|vee|wedge|sqcup|uplus)|begin|over|choose|atop|overset|underset|stackrel|overbrace|underbrace|substack|displaystyle|middle|[Bb]igg?[lrm]?)(?![A-Za-z])|\\(?:lim|limsup|liminf|max|min|sup|inf)\s*(?:\\limits\s*)?_/;
+// 说不准的：\left 会把括号撑大一点，普通括号也说得过去，两头都不提示
+const UNSURE = /\\(?:sqrt|tfrac|tbinom)(?![A-Za-z])/;
+// 普通括号该换成 \left…\right 的：行间公式里看 STRONG，行内（和 cases、矩阵这些按行内大小排的环境）只看 STRONG_INLINE
+const STRONG = /\\(?:[dc]?frac|d?binom|sum|prod|coprod|i{1,3}nt|oint|big(?:cup|cap|oplus|otimes)|begin|over|choose|displaystyle)(?![A-Za-z])/;
+const STRONG_INLINE = /\\(?:dfrac|dbinom|displaystyle|begin)(?![A-Za-z])/;
+const TEXT_STYLE_ENV = /^(?:cases|rcases|array|subarray|smallmatrix|[pbBvV]?matrix\*?)$/;
+const TALL_NAME = [[/frac/, "分数"], [/binom/, "组合数"], [/sum|prod|coprod/, "求和"], [/int/, "积分"], [/begin/, "矩阵或多行"]];
+const tallName = s => TALL_NAME.find(([re]) => re.test(s))?.[1] || "高的式子";
+const SIZED = /\\(left|right|middle|[Bb]igg?[lrm]?)(?![A-Za-z])\s*(\\(?:[A-Za-z]+|[{}|])|[.()[\]|/<>])/y;
+const PLAIN_CLOSE = { ")": "(", "]": "[", "\\}": "\\{" };
+
+// 返回 [{ from, to, message, edits }]，位置相对于 s（公式去掉 $ 之后的部分）
+function bracketSizes(s, display, inText) {
+  const out = [], lefts = [], plains = [], envs = [];
+  const textStyle = () => !display || (envs.length > 0 && TEXT_STYLE_ENV.test(envs[envs.length - 1]));
+  for (let i = 0; i < s.length; i++) {
+    if (inText(i)) {
+      const m = /^\\(begin|end)\s*\{\s*([A-Za-z]+\*?)\s*\}/.exec(s.slice(i));
+      if (m) { if (m[1] === "begin") envs.push(m[2]); else envs.pop(); i += m[0].length - 1; }
+      continue;
+    }
+    const c = s[i];
+    if (c === "\\") {
+      SIZED.lastIndex = i;
+      const m = SIZED.exec(s);
+      if (m) {
+        const end = i + m[0].length;
+        if (m[1] === "left") lefts.push({ at: i, end, delim: m[2], tall: m[2] === "." });
+        else if (m[1] === "right" && lefts.length) {
+          const open = lefts.pop(), body = s.slice(open.end, i);
+          const tall = open.tall || m[2] === "." || TALL.test(body.replace(/\\(?:left|right)\b/g, ""));
+          if (tall) { if (lefts.length) lefts[lefts.length - 1].tall = true; }
+          else if (!UNSURE.test(body) && !/[<>]/.test(open.delim + m[2])) {
+            const sup = /\^/.test(body), nested = /[([]|\\\{/.test(body);
+            out.push({
+              from: open.at, to: end,
+              message: "括号里没有分数、求和这类高的式子，用普通括号就行：\\left…\\right " +
+                (sup ? "遇到上标会把括号撑大，还会" : "不会让括号变大，反而") + "和前后的字隔开一点" +
+                (nested ? "；里面还有一层括号，想让外层大一点可以用 \\bigl \\bigr" : ""),
+              edits: [{ from: open.at, to: open.end - open.delim.length, insert: "" }, { from: i, to: end - m[2].length, insert: "" }],
+            });
+          }
+        } else if (m[1] === "middle" && lefts.length) lefts[lefts.length - 1].tall = true;
+        i = end - 1;
+        continue;
+      }
+      if (s[i + 1] === "{" || s[i + 1] === "}") {
+        handlePlain("\\" + s[i + 1], i);
+        i++;
+        continue;
+      }
+      const name = /^\\(?:[A-Za-z]+|.)/.exec(s.slice(i))[0];
+      i += name.length - 1;
+      continue;
+    }
+    if ("()[]".includes(c)) handlePlain(c, i);
+  }
+  return out;
+
+  function handlePlain(tok, i) {
+    const opener = PLAIN_CLOSE[tok];
+    if (!opener) { plains.push({ at: i, tok, inline: textStyle() }); return; }
+    const top = plains[plains.length - 1];
+    if (!top || top.tok !== opener) { plains.length = 0; return; }   // [0, 1) 这样的区间：配不上就不猜了
+    plains.pop();
+    // 里面的矩阵、cases 自己的 & 和 \\ 不算跨行
+    const body = s.slice(top.at + top.tok.length, i).replace(/\\begin\s*\{([^{}]*)\}[\s\S]*?\\end\s*\{\1\}/g, "\\begin");
+    if (/\\\\|&/.test(body)) return;   // 跨行的括号不能用 \left…\right
+    const found = (top.inline ? STRONG_INLINE : STRONG).exec(body);
+    if (!found) return;
+    out.push({
+      from: top.at, to: i + tok.length,
+      message: "括号里有" + tallName(found[0]) + "，普通括号盖不住，建议用 \\left" + top.tok + " \\right" + tok,
+      edits: [{ from: top.at, to: top.at, insert: "\\left" }, { from: i, to: i, insert: "\\right" }],
+    });
+  }
 }
 
 // 位置都相对于同一份 Markdown，供逐条定位、批量修改和粘贴整理共用。
@@ -407,6 +491,30 @@ export function checkWriting(text, tree, prefs) {
     // * 会显示成星号
     for (const m of s.matchAll(/(?<=[A-Za-z0-9)\]}])\s*\*\s*(?=[A-Za-z0-9(\\{])/g)) {
       if (!inText(m.index)) at(m.index, m[0].length, "公式里的 * 显示为星号；乘号请用 \\cdot 或 \\times", undefined, "notation");
+    }
+    // \begin…\end 里每行缩进两格，嵌套一层多两格；\end 和 \begin 对齐（以 $$ 那一行的缩进为准，引用块里的不管）
+    const prefix = text.slice(lineStartOf(from), from);
+    if (s.includes("\n") && /\\begin\b/.test(s) && /^[ \t]*$/.test(prefix)) {
+      const base = prefix.replace(/\t/g, "    ").length;
+      let depth = 0, pos = 0;
+      for (const line of s.split("\n")) {
+        const lead = /^[ \t]*/.exec(line)[0], rest = line.slice(lead.length);
+        const level = depth - (/^\\end\b/.test(rest) ? 1 : 0);
+        if (pos > 0 && rest && level >= 0 && (depth > 0 || /^\\begin\b/.test(rest))) {
+          const want = " ".repeat(base + 2 * level);
+          if (lead !== want) {
+            at(pos, lead.length, /^\\end\b/.test(rest) ? "\\end 和对应的 \\begin 对齐"
+              : level === 0 ? "\\begin 和 $$ 对齐，不用缩进" : "\\begin 里的内容缩进 " + (2 * level) + " 格（每层两格）", want, "symbol");
+          }
+        }
+        depth += (rest.match(/\\begin\b/g) || []).length - (rest.match(/\\end\b/g) || []).length;
+        pos += line.length + 1;
+      }
+    }
+    // 括号大小：普通括号和 \left…\right 互相建议（可能是作者有意的，只逐条确认）
+    for (const b of bracketSizes(s, display, inText)) {
+      at(b.from, b.to - b.from, b.message, undefined, "notation",
+        { batch: false, edits: b.edits.map(e => ({ from: base + e.from, to: base + e.to, insert: e.insert })) });
     }
     // 输入法留下的全角符号
     for (const m of s.matchAll(/……|——|[，；：（）！？【】｛｝《》＜＞‘’｜＝＋－、·。]/g)) {
