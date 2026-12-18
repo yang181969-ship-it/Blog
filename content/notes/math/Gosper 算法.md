@@ -6,18 +6,48 @@ type: topic
 tags: 组合数学, 求和, 算法
 ---
 
+## 0. 从数列求和引入
+
 在对某个数列 $\{x_n\}$ 作求和操作时，我们总是希望可以将数列**裂项**，这样求和几乎就变得毫无难度。换句话说，我们理想中的求和形式是：
 
 $$
 \sum_{i=m}^n x_i
 = \sum_{i=m}^n \bigl(X_{i+1} - X_i\bigr)
-= X_{n+1} - X_m
+= X_{n+1} - X_m.
 \tag{0}
 $$
 
-那么对于给定的数列 $\{x_n\}$，我们如何判断它能否裂项？又如何在知道它可以裂项的前提下求出对应的 $\{X_n\}$？
+例如对于如下的数列：
 
-对于一般数列，这个问题并不容易解决；但对于一类非常重要的数列——**超几何项**，1977 年 R. W. Gosper 给出了一个系统的判定与构造方法，这就是 **Gosper 算法**。
+$$
+\frac{1}{n^2+n},\quad 
+n\cdot n!,\quad 
+bq^{n-1}(a+(n-1)d),\quad
+\frac{1}{n}.
+$$
+
+前面两个我们还能够注意到：
+
+$$
+\frac{1}{n^2+n}=\frac{1}{n}-\frac{1}{n+1},\quad 
+n\cdot n! =(n+1)!-n!.
+$$
+
+那么对于第三个呢？你还能注意到下面的式子吗：
+
+$$
+\begin{cases}
+  bq^{n-1}(a+(n-1)d)=T_{n+1}-T_n,\\
+  \\
+  T_n=\dfrac{bq^{n-1}}{q-1}\left(a+(n-1)d-\dfrac{dq}{q-1}\right).
+\end{cases}
+$$
+
+而最后一个 $\frac{1}{n}$ 是不能裂项的，它的前 $n$ 项和（调和数）写不成这样的形式。
+
+所以我们想要知道的是：对于给定的数列 $\{x_n\}$，我们如何判断它能否裂项？又如何在知道它可以裂项的前提下求出对应的 $\{X_n\}$？
+
+对于一般数列，这个问题并不容易解决；但对于一类非常重要的数列——[[超几何项]]，1977 年 R. W. Gosper 给出了一个系统的判定与构造方法，这就是 **Gosper 算法**。
 
 ## 1. Gosper 算法步骤
 
@@ -29,7 +59,7 @@ $$
 
 $$
 \frac{x_{n+1}}{x_n}
-= \frac{p(n+1)}{p(n)} \cdot \frac{q(n)}{r(n+1)}
+= \frac{p(n+1)}{p(n)} \cdot \frac{q(n)}{r(n+1)},
 \tag{1}
 $$
 
@@ -37,7 +67,7 @@ $$
 
 $$
 \text{若 } (n+\alpha) \mid q(n) \text{ 且 } (n+\beta) \mid r(n),
-\quad \text{则 } \alpha - \beta \notin \mathbb{Z}_{>0}
+\quad \text{则 } \alpha - \beta \notin \mathbb{Z}_{>0}.
 \tag{2}
 $$
 
@@ -56,31 +86,31 @@ $$
 定义：
 
 $$
-Q(n) = q(n) - r(n), \qquad R(n) = q(n) + r(n)
+Q(n) = q(n) - r(n), \qquad R(n) = q(n) + r(n).
 $$
 
 根据 $\deg Q$ 与 $\deg R$ 的大小确定指标 $d$：
 
-- 若 $\deg Q(n) \ge \deg R(n)$，则
+- 若 $\deg Q(n) \geqslant \deg R(n)$，则
 
 $$
-d = \deg p(n) - \deg Q(n)
+d = \deg p(n) - \deg Q(n);
 $$
 
-- 若 $\deg Q(n) < \deg R(n)$，则
+- 若 $\deg Q(n) < \deg R(n)$，记 $R'$ 为 $R(n)$ 的首项系数，$Q'$ 为 $Q(n)$ 中 $n^{\deg R - 1}$ 项的系数（没有这一项时 $Q' = 0$），则 $d$ 取下面两个数中较大的整数：
 
 $$
-d = \deg p(n) - \deg R(n) + 1
+\deg p(n) - \deg R(n) + 1, \qquad -\frac{2Q'}{R'}.
 $$
 
-若最终 $d < 0$，则数列**不能裂项**，算法终止；若 $d \ge 0$，则进入下一步。
+第二个数不是整数时只看第一个。若最终 $d < 0$，则数列**不能裂项**，算法终止；若 $d \geqslant 0$，则进入下一步。
 
 ### Step 3：求解 Gosper 方程
 
-当 $d \ge 0$ 时，设 $s(n)$ 是次数为 $d$ 的未知多项式，令其满足
+当 $d \geqslant 0$ 时，设 $s(n)$ 是次数不超过 $d$ 的未知多项式，令其满足
 
 $$
-p(n) = q(n)\,s(n+1) - r(n)\,s(n)
+p(n) = q(n)\,s(n+1) - r(n)\,s(n).
 \tag{3}
 $$
 
@@ -97,14 +127,14 @@ $$
 求出 $s(n)$ 后，定义
 
 $$
-X_n = \frac{x_n\,r(n)\,s(n)}{p(n)}
+X_n = \frac{x_n\,r(n)\,s(n)}{p(n)},
 \tag{4}
 $$
 
 则 $X_n$ 即为式 $(0)$ 所需的裂项函数，满足 $x_n = X_{n+1} - X_n$，从而
 
 $$
-\sum_{i=m}^n x_i = X_{n+1} - X_m
+\sum_{i=m}^n x_i = X_{n+1} - X_m.
 $$
 
 至此，裂项完成。
@@ -114,7 +144,7 @@ $$
 已将相邻项之比写成式 $(1)$ 的形式，并定义
 
 $$
-X_n = \frac{x_n\,r(n)\,s(n)}{p(n)}
+X_n = \frac{x_n\,r(n)\,s(n)}{p(n)}.
 $$
 
 下面验证：适当选取 $s(n)$ 后，$X_n$ 确实使 $x_n$ 裂项。
@@ -122,33 +152,33 @@ $$
 由定义：
 
 $$
-X_{n+1} = \frac{x_{n+1}\,r(n+1)\,s(n+1)}{p(n+1)}
+X_{n+1} = \frac{x_{n+1}\,r(n+1)\,s(n+1)}{p(n+1)}.
 $$
 
 利用式 $(1)$ 将 $x_{n+1}$ 代入：
 
 $$
-x_{n+1} = x_n \cdot \frac{p(n+1)}{p(n)} \cdot \frac{q(n)}{r(n+1)}
+x_{n+1} = x_n \cdot \frac{p(n+1)}{p(n)} \cdot \frac{q(n)}{r(n+1)},
 $$
 
 于是
 
 $$
-X_{n+1} = \frac{x_n}{p(n)}\,q(n)\,s(n+1)
+X_{n+1} = \frac{x_n}{p(n)}\,q(n)\,s(n+1).
 $$
 
 因此
 
 $$
 X_{n+1} - X_n
-= \frac{x_n}{p(n)}\bigl(q(n)\,s(n+1) - r(n)\,s(n)\bigr)
+= \frac{x_n}{p(n)}\bigl(q(n)\,s(n+1) - r(n)\,s(n)\bigr).
 \tag{5}
 $$
 
 要使 $X_{n+1} - X_n = x_n$，只需
 
 $$
-q(n)\,s(n+1) - r(n)\,s(n) = p(n)
+q(n)\,s(n+1) - r(n)\,s(n) = p(n),
 $$
 
 这正是 Gosper 方程 $(3)$。
@@ -157,21 +187,22 @@ $$
 
 ## 3. 为什么 $s(n)$ 必为多项式？
 
+::: proof
 由式 $(4)$，$X_n$ 是 $x_n$ 乘以一个有理函数，故 $s(n)$ 至少是有理函数。设
 
 $$
-s(n) = \frac{f(n)}{g(n)}, \qquad \gcd(f(n), g(n)) = 1
+s(n) = \frac{f(n)}{g(n)}, \qquad \gcd(f(n), g(n)) = 1.
 $$
 
 代入 Gosper 方程 $(3)$ 并通分：
 
 $$
 p(n)\,g(n)\,g(n+1)
-= q(n)\,f(n+1)\,g(n) - r(n)\,f(n)\,g(n+1)
+= q(n)\,f(n+1)\,g(n) - r(n)\,f(n)\,g(n+1).
 \tag{6}
 $$
 
-**假设 $g(n)$ 不是常数**，设 $N \ge 1$ 是使 $g(n)$ 含有“连续平移”因子链
+**假设 $g(n)$ 不是常数**，设 $N \geqslant 1$ 是使 $g(n)$ 含有“连续平移”因子链
 
 $$
 (n+\beta),\ (n+\beta+1),\ \ldots,\ (n+\beta+N-1)
@@ -180,16 +211,17 @@ $$
 的最大正整数。在式 $(6)$ 中分别令 $n = -\beta$ 和 $n = -\beta - N$，并利用 $\gcd(f,g)=1$ 及 $N$ 的极大性，可以分别推出
 
 $$
-r(-\beta) = 0, \qquad q(-\beta - N) = 0
+r(-\beta) = 0, \qquad q(-\beta - N) = 0,
 $$
 
 即 $r(n)$ 含因子 $(n+\beta)$，$q(n)$ 含因子 $(n+\beta+N)$。令 $\alpha = \beta + N$，则
 
 $$
-\alpha - \beta = N \in \mathbb{Z}_{>0}
+\alpha - \beta = N \in \mathbb{Z}_{>0},
 $$
 
-这与条件 $(2)$ 矛盾，故假设不成立，$g(n)$ 只能是常数，$s(n)$ 必为多项式。$\blacksquare$
+这与条件 $(2)$ 矛盾，故假设不成立，$g(n)$ 只能是常数，$s(n)$ 必为多项式。
+:::
 
 ## 4. 为什么要比较次数，由此得到 $d$？
 
@@ -197,7 +229,7 @@ $$
 
 $$
 2p(n)
-= Q(n)\bigl(s(n+1) + s(n)\bigr) + R(n)\bigl(s(n+1) - s(n)\bigr)
+= Q(n)\bigl(s(n+1) + s(n)\bigr) + R(n)\bigl(s(n+1) - s(n)\bigr).
 \tag{7}
 $$
 
@@ -205,24 +237,32 @@ $$
 
 $$
 \deg\bigl(s(n+1) + s(n)\bigr) = d, \qquad
-\deg\bigl(s(n+1) - s(n)\bigr) = d - 1
+\deg\bigl(s(n+1) - s(n)\bigr) = d - 1,
 $$
 
 因此式 $(7)$ 右边两项的次数分别为 $\deg Q + d$ 和 $\deg R + d - 1$。
 
-**情形一：$\deg Q \ge \deg R$。** 右边最高次由第一项决定：
+**情形一：$\deg Q \geqslant \deg R$。** 第一项的次数更高，右边最高次由它决定：
 
 $$
-\deg p = \deg Q + d \implies d = \deg p - \deg Q
+\deg p = \deg Q + d \implies d = \deg p - \deg Q.
 $$
 
-**情形二：$\deg Q < \deg R$。** 右边最高次由第二项决定：
+**情形二：$\deg Q < \deg R$。** 此时第一项的次数不超过第二项，两项可能一样高，首项可能抵消。设 $s(n)$ 的首项为 $a_d n^d$，则 $s(n+1) + s(n)$ 的首项为 $2a_d n^d$，$s(n+1) - s(n)$ 的首项为 $d a_d n^{d-1}$，所以右边 $n^{\deg R + d - 1}$ 的系数是
 
 $$
-\deg p = \deg R + d - 1 \implies d = \deg p - \deg R + 1
+a_d\,(2Q' + dR'),
 $$
 
-这便是 Step 2 中 $d$ 的来源。在某些特殊情形下右边首项系数可能抵消，需逐项检验；但上述公式给出了主要的次数判据。
+其中 $Q'$、$R'$ 同 Step 2。若它不为零，右边的次数就是 $\deg R + d - 1$，于是
+
+$$
+\deg p = \deg R + d - 1 \implies d = \deg p - \deg R + 1;
+$$
+
+若它为零，则 $d = -\dfrac{2Q'}{R'}$，这时 $d$ 不受 $\deg p$ 的约束。$s(n)$ 的次数只能是这两个数之一，取较大的作为上界即可。
+
+这便是 Step 2 中 $d$ 的来源。
 
 ## 5. 总结
 
@@ -231,7 +271,7 @@ Gosper 算法的完整逻辑如下：
 1. 将超几何项的相邻项之比写成标准形式 $(1)$；
 2. 通过条件 $(2)$ 调整出合适的 $p(n), q(n), r(n)$；
 3. 证明待定函数 $s(n)$ 必为多项式；
-4. 通过次数比较确定 $\deg s(n) = d$；
+4. 通过次数比较确定 $s(n)$ 次数的上界 $d$；
 5. 求解 Gosper 方程，构造裂项函数 $X_n$。
 
 Gosper 算法本质上是把“超几何项能否求不定和”这一问题转化为一个关于多项式的构造问题，是符号求和理论中的经典结果，也是 Zeilberger 算法等后续高阶方法的重要基础。

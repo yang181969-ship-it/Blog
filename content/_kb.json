@@ -164,6 +164,25 @@
       "body": "设 $p$ 为奇素数，$\\zeta = e^{i\\frac{2\\pi}{p}}$ 为 $p$ 次[[单位根]]，称\n\n$$\ng(p) = \\sum_{k=0}^{p-1} \\zeta^{k^2}\n$$\n\n为模 $p$ 的二次 Gauss 和。其值为\n\n$$\ng(p) =\n\\begin{cases}\n\\sqrt{p}, & p \\equiv 1 \\pmod 4, \\\\\ni\\sqrt{p}, & p \\equiv 3 \\pmod 4.\n\\end{cases}\n$$\n\n由于 $k^2 \\equiv (p - k)^2 \\pmod p$，也可以写成 $g(p) = 1 + 2\\sum_{r} \\zeta^{r}$，其中 $r$ 取遍模 $p$ 的[[二次剩余]]（$1 \\leqslant r \\leqslant p - 1$）。\n\n::: proof {status=sketch}\n记 $\\left(\\frac{a}{p}\\right)$ 为 Legendre 符号。同余方程 $k^2 \\equiv a \\pmod p$ 恰有 $1 + \\left(\\frac{a}{p}\\right)$ 个解，又 $\\sum_{a=0}^{p-1} \\zeta^a = 0$，所以\n\n$$\ng(p) = \\sum_{a=0}^{p-1} \\left(1 + \\left(\\frac{a}{p}\\right)\\right) \\zeta^a = \\sum_{a=1}^{p-1} \\left(\\frac{a}{p}\\right) \\zeta^a.\n$$\n\n平方后令 $b = at$：\n\n$$\n\\begin{aligned}\ng(p)^2 &= \\sum_{t=1}^{p-1} \\left(\\frac{t}{p}\\right) \\sum_{a=1}^{p-1} \\zeta^{a(1+t)} \\\\\n&= \\left(\\frac{-1}{p}\\right)(p - 1) - \\sum_{t \\neq p-1} \\left(\\frac{t}{p}\\right) = \\left(\\frac{-1}{p}\\right) p,\n\\end{aligned}\n$$\n\n即 $g(p)^2 = (-1)^{\\frac{p-1}{2}} p$，这就确定了 $g(p)$ 的值，只差一个正负号。符号的确定是难点：Gauss 为此花了四年。\n:::\n"
     },
     {
+      "id": "hypergeometric-term",
+      "discipline": "math",
+      "title": "超几何项",
+      "en": "hypergeometric term",
+      "aliases": [
+        "超几何数列"
+      ],
+      "kind": "definition",
+      "tags": [
+        "组合数学",
+        "数列"
+      ],
+      "see": [],
+      "links": [
+        "https://www2.math.upenn.edu/~wilf/AeqB.html"
+      ],
+      "body": "设数列 $\\{t_n\\}$ 的各项都不为零。若相邻两项之比是 $n$ 的有理函数，即存在多项式 $P(n), Q(n)$ 使\n\n$$\n\\frac{t_{n+1}}{t_n} = \\frac{P(n)}{Q(n)},\n$$\n\n则称 $\\{t_n\\}$ 为超几何项。常见的例子：\n\n- 等比数列 $aq^n$，比值为 $q$；\n- 阶乘 $n!$，比值为 $n+1$；\n- 中心二项式系数 $\\dbinom{2n}{n}$，比值为 $\\dfrac{2(2n+1)}{n+1}$；\n- 多项式和有理函数 $R(n)$，如 $n^k$（$n \\geqslant 1$），比值为 $R(n+1)/R(n)$。\n\n调和数 $H_n = 1 + \\dfrac{1}{2} + \\cdots + \\dfrac{1}{n}$ 不是超几何项。两个超几何项的积、商仍是超几何项，和一般不是，例如 $2^n + 1$。\n\n在复数范围内把比值分解成一次因式：\n\n$$\n\\frac{t_{n+1}}{t_n} = c\\,\\frac{(n+a_1)\\cdots(n+a_p)}{(n+b_1)\\cdots(n+b_q)},\n$$\n\n逐项相乘得\n\n$$\nt_n = t_0\\, c^n \\frac{(a_1)_n \\cdots (a_p)_n}{(b_1)_n \\cdots (b_q)_n},\n$$\n\n其中 $(a)_n = a(a+1)\\cdots(a+n-1)$。所以 $\\sum t_n$ 是超几何级数，名称由此而来。超几何项的部分和还是不是超几何项，可以用 Gosper 算法判定。\n"
+    },
+    {
       "id": "mod-p-irreducibility-test",
       "discipline": "math",
       "title": "模素数不可约定理",
