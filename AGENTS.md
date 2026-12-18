@@ -209,12 +209,12 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 ## 5. 版本号
 
 - 本站当前版本在根目录 `version.json` 的 `version` 字段（大版本.小版本，例如 2.8）。
-  小版本 = 本大版本以来改动网站本身的提交数；只改 `ignore` 里路径的提交（文章和文章图片）不算，合并提交不算。
+  小版本 = N.0 那天之后改动过网站本身的天数，同一天提交多少次都只加一（2026-12-18 起，以前的号也照此重算）；只改 `ignore` 里路径的提交（文章和文章图片）不算，合并提交不算。
 - **不要手改 version.json。** 每次 `git commit` 时 `.githooks/pre-commit` 会自动算好并一起提交
   （`npm install` 时会设置 `core.hooksPath`；新克隆没装依赖时手动运行 `node scripts/version.mjs --install`）。
   所以不要用 `--no-verify` 跳过钩子。
 - 开新大版本由用户决定；用户说开时运行 `npm run release:major`，下一次提交就是 N.0。
-- 合并冲突或 `--amend` 之后版本可能差 1：运行 `node scripts/version.mjs --sync` 重算（不管它，下次提交也会自动纠正）。
+- 合并冲突、`--amend` 或变基之后版本可能不对：运行 `node scripts/version.mjs --sync` 重算（不管它，下次提交也会自动纠正）。
 - 页面上的版本：首页落款（「Blog 2.9 · 日期 更新 · 网站动态」）和阅读设置面板底部，都由 `build.mjs` 读 `version.json`；
   构建时还输出 `dist/version.json`，供主站的更新页和统计页跨域读取（`src/static/_headers` 允许跨域）。
 - 同一个钩子还会更新根目录的 `activity.json`（每天提交几次，只有日期和次数），构建时原样输出，供主站统计页读取；不要手改。
