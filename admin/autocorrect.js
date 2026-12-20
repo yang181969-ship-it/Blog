@@ -8,7 +8,7 @@ import { isolateHistory } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { texMarkdown } from "./tex-markdown.js";
-import { protectedAt, asciiCommand, IME_IN_MATH } from "./writing.js";
+import { protectedAt, asciiCommand, casesRows, CASES_ROW, IME_IN_MATH } from "./writing.js";
 
 // 写作偏好由 admin.js 传进来（偏好会在运行中改变，所以传的是取值函数）
 let prefs = () => ({});
@@ -37,6 +37,9 @@ export function inFormula(state, pos) {
   return false;
 }
 
+// 正文里（不在公式、代码、链接里）
+export const inProse = (state, pos) => !inFormula(state, pos) && !protectedAt((ensureSyntaxTree(state, pos, 100) || mathLanguage.language.parser.parse(state.doc.toString())).resolveInner(pos, -1));
+
 // ============================================================
 // 打字时自动纠正（写作偏好「输入时自动转换标点」可以关）
 //   正文：紧跟在中文后面打的 , . ; : ! ? ( ) " 换成中文标点；「。」后再打 . 变成「……」
@@ -45,7 +48,9 @@ export function inFormula(state, pos) {
 //   漏掉的由「保存时自动规范」兜底（admin.js 用 writing.js 的 normalizeText）
 //   公式：输入法打出的全角符号换成半角（，→ ,  ……→ ^  ——→ _  、→ \ 等，见 IME_IN_MATH）
 //         <= >= <=> => -> 换成 \leqslant 等命令（这一项跟着「自动展开首选符号」）
+//         大括号（cases 等环境）里打 \\ 换成 \\[4pt]；紧接着打 [ 就换成 \\[，自己写间距（也跟着「自动展开首选符号」）
 //   ￥ 换成 $（中文输入法下 Shift 4）
+//   【 补上 】，里面的字对上已有的内容时弹出引用列表（admin.js 的 refComplete）；【【 换成 [[
 //   纠正是单独的一步：Ctrl Z，或者紧接着按退格，都恢复成刚才打的字
 // ============================================================
 const isHan = ch => !!ch && /\p{Script=Han}/u.test(ch);
@@ -110,6 +115,13 @@ function relation(state, pos, seq) {
   return (c && !/[\s{(&$]/.test(c) ? " " : "") + asciiCommand(seq, prefs()) + " ";
 }
 
+// pos 前面刚好是一个 \（不是 \\ 的后一半），而且光标在大括号环境自己这一层：再打一个 \ 就是换行
+function casesBreakAt(state, pos) {
+  const before = state.sliceDoc(Math.max(0, pos - 5000), pos);
+  if (!/(?:^|[^\\])(?:\\\\)*\\$/.test(before)) return false;
+  return casesRows(before.slice(before.lastIndexOf("$") + 1, -1)).open && inFormula(state, pos - 1);
+}
+
 // from 处刚打了 text；prev 是打字之前最近的一次自动纠正（连打 ... 和 <=> 要用）
 function correctTyping(view, from, text, prev) {
   const { state } = view;
@@ -119,7 +131,17 @@ function correctTyping(view, from, text, prev) {
   const before = state.sliceDoc(Math.max(0, from - 1), from);
   const after = state.sliceDoc(to, to + 1);
 
+  const typed = prefs().autocorrect && IME_IN_MATH[text] || text;   // 中文输入法下 \ 是「、」
+  if (prefs().expand && typed === "\\" && after !== "[" && casesBreakAt(state, from)) {
+    return autoFix(view, from - 1, to, CASES_ROW, { original: "\\\\" });
+  }
+  // 刚补成 \\[4pt] 又打 [：要自己写间距（closeBrackets 会插入一对 []）
+  if ((text === "[" || text === "[]") && prev && prev.at === from && prev.text === CASES_ROW) {
+    return autoFix(view, prev.from, to, "\\\\" + text, { cursor: prev.from + 3, original: CASES_ROW + text, back: CASES_ROW.length + 1 });
+  }
+
   if (inFormula(state, from)) {
+    if (text === "【】" && prefs().autocorrect) return autoFix(view, from, to, "[]", { cursor: from + 1, back: 1 });   // closeBrackets 补的一对
     if (prefs().autocorrect && Object.hasOwn(IME_IN_MATH, text)) return autoFix(view, from, to, IME_IN_MATH[text]);
     if (!prefs().expand) return;
     // 换成的命令后面已经带了空格：紧接着再打的空格不重复
@@ -149,9 +171,15 @@ function correctTyping(view, from, text, prev) {
     return;
   }
   // [[…]] 引用：中文输入法打出的 【【 】】 ｜ ＃ 换成半角
-  if (text === "【" && before === "【") return autoFix(view, from - 1, to, "[[", { original: "【【", back: 2 });
+  if (text === "【" && before === "【") return autoFix(view, from - 1, after === "】" ? to + 1 : to, "[[", { original: "【【", back: 2 });
+  // 【 后面补上 】（输入法上屏的；直接打出来的由 closeBrackets 补，再打 】 时跳过去）
+  if (text === "【" && (!after || /[\s，。；：！？、）]/.test(after))) {
+    view.dispatch({ changes: { from: to, insert: "】" }, selection: { anchor: to }, userEvent: "input.autofix" });
+    return;
+  }
   const inRef = /\[\[[^\[\]\n]*$/.test(lineBefore);
   if (text === "】" && before === "】" && /\[\[[^\[\]\n]*】$/.test(lineBefore)) return autoFix(view, from - 1, to, "]]", { original: "】】", back: 2 });
+  if (text === "】" && after === "】" && unclosed("【", "】")) return skipOver(view, from, to);
   if (inRef && (text === "｜" || text === "＃")) return autoFix(view, from, to, text === "｜" ? "|" : "#");
 
   // 英文段落里输入法打出的全角标点

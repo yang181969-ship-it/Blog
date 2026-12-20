@@ -33,6 +33,9 @@ img, svg { display: block; max-width: 100%; }
 
 ::selection { background: var(--mark); }
 
+// 只给读屏和大纲用，页面上看不见
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 .skip-link {
   position: absolute; left: 12px; top: 12px; z-index: 100;
   transform: translateY(calc(-100% - 40px));

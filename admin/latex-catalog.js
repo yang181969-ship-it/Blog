@@ -741,8 +741,8 @@ Set => \Set{x | x>\tfrac{1}{2}} // 集合，自动大小
 @@ 环境
 @ 对齐与分情况
 begin{aligned} => \begin{aligned} #{a} &= #{b} \\ &= #{c} \end{aligned} // 多行，按 & 对齐
-begin{cases} => \begin{cases} #{a} & #{x>0} \\ #{b} & #{x<0} \end{cases} // 分情况、方程组
-begin{rcases} => \begin{rcases} #{a} \\ #{b} \end{rcases} // 花括号在右边
+begin{cases} => \begin{cases} #{a} & #{x>0} \\[4pt] #{b} & #{x<0} \end{cases} // 分情况、方程组
+begin{rcases} => \begin{rcases} #{a} \\[4pt] #{b} \end{rcases} // 花括号在右边
 begin{gathered} => \begin{gathered} #{a} \\ #{b+c} \end{gathered} // 多行居中
 begin{align*} => \begin{align*} #{a} &= #{b} \\ &= #{c} \end{align*} // 多行对齐，单独成块
 begin{gather*} => \begin{gather*} #{a} \\ #{b+c} \end{gather*} // 多行居中，单独成块
@@ -757,8 +757,8 @@ begin{matrix} => \begin{matrix} #{a} & #{b} \\ #{c} & #{d} \end{matrix} // 没�
 begin{smallmatrix} => \begin{smallmatrix} #{a} & #{b} \\ #{c} & #{d} \end{smallmatrix} // 行内小矩阵
 begin{array} => \begin{array}{#{c|c}} #{a} & #{b} \\ #{c} & #{d} \end{array} // 表格：c l r 是对齐，| 是竖线
 @ 其他环境 rare
-begin{dcases} => \begin{dcases} \frac{a}{b} \\ #{c} \end{dcases} // 分情况，里面按块级大小
-begin{drcases} => \begin{drcases} \frac{a}{b} \\ #{c} \end{drcases} // 同上，花括号在右边
+begin{dcases} => \begin{dcases} \frac{a}{b} \\[4pt] #{c} \end{dcases} // 分情况，里面按块级大小
+begin{drcases} => \begin{drcases} \frac{a}{b} \\[4pt] #{c} \end{drcases} // 同上，花括号在右边
 begin{align} => \begin{align} #{a} &= #{b} \end{align} // 多行对齐，每行自动编号
 begin{gather} => \begin{gather} #{a} \end{gather} // 多行居中，每行自动编号
 begin{equation} => \begin{equation} #{a=b} \end{equation} // 单个公式，自动编号

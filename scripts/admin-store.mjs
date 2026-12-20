@@ -15,7 +15,8 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, parseTags } from "./build.mjs";
-import { leadText } from "./problem.mjs";
+import { leadText, problemNo } from "./problem.mjs";
+import { blocksIn, newBlockId, blockIdInsert } from "./blocks.mjs";
 import { checkRev, revOf, fileRev } from "./file-guard.mjs";
 import { writingPreferences } from "../admin/writing.js";
 
@@ -251,7 +252,7 @@ export async function listPosts() {
         path: rel, kind, folder,
         title: data.title || (kind === "problem" && leadText(body)) || path.basename(rel, ".md"),   // 杂题可以不写标题，显示题目的第一句
         slug: kind === "problem" ? "" : data.slug || "",
-        number: kind === "problem" ? path.posix.basename(rel, ".md") : "",
+        number: kind === "problem" ? problemNo(path.posix.basename(rel, ".md")) : "",
         type: data.type || "",
         status: data.status || "",
         tags: kind === "diary" ? [] : parseTags(data.tags),
@@ -332,6 +333,21 @@ export async function savePost({ path: rel, kind, folder, data, body, rev, overw
     fs.writeFileSync(path.join(ROOT, target), source);
   }
   return { path: target, rev: fileRev(path.join(ROOT, target)) };
+}
+
+// 引用别的文章里没写 {#id} 的块时，给那一行补上 id（不写 id 的编号会随增删变）。只改那一行，别的原样
+//   type、n：同类里的第几个；name：列表里看到的名称，对不上说明文章已经改过，不动
+export function addBlockId({ path: rel, type, n, name }) {
+  const file = resolvePost(rel);
+  const source = fs.readFileSync(file, "utf8");
+  const head = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(source)?.[0].length || 0;
+  const blocks = blocksIn(source.slice(head));
+  const block = blocks.find(b => b.type === type && b.n === n);
+  if (!block || block.name !== name) throw new Error("那篇文章刚刚改过，找不到这个块，请重新选一次");
+  if (block.id) return { id: block.id };
+  const id = newBlockId(blocks, block), { from, insert } = blockIdInsert(block, id);
+  fs.writeFileSync(file, source.slice(0, head + from) + insert + source.slice(head + from));
+  return { id, added: true };
 }
 
 function uniquePath(dir, name) {

@@ -52,6 +52,14 @@ const CASES = [
   ["由[[高斯和", ["｜"], "由[[高斯和||"],
   ["由", ["【", "【", "{BS}"], "由【【|"],
   ["他说【", ["注"], "他说【注|"],
+  // 【】配对（打出来的、输入法上屏的），公式里照旧变成 []
+  ["由", ["【"], "由【|】"],
+  ["由", ["【", "注", "】"], "由【注】|"],
+  ["由|得", ["【"], "由【|得"],
+  ["由|。", ["【"], "由【|】。"],
+  ["由【注|】", ["】"], "由【注】|"],
+  ["由", ["【", "【", "#cs", "】", "】", "得"], "由[[#cs]]得|"],
+  ["$x", ["【"], "$x[|]"],
   // 括号、引号
   ["中文", "(", "中文（|）"],
   ["中文", "(注)", "中文（注）|"],
@@ -79,6 +87,21 @@ const CASES = [
   ["$n!", "=", "$n!=|"],
   ["a", "<=", "a<=|"],
   ["$a|$ 中", "<=", "$a \\leqslant |$ 中"],
+  // 大括号里的换行：\\ → \\[4pt]
+  ["$$\n\\begin{cases}\n  x=1,|\n\\end{cases}\n$$", "\\\\", "$$\n\\begin{cases}\n  x=1,\\\\[4pt]|\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  x=1,", "\\\\", "$$\n\\begin{cases}\n  x=1,\\\\[4pt]|"],
+  ["\\[\nf=\\begin{cases}\n  1,|\n\\end{cases}\n\\]", "\\\\", "\\[\nf=\\begin{cases}\n  1,\\\\[4pt]|\n\\end{cases}\n\\]"],
+  ["$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2,|\n\\end{cases}\n$$", "\\\\", "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2,\\\\[4pt]|\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  x|\n\\end{cases}\n$$", ["、", "、"], "$$\n\\begin{cases}\n  x\\\\[4pt]|\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  x|\n\\end{cases}\n$$", "\\\\{BS}", "$$\n\\begin{cases}\n  x\\\\|\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  x|\n\\end{cases}\n$$", "\\\\[8pt", "$$\n\\begin{cases}\n  x\\\\[8pt|]\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  x|[8pt]\n\\end{cases}\n$$", "\\\\", "$$\n\\begin{cases}\n  x\\\\|[8pt]\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  x|\n\\end{cases}\n$$", "\\\\", "$$\n\\begin{cases}\n  x\\\\|\n\\end{cases}\n$$", { expand: false }],
+  // 大括号外面、里面的矩阵、代码里照旧
+  ["$$\n\\begin{aligned}\n  x|\n\\end{aligned}\n$$", "\\\\", "$$\n\\begin{aligned}\n  x\\\\|\n\\end{aligned}\n$$"],
+  ["$$\n\\begin{cases}\n  \\begin{pmatrix}a|\\end{pmatrix}\n\\end{cases}\n$$", "\\\\", "$$\n\\begin{cases}\n  \\begin{pmatrix}a\\\\|\\end{pmatrix}\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  x\n\\end{cases}|\n$$", "\\\\", "$$\n\\begin{cases}\n  x\n\\end{cases}\\\\|\n$$"],
+  ["```\n\\begin{cases}\nx|\n\\end{cases}\n```", "\\\\", "```\n\\begin{cases}\nx\\\\|\n\\end{cases}\n```"],
   // 公式：输入法
   ["$x", ["，"], "$x,|"],
   ["$x", ["（"], "$x(|"],
@@ -100,7 +123,7 @@ const CASES = [
   ["$a", "<=", "$a \\leq |", { leq: "leq" }],
 ];
 
-const BRACKETS = { closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } };
+const BRACKETS = { closeBrackets: { brackets: ["(", "[", "{", "'", '"', "【"] } };
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 async function run([start, typed, expected, prefOverrides]) {

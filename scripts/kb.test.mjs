@@ -66,6 +66,23 @@ function post(slug, body, kb, warnings = []) {
   return parsePost({ data, body, kind: "blog", rel: `math/${slug}.md`, taxonomy, warnings, kb });
 }
 
+test("整篇引用：[[杂题 3]]、[[0003]]、[[slug]] 是普通链接；没有的杂题给提示；条目优先", () => {
+  const warnings = [];
+  const kb = prepareKnowledge([]);
+  kb.posts = new Map([
+    ["0003", { kind: "problem", slug: "0003", url: "/problems/0003/", title: "", label: "杂题 3" }],
+    ["my-post", { kind: "blog", slug: "my-post", url: "/notes/my-post/", title: "甲 & 乙", label: "《甲 & 乙》" }],
+    ["root-of-unity", { kind: "blog", slug: "root-of-unity", url: "/notes/root-of-unity/", title: "x", label: "《x》" }],
+  ]);
+  const { html } = post("w", "见[[杂题 3]]的解法，[[0003|那道题]]，[[my-post]]，[[root-of-unity]]，[[杂题 99]]。", kb, warnings);
+  assert.match(html, /<a class="xref xref--post xref--gr" href="\/problems\/0003\/">杂题 3<\/a>的/);
+  assert.match(html, /<a class="xref xref--post" href="\/problems\/0003\/">那道题<\/a>/);
+  assert.match(html, /href="\/notes\/my-post\/">《甲 &amp; 乙》<\/a>/);
+  assert.match(html, /data-kb="root-of-unity"/);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /杂题 99.*没有这道杂题/);
+});
+
 test("读条目：按 id、名称、英文名、别名查找，不分大小写和空格", () => {
   const warnings = [];
   const kb = loadKnowledge(tmp, parseFrontMatter, warnings);

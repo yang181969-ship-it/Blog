@@ -14,7 +14,8 @@ import { notationFields, writingPreferences, preferredCommand, checkWriting, fix
 import { mathTag, mathMarkTag } from "./tex-markdown.js";
 import { SYMBOLS, SNIPPETS, snippetTemplate } from "./latex-commands.js";
 import { extraCompletions } from "./latex-catalog.js";
-import { mathLanguage, inFormula, autoCorrect } from "./autocorrect.js";
+import { mathLanguage, inFormula, inProse, autoCorrect } from "./autocorrect.js";
+import { refItems, matchRefs } from "./xref-complete.js";
 import { jumpOutTarget } from "./jump-out.js";
 import { lineDiff } from "./line-diff.js";
 import { linkLabel } from "../scripts/link-label.mjs";
@@ -233,40 +234,50 @@ function jumpOut(view) {
   return true;
 }
 
-// [[ 的补全：知识库条目（名称、别名、id）、本文写了 {#id} 的块和标题、别的文章写了 {#id} 的块
-//   条目和别的文章的块来自 api/xref-targets；本文的来自最近一次预览（targets）
-let xrefTargets = { entries: [], ext: [] };
+// 引用的补全（能引用什么、怎么匹配在 xref-complete.js）：[[ 列出全部；【…】里的字对上了已有的内容才弹出来，选中后换成 [[…]]
+//   条目、文章来自 api/xref-targets；本文的块从编辑器里现找，章节来自最近一次预览（localTargets）
+let xrefTargets = { entries: [], posts: [] };
 let localTargets = [];
 async function loadXrefTargets() {
   try { xrefTargets = await api("xref-targets"); } catch { /* 补全少一些，不影响写作 */ }
 }
 function refComplete(cx) {
-  const m = cx.matchBefore(/\[\[[^[\]|\n]*/);
-  if (!m) return null;
-  const from = m.from + 2;
-  const closed = cx.state.sliceDoc(cx.pos, cx.pos + 2) === "]]";   // 自动补的右括号已经在了
-  const apply = text => (view, _c, f, t) => view.dispatch({
-    changes: { from: f, to: t, insert: closed ? text : text + "]]" },
-    selection: { anchor: f + text.length + 2 },
+  const open = cx.matchBefore(/\[\[[^[\]|\n]*/), m = open || cx.matchBefore(/【[^【】[\]\n]*/);
+  if (!m || (!open && !inProse(cx.state, m.from))) return null;
+  const items = refItems(xrefTargets, {
+    slug: currentSlug(), body: cx.state.doc.toString(), headings: localTargets.filter(t => t.kind === "heading"),
+  }, taxonomy.disciplines);
+  const query = m.text.slice(open ? 2 : 1);
+  const options = matchRefs(items, query, { strict: !open }).map(item => ({
+    label: item.label, detail: item.detail, type: item.type, apply: (v, _c, from, to) => applyRef(v, item, from, to),
+  }));
+  if (!options.length) return null;
+  const getMatch = c => {   // 对上的那一段标出来
+    const at = query.trim() ? c.label.toLowerCase().indexOf(query.trim().toLowerCase()) : -1;
+    return at < 0 ? [] : [at, at + query.trim().length];
+  };
+  return { from: m.from, options, filter: false, getMatch };
+}
+// from 是 [[ 或 【 的位置；光标后面自动补的 ]]、】 一起换掉
+function applyRef(v, item, from, to) {
+  const { state } = v, line = state.doc.lineAt(from);
+  const end = to + (/^(?:\]\]|】)/.exec(state.sliceDoc(to, to + 2))?.[0].length || 0);
+  const insert = `[[${/^\s*\|/.test(line.text) ? item.insert.replace(/\|/g, "\\|") : item.insert}]]`;   // 表格里 | 要写成 \|
+  const id = item.make?.here;   // 本文的块没写 id：同一步里补上，撤销也一起撤销
+  v.dispatch({
+    changes: [{ from, to: end, insert }, ...(id ? [id] : [])],
+    selection: { anchor: from + insert.length + (id && id.from < from ? id.insert.length : 0) },
     userEvent: "input.complete",
   });
-  const options = [];
-  for (const e of xrefTargets.entries) {
-    const where = `${e.kind} · ${taxonomy.disciplines[e.discipline] || e.discipline}`;
-    options.push({ label: e.title, detail: where, apply: apply(e.title), type: "class", boost: 3 });
-    for (const a of [...e.aliases, e.en, e.id].filter(Boolean)) {
-      if (a !== e.title) options.push({ label: a, detail: `→ ${e.title}`, apply: apply(a), type: "text" });
-    }
-  }
-  for (const t of localTargets) {
-    if (t.kind === "block" && !t.explicit) continue;   // 没写 {#id} 的块不推荐（编号会变）
-    options.push({ label: "#" + t.id, detail: t.kind === "block" ? `本文 · ${t.label}` : `本文 · 章节「${t.label}」`, apply: apply("#" + t.id), type: "keyword", boost: 2 });
-  }
-  for (const x of xrefTargets.ext) {
-    if (x.key.startsWith(currentSlug() + "#")) continue;
-    options.push({ label: x.key, detail: `${x.label} ·《${x.title}》`, apply: apply(x.key), type: "variable" });
-  }
-  return { from, options, validFor: /^[^[\]|\n]*$/ };
+  if (item.make?.path) makeBlockId(item.make);
+}
+async function makeBlockId({ path, type, n, name }) {
+  try {
+    const { added } = await api("block-id", { path, type, n, name });
+    await loadXrefTargets();
+    if (added) updateState(`已给「${path.split("/").pop().replace(/\.md$/, "")}」里的这个块补上 id`);
+    render(0);
+  } catch (err) { updateState(err.message, "error"); }
 }
 const currentSlug = () => doc.kind === "problem" ? numberOf(doc.path) : F("slug")?.value.trim() || "";
 
@@ -412,7 +423,7 @@ const extensions = [
   refHints,
   errorLines,
   // Leave dollar delimiters to the author or the formula shortcuts.
-  EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"'] } }, { autocomplete: refComplete }]),
+  EditorState.languageData.of(() => [{ autocomplete: texComplete, closeBrackets: { brackets: ["(", "[", "{", "'", '"', "【"] } }, { autocomplete: refComplete }]),
   Prec.high(keymap.of([{ key: "Tab", run: jumpOut }])),
   keymap.of([indentWithTab]),
   completionNumbers,
@@ -798,7 +809,8 @@ let saved = "";      // 上次保存时的快照，用来判断有没有未保�
 let saving = false;
 
 const options = (table, extra = "") => Object.entries(table).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("") + extra;
-const numberOf = path => (path || "").split("/").pop().replace(/\.md$/, "");
+const numberOf = path => (path || "").split("/").pop().replace(/\.md$/, "");   // 杂题的文件名（网址）：0004
+const problemNo = path => String(Number(numberOf(path)));                          // 显示用的编号：4
 
 // 学科下拉：博客和日记共用（选「日记」就是日记），杂题只能选学科
 // 已发布的博客不能改成日记、已发布的日记不能改成博客（网址会变）；博客换学科可以，网址不变
@@ -1055,7 +1067,7 @@ function metaSummary() {
   const title = F("title").value.trim();
   const t = $("#meta-sum .ms-title");
   const kind = formKind();
-  t.textContent = title || (kind === "problem" ? (doc.path ? `杂题 ${numberOf(doc.path)}` : "新杂题") : "（无标题）");
+  t.textContent = title || (kind === "problem" ? (doc.path ? `杂题 ${problemNo(doc.path)}` : "新杂题") : "（无标题）");
   t.classList.toggle("is-empty", !title && kind !== "problem");
   const pick = name => { const sel = F(name); const o = sel && sel.selectedOptions[0]; return o && o.value ? o.textContent.trim() : ""; };
   const parts = [];
@@ -1472,7 +1484,7 @@ async function loadList() {
 
 function renderList() {
   const q = $("#filter").value.trim().toLowerCase();
-  const match = p => !q || [p.title, p.slug, p.number, ...p.tags].some(s => s.toLowerCase().includes(q));
+  const match = p => !q || [p.title, p.slug, p.number, p.kind === "problem" ? numberOf(p.path) : "", ...p.tags].some(s => s.toLowerCase().includes(q));
   const item = p => {
     const disc = taxonomy.disciplines[p.folder] || p.folder;
     const cat = p.kind === "diary" ? "日记"
@@ -1489,7 +1501,7 @@ function renderList() {
   };
   const group = (name, list) => list.length ? `<h3>${name}</h3>${list.map(item).join("")}` : "";
   const shown = posts.filter(match);
-  const problems = shown.filter(p => p.kind === "problem").sort((a, b) => b.number.localeCompare(a.number));
+  const problems = shown.filter(p => p.kind === "problem").sort((a, b) => b.number - a.number);
   $("#posts").innerHTML = group("博客", shown.filter(p => p.kind === "blog")) + group("杂题", problems) + group("日记", shown.filter(p => p.kind === "diary")) ||
     `<p style="padding: 0 10px; color: var(--muted)">${q ? "没有匹配的文章" : "还没有文章"}</p>`;
 }
@@ -1662,7 +1674,7 @@ async function openPublish() {
   const mdFiles = s.publish.filter(c => c.path.endsWith(".md"));
   const one = mdFiles[0]?.path || "";
   const message = mdFiles.length === 1
-    ? `${one.startsWith("content/problems/") ? `杂题 ${numberOf(one)}` : "文章"}：${titleOf(one) || numberOf(one)}`
+    ? `${one.startsWith("content/problems/") ? `杂题 ${problemNo(one)}` : "文章"}：${titleOf(one) || numberOf(one)}`
     : mdFiles.length > 1 ? `文章：更新 ${mdFiles.length} 篇` : "更新图片";
   const fileList = list => `<ul class="files">${list.map(c => `<li><span class="code">${CODE[c.code] || esc(c.code)}</span>${esc(c.path)}</li>`).join("")}</ul>`;
 
@@ -1766,7 +1778,7 @@ const delDlg = $("#delete");
 function openDelete() {
   if (doc.kind === "entry") return openDeleteEntry();
   $("#delete-title").textContent = "删除文章";
-  const title = F("title").value.trim() || (doc.kind === "problem" && doc.path ? `杂题 ${numberOf(doc.path)}` : "这篇文章");
+  const title = F("title").value.trim() || (doc.kind === "problem" && doc.path ? `杂题 ${problemNo(doc.path)}` : "这篇文章");
   const slug = F("slug").value.trim();
   const url = `${$("#slug-prefix").textContent}${slug}/`;
   let text;

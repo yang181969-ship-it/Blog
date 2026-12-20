@@ -37,8 +37,7 @@ $$
 
 $$
 \begin{cases}
-  bq^{n-1}(a+(n-1)d)=T_{n+1}-T_n,\\
-  \\
+  bq^{n-1}(a+(n-1)d)=T_{n+1}-T_n,\\[4pt]
   T_n=\dfrac{bq^{n-1}}{q-1}\left(a+(n-1)d-\dfrac{dq}{q-1}\right).
 \end{cases}
 $$

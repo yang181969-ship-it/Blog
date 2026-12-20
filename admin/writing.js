@@ -144,6 +144,43 @@ const tallName = s => TALL_NAME.find(([re]) => re.test(s))?.[1] || "高的式子
 const SIZED = /\\(left|right|middle|[Bb]igg?[lrm]?)(?![A-Za-z])\s*(\\(?:[A-Za-z]+|[{}|])|[.()[\]|/<>])/y;
 const PLAIN_CLOSE = { ")": "(", "]": "[", "\\}": "\\{" };
 
+// ---- 大括号（cases 这一类环境）里的换行：统一写 \\[4pt]，不空一行 ----
+export const CASES_ROW = "\\\\[4pt]";
+const CASES_ENV = /^(?:cases|rcases|dcases|drcases)$/;
+// breaks：属于大括号自己这一层的 \\（里面的矩阵、aligned、花括号里的不算）；open：s 的末尾是不是还在大括号这一层
+export function casesRows(s) {
+  const breaks = [], envs = [];
+  const own = () => { const top = envs[envs.length - 1]; return !!top && top.depth === 0 && CASES_ENV.test(top.name); };
+  for (const m of s.matchAll(/\\(begin|end)\s*\{([^{}]*)\}|\\[\s\S]|[{}]/g)) {
+    const top = envs[envs.length - 1];
+    if (m[1] === "begin") envs.push({ name: m[2].trim(), depth: 0 });
+    else if (m[1] === "end") envs.pop();
+    else if (m[0] === "\\\\") { if (own()) breaks.push(m.index); }
+    else if (top && m[0] === "{") top.depth++;
+    else if (top && m[0] === "}") top.depth--;
+  }
+  return { breaks, open: own() };
+}
+// 要改的地方 [{ from, to, insert, blank }]：连着几个 \\（空行）合成一个；写了别的间距（\\[8pt]）的不动，最后一行末尾的 \\ 不管
+function casesSpacing(s) {
+  const out = [], { breaks } = casesRows(s);
+  const gapAt = i => /^\*?(?:[ \t]*\[[ \t]*-?[\d.]+[ \t]*[a-z]{2}[ \t]*\])?/.exec(s.slice(i + 2))[0];
+  for (let k = 0; k < breaks.length; k++) {
+    const from = breaks[k];
+    let gap = gapAt(from), to = from + 2 + gap.length, blank = false;
+    while (k + 1 < breaks.length && !s.slice(to, breaks[k + 1]).trim()) {
+      const next = gapAt(breaks[++k]);
+      to = breaks[k] + 2 + next.length;
+      gap ||= next;
+      blank = true;
+    }
+    if ((gap && !blank) || /^\s*\\end\b/.test(s.slice(to))) continue;
+    to += /^[ \t]*(?=\n)/.exec(s.slice(to))?.[0].length || 0;
+    out.push({ from, to, insert: gap ? "\\\\" + gap : CASES_ROW, blank });
+  }
+  return out;
+}
+
 // 返回 [{ from, to, message, edits }]，位置相对于 s（公式去掉 $ 之后的部分）
 function bracketSizes(s, display, inText) {
   const out = [], lefts = [], plains = [], envs = [];
@@ -510,6 +547,10 @@ export function checkWriting(text, tree, prefs) {
         depth += (rest.match(/\\begin\b/g) || []).length - (rest.match(/\\end\b/g) || []).length;
         pos += line.length + 1;
       }
+    }
+    // 大括号里的换行
+    for (const r of casesSpacing(s)) {
+      at(r.from, r.to - r.from, r.blank ? "大括号里不空一行，换行写 " + r.insert : "大括号里换行写 " + r.insert + "，行距松一点", r.insert, "symbol");
     }
     // 括号大小：普通括号和 \left…\right 互相建议（可能是作者有意的，只逐条确认）
     for (const b of bracketSizes(s, display, inText)) {

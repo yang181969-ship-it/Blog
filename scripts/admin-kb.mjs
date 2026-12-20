@@ -8,9 +8,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseFrontMatter, isDraft, loadTaxonomy } from "./build.mjs";
+import { parseFrontMatter, isDraft, loadTaxonomy, postIndex, findPost, problemRef } from "./build.mjs";
 import { loadKnowledge, kbDir, snapshotFile, KB_KINDS, kbKey } from "./kb.mjs";
 import { checkRev, revOf, fileRev } from "./file-guard.mjs";
+import { problemNo } from "./problem.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = path.join(ROOT, "content");
@@ -76,16 +77,17 @@ export function refsInSource(text) {
 const walk = d => !fs.existsSync(d) ? [] : fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".md") && !e.name.startsWith("_") ? [path.join(d, e.name)] : []);
 
-// 全部文章（含草稿）和条目里的引用；只看知识库引用（不以 # 开头、不含 slug#id）
+// 全部文章（含草稿）和条目里的引用；只看知识库引用（不以 # 开头、不含 slug#id，也不是整篇文章、整道杂题）
 //   行号相对正文（去掉文件头和开头的空行），和后台编辑器里的一致，点「被引用」能跳到那一行
 function allRefs(kb) {
-  const refs = [];
+  const refs = [], posts = postIndex();
+  const isPost = r => kb.resolve(r.target).status === "missing" && (problemRef(r.target) || findPost(posts, r.target));
   for (const file of walk(CONTENT)) {
     const rel = toPosix(path.relative(ROOT, file));
     const text = fs.readFileSync(file, "utf8");
     let data = {}, body = text;
     try { ({ data, body } = parseFrontMatter(text, rel)); } catch { /* 写了一半：整个当正文 */ }
-    const from = { type: "post", path: rel, title: data.title || (rel.startsWith("content/problems/") ? "杂题 " : "") + path.basename(rel, ".md"), draft: isDraft(data) };
+    const from = { type: "post", path: rel, title: data.title || (rel.startsWith("content/problems/") ? `杂题 ${problemNo(path.basename(rel, ".md"))}` : path.basename(rel, ".md")), draft: isDraft(data) };
     for (const r of refsInSource(body.replace(/^\n+/, ""))) if (!r.target.includes("#")) refs.push({ ...r, from });
   }
   for (const e of kb.entries.values()) {
@@ -97,7 +99,7 @@ function allRefs(kb) {
     r.id = hit.status === "ok" ? hit.id : null;
     r.status = hit.status;
   }
-  return refs;
+  return refs.filter(r => !isPost(r));
 }
 
 function snapshotIds() {

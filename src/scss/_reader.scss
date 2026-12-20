@@ -13,19 +13,30 @@
   font: 12px/1.6 var(--f-ui); color: var(--muted);
   &:hover { color: var(--ink); border-color: var(--line-strong); }
 }
-.post-cat .no { margin: 0; color: inherit; font-size: 1em; }
 
-// 杂题的档案信息：一行行的「学科 数学」，小字
-.problem-meta {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); gap: .35em 1.6em;
-  margin: 1.2em 0 0; font: 13px/1.6 var(--f-ui); color: var(--ink);
-  div { display: flex; gap: .8em; min-width: 0; }
-  .wide { grid-column: 1 / -1; }
-  dt { color: var(--muted); flex: none; }
-  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-  .stars { letter-spacing: .08em; }
-  .unverified { margin-left: .4em; padding: 0 6px; border-radius: 3px; font-size: 11.5px; color: var(--ink); background: var(--mark); }
-  a { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+// 杂题：题目在最前面，编号写在题目里；题目下面一行小字是难度、用时、来源；最后是用到的知识。不用横线，只靠留白分开
+.page-problem {
+  .post-cat { margin-bottom: 0; }
+  .prose { margin-top: 1.5em; }
+  .q-no { font: 600 1.12em/1 var(--f-title); margin-right: .45em; font-variant-numeric: tabular-nums; }
+  .q-name { font-weight: 600; font-family: var(--f-title); margin: 0 .3em 0 -.45em; }
+  .q-meta {
+    font: 13px/1.8 var(--f-ui); color: var(--muted); font-variant-numeric: tabular-nums; margin: 1.5em 0 0; overflow-wrap: anywhere;
+    .i + .i::before { content: "·"; margin: 0 .6em; }
+    .stars { letter-spacing: .08em; }
+    .unverified { margin-left: .4em; padding: 0 6px; border-radius: 3px; font-size: 11.5px; color: var(--ink); background: var(--mark); }
+    a { text-underline-offset: 3px; }
+    a:hover { color: var(--ink); }
+    + h2 { margin-top: 1.55em; }
+  }
+}
+.know-end {
+  margin: 2.6em 0 0; font: 14px/1.9 var(--f-ui); break-inside: avoid;
+  h2 { font: 600 14px/1.9 var(--f-ui); margin: 0 0 .5em; }
+  .row { display: flex; gap: 1em; margin: 0 0 .6em; align-items: baseline; }
+  .k { flex: none; width: 5em; color: var(--muted); font-size: 13px; }
+  .xref { margin: 0 .9em 0 0; }
+  .post-tags { margin: 0; a { text-decoration: none; } }
 }
 
 .post-rule { border: 0; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); margin: 1.7em 0 1.9em; }

@@ -38,7 +38,7 @@
     { "label": "sumn", "template": "\\sum_{#{i}=#{1}}^{#{n}}", "detail": "求和 Σ", "group": "数列与求和" },
 
     { "label": "ali", "template": "\\begin{aligned}\n\t#{} &= #{} \\\\\n\t&= #{}\n\\end{aligned}", "detail": "多行推导，按 = 对齐", "group": "模板" },
-    { "label": "cas", "template": "\\begin{cases}\n\t#{} \\\\\n\t#{}\n\\end{cases}", "detail": "方程组 / 分情况", "group": "模板" },
+    { "label": "cas", "template": "\\begin{cases}\n\t#{} \\\\[4pt]\n\t#{}\n\\end{cases}", "detail": "方程组 / 分情况", "group": "模板" },
     { "label": "uroot", "template": "e^{i\\frac{2\\pi}{#{n}}}", "detail": "n 次单位根", "group": "模板" }
   ]
 }

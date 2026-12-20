@@ -85,10 +85,15 @@ const FIXES = [
   ["当 $x\\in（0,1]$ 时，$f\\left（x\\right）$", "当 $x\\in(0,1]$ 时，$f\\left(x\\right)$"],
   ["$a·b + f‘(x) + 【1】$", "$a\\cdot b + f'(x) + [1]$"],
   // \begin…\end 的缩进
-  ["$$\n\\begin{cases}\nx=1,\\\\\n   y=2.\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  x=1,\\\\\n  y=2.\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\nx=1,\\\\\n   y=2.\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2.\n\\end{cases}\n$$"],
+  // 大括号里的换行统一写 \\[4pt]
+  ["$$\n\\begin{cases}\n  x=1,\\\\ \n  \\\\ \n  y=2,\\\\\n  z=3.\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2,\\\\[4pt]\n  z=3.\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  \\\\[4pt]\n  y=2,\\\\[8pt]\n  \\\\\n  z=3.\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2,\\\\[8pt]\n  z=3.\n\\end{cases}\n$$"],
+  ["$\\begin{cases}a\\\\b\\end{cases}$ 和 $\\begin{rcases}a\\\\[0,1)\\end{rcases}$", "$\\begin{cases}a\\\\[4pt]b\\end{cases}$ 和 $\\begin{rcases}a\\\\[4pt][0,1)\\end{rcases}$"],
+  ["$$\n\\begin{cases}\n  A=\\begin{pmatrix}a\\\\b\\end{pmatrix},\\\\\n  \\substack{i\\\\j}\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  A=\\begin{pmatrix}a\\\\b\\end{pmatrix},\\\\[4pt]\n  \\substack{i\\\\j}\n\\end{cases}\n$$"],
   ["$$\n  \\begin{aligned}\nx&=1\n  \\end{aligned}\n$$", "$$\n\\begin{aligned}\n  x&=1\n\\end{aligned}\n$$"],
   ["$$\n\\begin{aligned}\nA&=\\begin{cases}\n1\\\\\n0\n\\end{cases}\n\\end{aligned}\n$$",
-    "$$\n\\begin{aligned}\n  A&=\\begin{cases}\n    1\\\\\n    0\n  \\end{cases}\n\\end{aligned}\n$$"],
+    "$$\n\\begin{aligned}\n  A&=\\begin{cases}\n    1\\\\[4pt]\n    0\n  \\end{cases}\n\\end{aligned}\n$$"],
   ["$\\mathrm{d}x$ 与 $\\cdot\\mathrm{e}^x$ 与 $2\\mathrm{i}$", "$dx$ 与 $\\cdot e^x$ 与 $2i$"],
 ];
 
@@ -169,15 +174,17 @@ const CLEAN = [
   "$\\sin x + \\cosh y + \\arctan z + \\operatorname{rank} A + \\text{if } x$",
   "$A^* + x_*$ 与 $f^{*}$",
   "$\\{ x \\mid x \\geqslant 0 \\}$",
-  "$$\n\\begin{cases}\n  x=1,\\\\\n  \\\\\n  y=2.\n\\end{cases}\n$$",
-  "$$\nf(x)=\\begin{cases}\n  x^2, & x \\geqslant 0\\\\\n  -x, & x < 0\n\\end{cases}\n$$",
+  "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2,\\\\[8pt]\n  z=3.\n\\end{cases}\n$$",
+  "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2.\\\\\n\\end{cases}\n$$",
+  "$$\n\\begin{aligned}\n  x&=1\\\\\n  \\\\\n  y&=2\n\\end{aligned}\n$$",
+  "$$\nf(x)=\\begin{cases}\n  x^2, & x \\geqslant 0\\\\[4pt]\n  -x, & x < 0\n\\end{cases}\n$$",
   "$\\begin{pmatrix}a\\\\b\\end{pmatrix}$",
   // 括号大小：该用 \left 的、说不准的、普通括号在行内或 cases 里的、跨行的、区间，都不提示
   "$\\left(\\frac{a}{b}\\right)^2 + \\left(\\sqrt{2}+1\\right) + \\left(\\sum_{i\\in M}\\omega^i\\right)$",
   "$\\left.\\frac{d}{dx}f\\right|_{x=0}$ 和 $\\left(a \\bigl(b+c\\bigr)\\right)$",
   "$(1+\\frac{1}{n})^n$ 和 $f(x^2)$",
   "$$\nx\\in[0,\\frac{\\pi}{2}) \\cup (\\frac{\\pi}{2}, \\pi]\n$$",
-  "$$\n\\begin{cases}\n  T_n=(1+\\frac{1}{n})^n,\\\\\n  x=1.\n\\end{cases}\n$$",
+  "$$\n\\begin{cases}\n  T_n=(1+\\frac{1}{n})^n,\\\\[4pt]\n  x=1.\n\\end{cases}\n$$",
   "$$\n\\begin{aligned}\n  S&=(a+\\frac{1}{2}\\\\\n  &\\quad+b)\n\\end{aligned}\n$$",
   "$\\text{(若 \\left(x\\right))}$",
   "$e^{i\\pi} + 1 = 0$，$\\int_0^1 f(x)\\,dx$",

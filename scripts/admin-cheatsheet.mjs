@@ -117,6 +117,7 @@ export function cheatsheetPage({ snippets, prefs, katexCss, base }) {
     ['"', "“ 或 ”", "同一行里有没配对的「“」就是右引号，否则在中文后面是左引号"],
     ["，。；：！？", ",  .  ;  :  !  ?", "英文段落里（这一段到光标为止没有汉字），后面自动带一个空格；紧接着再打的空格不重复"],
     ["（  ）", "(  )", "英文段落里；跟在单词后面的「(」前面自动补空格"],
+    ["【文字】", "[[…]]", "里面的字对上已有的条目、文章、杂题、定理时弹出列表，选中就换成引用；不选就是普通括号"],
     ["【【  】】  ｜", "[[  ]]  |", "写引用 [[#id]]、[[名称|文字]] 时，中文输入法打出的方括号和竖线"],
   ].map(([typed, out, when]) => row({ render: `<span class="plain">${esc(out)}</span>`,
     cells: [`<code class="key">${esc(typed)}</code>`, esc(out), esc(when)], search: typed + " " + out + " " + when }));

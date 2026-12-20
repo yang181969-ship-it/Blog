@@ -304,9 +304,9 @@
     var s = state;
     var list = visible(s);
     var key = function (p) { return p.up || p.d; };
-    var tie = function (a, b) { return a.n && b.n ? a.n.localeCompare(b.n) : a.t.localeCompare(b.t, "zh"); };   // 同一天的：杂题按编号，文章按标题
+    var tie = function (a, b) { return a.n && b.n ? a.n - b.n : a.t.localeCompare(b.t, "zh"); };   // 同一天的：杂题按编号，文章按标题
     list.sort(function (a, b) {
-      if (s.sort === "num") return a.n.localeCompare(b.n);
+      if (s.sort === "num") return a.n - b.n;
       if (s.sort === "title") return a.t.localeCompare(b.t, "zh");
       if (s.sort === "old") return a.d.localeCompare(b.d) || tie(a, b);
       if (s.sort === "updated") return key(b).localeCompare(key(a)) || tie(a, b);

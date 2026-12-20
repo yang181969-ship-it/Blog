@@ -23,7 +23,7 @@ import * as esbuild from "esbuild";
 import * as sass from "sass";
 import {
   build, siteAssets, createMarkdown, parsePost, postPage, loadTaxonomy, STATUSES,
-  prepareKnowledge, linkExternal, kbPanelHtml, kbPreviewPage,
+  prepareKnowledge, linkExternal, buildExtIndex, problemRef, kbPanelHtml, kbPreviewPage,
   parseFrontMatter, isDraft, fontFaces, SITE,
 } from "./build.mjs";
 import { KB_KINDS, kbKey, loadKnowledge } from "./kb.mjs";
@@ -32,7 +32,8 @@ import * as kbStore from "./admin-kb.mjs";
 import { backup } from "./file-guard.mjs";
 import katex from "katex";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
-import { leadOf } from "./problem.mjs";
+import { leadOf, leadText, problemNo } from "./problem.mjs";
+import { blocksIn, newBlockId } from "./blocks.mjs";
 import { SAMPLE_TEX } from "../admin/toolbar-items.js";
 import { figureSheetPage } from "./admin-figsheet.mjs";
 
@@ -181,10 +182,10 @@ function slugIndex() {
 function problemIndex() {
   return walkMd(path.join(ROOT, "content", "problems")).map(file => {
     const post = readMd(file);
-    const number = path.basename(file, ".md");
+    const slug = path.basename(file, ".md");
     return post && !isDraft(post.data) && post.data.article
-      ? { number, name: post.data.title || "", leadHtml: previewMd.renderInline(leadOf(post.body), { warnings: [] }), article: post.data.article, url: `/problems/${number}/` } : null;
-  }).filter(Boolean).sort((a, b) => a.number.localeCompare(b.number));
+      ? { number: problemNo(slug), name: post.data.title || "", leadHtml: previewMd.renderInline(leadOf(post.body), { warnings: [] }), article: post.data.article, url: `/problems/${slug}/` } : null;
+  }).filter(Boolean).sort((a, b) => a.number - b.number);
 }
 let bySlug = slugIndex();
 let problems = problemIndex();
@@ -243,6 +244,40 @@ function freshKnowledge(warnings) {
   return { kb, ext, kbWarnings };
 }
 
+// 引用补全要用的文章和杂题，连同里面的块（直接读源文件，刚保存的也在；草稿不算）
+function postTargets() {
+  return Object.entries({ blog: "notes", diary: "diary", problem: "problems" }).flatMap(([kind, dir]) => walkMd(path.join(ROOT, "content", dir)).map(file => {
+    const post = readMd(file);
+    if (!post || isDraft(post.data)) return null;
+    const name = path.basename(file, ".md"), isProblem = kind === "problem";
+    const blocks = blocksIn(post.body);
+    return {
+      kind, path: path.relative(ROOT, file).split(path.sep).join("/"), slug: isProblem ? name : post.data.slug || name,
+      number: isProblem ? problemNo(name) : "", title: post.data.title || "", lead: isProblem ? leadText(post.body) : "",
+      blocks: blocks.map(b => ({ type: b.type, n: b.n, name: b.name, label: b.label, id: b.id, newId: b.id ? "" : newBlockId(blocks, b) })),
+    };
+  }).filter(Boolean));
+}
+const leadOfProblem = slug => { const post = readMd(path.join(ROOT, "content", "problems", `${slug}.md`)); return post ? leadText(post.body) : ""; };
+
+// 一篇文章存过以后，重新读它的块：别的文章里的 [[slug#id]] 马上认得（不用等下一次完整构建）
+function refreshExt(rel) {
+  const m = /^content\/(notes|diary|problems)\/(.+)$/.exec(rel);
+  const post = m && base.ext && readMd(path.join(ROOT, rel));
+  if (!post) return;
+  try {
+    const { kb } = freshKnowledge([]);
+    const kind = { notes: "blog", diary: "diary", problems: "problem" }[m[1]];
+    const p = parsePost({ ...post, kind, rel: m[2], taxonomy: loadTaxonomy(), warnings: [], kb });
+    for (const key of [...base.ext.keys()]) if (key.startsWith(p.slug + "#")) base.ext.delete(key);
+    if (isDraft(post.data)) return;
+    const fresh = buildExtIndex([p]);
+    for (const [key, x] of fresh) base.ext.set(key, x);
+    for (const x of fresh.values()) x.html = linkExternal(x.html, base.ext, [], "");
+    base.ext.slugs?.set(p.slug, p.title);
+  } catch { /* 文章写了一半、解析不了：沿用上一次的 */ }
+}
+
 // 编辑器里 [[…]] 后面的灰色提示（「→ 定理 1」「→ 条目整理中」），和问题栏里「新建条目」要用的缺失名称
 function refHints(xrefs, kb, ext) {
   const hint = x => {
@@ -256,9 +291,10 @@ function refHints(xrefs, kb, ext) {
       const h = ext.get(`${x.slug}#${x.id}`);
       return h ? `${h.label} ·《${h.title}》` : "找不到";
     }
-    return x.target.startsWith("#") ? "找不到" : x.ambiguous ? "有歧义" : "条目整理中";
+    if (x.kind === "post") return kb.posts.get(x.slug).kind === "problem" ? leadOfProblem(x.slug) || "杂题" : "文章";
+    return x.target.startsWith("#") || problemRef(x.target) ? "找不到" : x.ambiguous ? "有歧义" : "条目整理中";
   };
-  const missing = [...new Set(xrefs.filter(x => x.kind === "missing" && !x.target.startsWith("#") && !x.ambiguous).map(x => x.target))];
+  const missing = [...new Set(xrefs.filter(x => x.kind === "missing" && !x.target.startsWith("#") && !problemRef(x.target) && !x.ambiguous).map(x => x.target))];
   return { xrefs: xrefs.map(x => ({ line: x.line, raw: x.raw, hint: hint(x) })), missing };
 }
 
@@ -345,7 +381,7 @@ const API = {
   },
   "POST save": async body => {
     const out = await store.savePost(body);
-    if (!out.conflict) refreshIndexes();
+    if (!out.conflict) { refreshIndexes(); refreshExt(out.path); }
     return out;
   },
   // 保存冲突时作者选了用别处的版本：他自己的这一份先留个底
@@ -387,13 +423,19 @@ const API = {
   "POST kb-save": body => kbStore.saveEntry(body),
   "POST kb-delete": body => kbStore.deleteEntry(body),
   "POST kb-sync": body => kbStore.sync(body),
-  // [[ 的补全：知识库条目、别的文章里写了 {#id} 的块（本文的块来自每次预览的 targets）
+  // 引用的补全：知识库条目，全部文章、杂题和里面的块（本文的由编辑器自己找）
   "GET xref-targets": () => {
     const kb = kbStore.available() ? loadKnowledge(ROOT, parseFrontMatter, []) : { entries: new Map() };
     return {
       entries: [...kb.entries.values()].map(e => ({ id: e.id, title: e.title, en: e.en, aliases: e.aliases, kind: KB_KINDS[e.kind], discipline: e.discipline })),
-      ext: [...(base.ext || new Map())].filter(([, x]) => x.explicit).map(([key, x]) => ({ key, label: x.label, title: x.title })),
+      posts: postTargets(),
     };
+  },
+  // 引用了别的文章里没写 {#id} 的块：给它补上
+  "POST block-id": body => {
+    const out = store.addBlockId(body);
+    refreshExt(body.path);
+    return out;
   },
   "POST publish": body => publish(body),
   // 工具栏菜单里的示例

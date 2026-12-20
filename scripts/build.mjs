@@ -37,11 +37,12 @@ import * as sass from "sass";
 import { transform } from "esbuild";
 import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
 import { linkLabel } from "./link-label.mjs";
+import { BLOCK_TYPES, PROOF_STATUS, BLOCK_OPEN, BLOCK_CLOSE, parseBlockInfo } from "./blocks.mjs";
 import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
 import { renderFigure } from "./figure.mjs";
 import { gluePunct, noBreakMath } from "./no-break.mjs";
 import { halfWidthTex } from "./tex-chars.mjs";
-import { listSource, leadOf, leadText, hideMath } from "./problem.mjs";
+import { listSource, leadOf, leadText, hideMath, problemNo, splitStatement } from "./problem.mjs";
 import { musicChanges, PLAYLIST } from "./music.mjs";
 
 const require = createRequire(import.meta.url);
@@ -300,6 +301,7 @@ function textStyles(md) {
 //   [[高斯和]]        知识库条目：按 id、名称、英文名、别名查找（env.kb，见 scripts/kb.mjs）；显示你写的文字，写 id 时显示名称
 //   [[slug#id]]      别的文章（杂题写编号）里写了 {#id} 的块 → 「定理 1」；编号要等全部文章读完才知道，
 //                    渲染时先留一个占位注释，由 linkExternal 补上（构建和后台预览都调用它）
+//   [[杂题 3]]、[[0003]]、[[文章slug]]  整道杂题、整篇文章 → 普通链接，显示「杂题 3」《标题》（env.kb.posts，见 postIndex；和条目重名时条目优先）
 //   网页上点了引用，内容显示在右侧栏（app.js）；没有 JS 时 [[#…]]、[[slug#id]] 是普通链接
 //   引用的编号、标题文字在这里解析，所以 h1–h3 的锚点也在这里生成（原来在渲染时生成）
 //   显示文字以数字或字母结尾、后面紧跟中文时，加 xref--gr，在两者之间留出间距（前面同理 xref--gl）
@@ -384,14 +386,21 @@ function crossRefs(md) {
           meta.display = meta.text || (hit ? hit.refText || hit.label : meta.id);
         } else {
           const hit = env.kb ? env.kb.resolve(meta.target) : { status: "missing" };
-          if (hit.status === "ok") {
+          const post = hit.status === "missing" && findPost(env.kb?.posts, meta.target);
+          if (post) {
+            meta.kind = "post";
+            meta.slug = post.slug;
+            meta.url = post.url;
+            meta.display = meta.text || post.label;
+          } else if (hit.status === "ok") {
             meta.kind = "kb";
             meta.id = hit.id;
             meta.display = meta.text || (meta.target === hit.id ? env.kb.titleOf(hit.id) : meta.target);
           } else {
             meta.kind = "missing";
             meta.display = meta.text || meta.target;
-            warnings.push(hit.status === "ambiguous"
+            warnings.push(problemRef(meta.target) ? `${where}：[[${meta.target}]] 找不到：没有这道杂题，或者它还是草稿`
+              : hit.status === "ambiguous"
               ? `${where}：「${meta.target}」对应多个知识库条目（${hit.ids.join("、")}），请改写成 [[id]] 或 [[id|文字]]`
               : `${where}：知识库里没有「${meta.target}」（暂时显示为「条目整理中」）`);
           }
@@ -431,6 +440,7 @@ function crossRefs(md) {
     if (kind === "missing") {
       return `<span class="${cls}" data-xref="missing" data-name="${escapeHtml(target)}" role="button" tabindex="0">${text}</span>`;
     }
+    if (kind === "post") return `<a class="${cls}" href="${escapeHtml(tokens[idx].meta.url)}">${text}</a>`;
     return `<a class="${cls}" href="#${encodeURIComponent(id)}" data-xref="${kind}">${text}</a>`;
   };
 }
@@ -447,38 +457,9 @@ function crossRefs(md) {
 //   {#id} 是锚点（正文里写 [引理 2](#id) 跳过去）；不写时有编号的块用 theorem-3 这样的锚点
 //   块不能嵌套。不认识的类型、没有结尾的 :::、写错的 status 都记进构建警告
 //   图：::: figure 名称 {#id} 里放 ```figure 代码块（或图片），「图 1 · 名称」显示在图下面（_figure.scss）
-//   以后加类型（命题、推论、例、注……）只要在 BLOCK_TYPES 里加一行，再在 _reader.scss 里给它样式
+//   以后加类型（命题、推论、例、注……）只要在 blocks.mjs 的 BLOCK_TYPES 里加一行，再在 _reader.scss 里给它样式
 // ============================================================
-export const BLOCK_TYPES = {
-  definition: { label: "定义", numbered: true },
-  lemma: { label: "引理", numbered: true },
-  theorem: { label: "定理", numbered: true },
-  proof: { label: "证明", numbered: false, qed: true },
-  figure: { label: "图", numbered: true },
-  // 结论：只加框、不写标题（写了名称就只显示名称）；不编号，引用时显示名称或「结论」
-  result: { label: "结论", numbered: false, headless: true },
-  // 补充：正文里只显示一个入口「补充：名称」，点开在右侧栏看（app.js）；没有 JS、打印时内容直接显示在入口下面
-  note: { label: "补充", numbered: false, aside: true },
-};
-export const PROOF_STATUS = { sketch: "证明概要", attempt: "证明尝试", heuristic: "直觉解释" };
-
-const BLOCK_OPEN = /^:::[ \t]*([A-Za-z]+)(.*)$/;
-const BLOCK_CLOSE = /^:::[ \t]*$/;
-
-// 开头一行 ::: 类型 之后的部分：「名称 {#id key=value}」
-function parseBlockInfo(rest) {
-  const m = /\{([^}]*)\}\s*$/.exec(rest);
-  const name = (m ? rest.slice(0, m.index) : rest).trim();
-  const attrs = {};
-  for (const part of (m ? m[1] : "").trim().split(/\s+/).filter(Boolean)) {
-    if (part.startsWith("#")) attrs.id = part.slice(1);
-    else if (part.includes("=")) {
-      const [key, value] = part.split("=");
-      attrs[key] = value.replace(/^["']|["']$/g, "");
-    }
-  }
-  return { name, attrs };
-}
+export { BLOCK_TYPES, PROOF_STATUS };   // 类型和 ::: 那一行的解析在 blocks.mjs
 
 function semanticBlocks(md) {
   md.block.ruler.before("fence", "semantic_block", (state, startLine, endLine, silent) => {
@@ -724,11 +705,11 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
 
   return {
     kind,
-    title: data.title || `杂题 ${slug}${lead ? `：${lead}` : ""}`,   // 没写标题的杂题：搜索、浏览器标签、引用里用这个
+    title: data.title || `杂题 ${problemNo(slug)}${lead ? `：${lead}` : ""}`,   // 没写标题的杂题：搜索、浏览器标签、引用里用这个
     name: data.title || "",
     leadHtml: isProblem ? md.renderInline(leadOf(body), { warnings: [] }) : "",
     slug,
-    number: kind === "problem" ? slug : "",
+    number: kind === "problem" ? problemNo(slug) : "",   // 显示用，不补零；网址仍是四位
     date: data.date,
     updated: data.updated || "",
     url: kindUrl(kind, slug),
@@ -769,8 +750,30 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
 //   linkExternal      把 [[slug#id]] 的占位换成真正的链接
 //   panelData         每篇文章页面末尾的一段 JSON：侧栏要用的条目和别的文章的块（只放这一页点得到的）
 // ============================================================
+// 能整篇引用的文章和杂题（草稿不算）：slug → { kind, slug, url, title, label }。只读文件头，写坏的文件跳过（loadPosts 会报错）
+export function postIndex() {
+  const posts = new Map();
+  for (const [kind, base] of Object.entries(KIND_DIR)) {
+    for (const file of walk(path.join(CONTENT, base), ".md")) {
+      const name = path.basename(file, ".md");
+      if (name.startsWith("_")) continue;
+      let data;
+      try { ({ data } = parseFrontMatter(fs.readFileSync(file, "utf8"), name)); } catch { continue; }
+      if (isDraft(data)) continue;
+      const slug = kind === "problem" ? name : data.slug || name;
+      const title = data.title || (kind === "problem" ? "" : name);
+      posts.set(slug, { kind, slug, url: kindUrl(kind, slug), title, label: kind === "problem" ? `杂题 ${problemNo(slug)}` : `《${title}》` });
+    }
+  }
+  return posts;
+}
+// [[杂题 3]] 或 [[0003]] → "0003"，不是杂题的写法返回 ""
+export const problemRef = target => { const m = /^(?:杂题\s*(\d{1,4})|(\d{4}))$/.exec(target); return m ? (m[1] || m[2]).padStart(4, "0") : ""; };
+export const findPost = (posts, target) => posts?.get(problemRef(target) || target) || null;
+
 export function prepareKnowledge(warnings) {
   const kb = loadKnowledge(ROOT, parseFrontMatter, warnings);
+  kb.posts = postIndex();
   kb.rendered = new Map();
   for (const e of kb.entries.values()) {
     const where = `Knowledge/entries/${e.discipline}/${e.id}.md`;
@@ -893,7 +896,7 @@ export function panelData(html, { kb, ext, publicKb, bySlug }) {
   return `<script type="application/json" id="rn-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
 }
 
-// 索引、搜索里显示的归属：博客「数学 · 专题」，杂题「杂题 · 0001」（没写标题的，标题里已经有编号，只写「杂题」），日记「日记」
+// 索引、搜索里显示的归属：博客「数学 · 专题」，杂题「杂题 · 1」（没写标题的，标题里已经有编号，只写「杂题」），日记「日记」
 export const placeLabel = p => p.kind === "diary" ? "日记" : p.kind === "problem" ? (p.name ? `杂题 · ${p.number}` : "杂题") : `${p.disciplineName} · ${p.typeName}`;
 
 function loadPosts(kind, taxonomy, warnings, kb) {
@@ -1013,7 +1016,7 @@ const catUrl = cat => cat === "" ? "/" : cat === "diary" ? "/diary/" : cat === "
 const inCat = (post, cat) => cat === "diary" ? post.kind === "diary"
   : cat === "problems" ? post.kind === "problem"
   : post.kind === "blog" && (!cat || post.discipline === cat);
-const byNumber = (a, b) => a.number.localeCompare(b.number);
+const byNumber = (a, b) => a.number - b.number;
 
 // 左栏 / 分类面板：全部博客 → 学科 → 类型；杂题 → 状态；日记。没有内容的都不显示
 function catNav({ disciplines, types }, posts, cat) {
@@ -1138,18 +1141,28 @@ function tocNav(headings) {
     `<li class="lv${h.level - min + 1}"><a class="nav-link" href="#${encodeURIComponent(h.id)}" data-toc="${escapeHtml(h.id)}"><span>${h.html}</span></a></li>`).join("")}</ul></nav>`;
 }
 
+// 杂题最后的「用到的知识」：文中引用过的知识库条目（按出现顺序，点开侧栏）、标签；都没有就不显示
+function knowledgeSection(post, kb, tagLine) {
+  const ids = [...new Set(refsIn(post.html).filter(n => n.startsWith("kb:")).map(n => n.slice(3)))];
+  const rows = [
+    ["公式定理", ids.map(id => `<span class="xref xref--kb" data-xref="kb" data-kb="${escapeHtml(id)}" role="button" tabindex="0">${escapeHtml(kb?.titleOf(id) || id)}</span>`).join("")],
+    ["标签", tagLine],
+  ].filter(([, v]) => v);
+  return rows.length ? `<section class="know-end"><h2>用到的知识</h2>${rows.map(([k, v]) => `<div class="row"><span class="k">${k}</span><div>${v}</div></div>`).join("")}</section>` : "";
+}
+
 export function postPage(post, ctx) {
   const { bySlug, warnings, problems = [] } = ctx;
-  const toc = tocNav(post.headings);
   const isProblem = post.kind === "problem";
+  const parts = isProblem ? splitStatement(post.html, post.number, post.name) : null;
+  const toc = tocNav(parts?.headingId ? post.headings.filter(h => h.id !== parts.headingId) : post.headings);
   const backUrl = post.kind === "diary" ? "/diary/" : isProblem ? "/problems/" : "/";
 
   const catLine = post.kind === "diary" ? `<a href="/diary/">日记</a>`
     : isProblem ? `<a href="/problems/">杂题</a>`
     : `<a href="${catUrl(post.discipline)}">${escapeHtml(post.disciplineName)}</a> · ` +
       `<a href="${escapeHtml(`${catUrl(post.discipline)}?type=${post.type}`)}">${escapeHtml(post.typeName)}</a>`;
-  const verb = isProblem ? "记录于" : "发布于";
-  const dateLine = `${verb} <time datetime="${post.date}">${formatDate(post.date)}</time>` +
+  const dateLine = `发布于 <time datetime="${post.date}">${formatDate(post.date)}</time>` +
     (post.updated ? ` · 修订于 <time datetime="${post.updated}">${formatDate(post.updated)}</time>` : "");
   // 标签：点了回到对应索引并按这个标签筛选
   const tagBase = isProblem ? "/problems/" : "/";
@@ -1157,21 +1170,36 @@ export function postPage(post, ctx) {
     ? `<p class="post-tags">${post.tags.map(t => `<a href="${escapeHtml(`${tagBase}?tags=${encodeURIComponent(t)}`)}">${escapeHtml(t)}</a>`).join("")}</p>`
     : "";
 
-  // 杂题的档案信息：学科、状态、难度、用时、来源、整理成的文章；没填的不显示
-  let problemMeta = "";
+  // 页眉和正文。杂题：顶部小字是状态和日期，正文从题目开始，题目下面一行是难度、用时、来源、成文，
+  // 最后是「用到的知识」。都放在 #prose 里（侧栏、后台预览只认它的子元素）
+  let header, bodyHtml;
   if (isProblem) {
     const article = post.article && bySlug.get(post.article);
     if (post.article && !article) warnings.push(`${post.where}：article 里的「${post.article}」找不到对应文章`);
-    const rows = [
-      ["学科", escapeHtml(post.disciplineName)],
-      ["状态", escapeHtml(post.statusName)],
-      ["难度", post.difficulty ? `<span class="stars" aria-label="${post.difficulty} / 5">${"★".repeat(post.difficulty)}${"☆".repeat(5 - post.difficulty)}</span>` : ""],
-      ["用时", escapeHtml(post.time)],
-      ["来源", post.source ? escapeHtml(post.source) + (post.sourceVerified ? "" : ' <span class="unverified">待核实</span>') : ""],
-      ["成文", article ? `<a href="${article.url}">${escapeHtml(article.title)}</a>` : ""],
-    ].filter(([, v]) => v);
-    // 来源、成文比较长，各占一整行
-    problemMeta = `<dl class="problem-meta">${rows.map(([k, v]) => `<div${k === "来源" || k === "成文" ? ' class="wide"' : ""}><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+    const top = [catLine, escapeHtml(post.statusName), `<time datetime="${post.date}">${formatDate(post.date)}</time>`,
+      post.updated && `修订于 <time datetime="${post.updated}">${formatDate(post.updated)}</time>`].filter(Boolean);
+    header = `            <p class="post-cat">${top.join(" · ")}</p>\n` +
+      `            <h1 class="sr-only">杂题 ${post.number}${post.name ? ` ${escapeHtml(post.name)}` : ""}</h1>`;
+    // 来源里的「杂题 3」链到那道题
+    const source = escapeHtml(post.source).replace(/杂题\s*\d{1,4}(?!\d)/g, m => {
+      const target = findPost(ctx.kb?.posts, m);
+      return target && target.slug !== post.slug ? `<a href="${target.url}">${m}</a>` : m;
+    });
+    const meta = [
+      post.difficulty ? `<span class="stars" role="img" aria-label="难度 ${post.difficulty} / 5">${"★".repeat(post.difficulty)}${"☆".repeat(5 - post.difficulty)}</span>` : "",
+      /^\d+$/.test(post.time) ? `${post.time} 分钟` : escapeHtml(post.time),
+      source && `来源：${source}${post.sourceVerified ? "" : ' <span class="unverified">待核实</span>'}`,
+      article ? `成文：<a href="${article.url}">${escapeHtml(article.title)}</a>` : "",
+    ].filter(Boolean);
+    bodyHtml = [parts.statement, meta.length ? `<p class="q-meta">${meta.map(x => `<span class="i">${x}</span>`).join("")}</p>` : "", parts.rest,
+      knowledgeSection(post, ctx.kb, tagLine)].filter(Boolean).join("\n");
+  } else {
+    header = `            <p class="post-cat">${catLine}</p>
+            <h1 class="post-title">${escapeHtml(post.title)}</h1>
+            <p class="post-date">${dateLine}</p>
+${tagLine}
+            <hr class="post-rule">`;
+    bodyHtml = post.html;
   }
 
   // 落款：署名；文件头写了 written（写于）/ place（地点）才显示第二行。杂题是档案，不落款
@@ -1191,16 +1219,12 @@ export function postPage(post, ctx) {
     section("相关杂题", fromProblems.map(p => `<li><a href="${p.url}"><span class="no">${p.number}</span>${p.name ? escapeHtml(p.name) : p.leadHtml}</a></li>`));
 
   const content = render("post", {
-    note: post,
-    titleHtml: !isProblem ? escapeHtml(post.title) : post.name ? `<span class="no">${post.number}</span> ${escapeHtml(post.name)}` : post.number,
     backUrl,
     backText: isProblem ? "杂题索引" : "文章索引",
     tocNav: toc,
     icons: headIcons(toc ? "toc" : ""),
-    catLine,
-    dateLine,
-    tagLine,
-    problemMeta,
+    header,
+    bodyHtml,
     sign,
     after,
   });
