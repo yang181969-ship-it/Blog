@@ -118,6 +118,76 @@
       "body": "对任意实数 $x$，有\n\n$$\ne^{ix} = \\cos x + i\\sin x.\n$$\n\n由三角函数的性质可以推出：\n\n- $e^{i(x + 2k\\pi)} = e^{ix}$（$k \\in \\mathbb{Z}$）；\n- $e^{i(x + \\pi)} = -e^{ix}$；\n- $e^{-ix} = \\overline{e^{ix}}$，即 $e^{ix}$ 的[[复数共轭|共轭]]。\n\n::: proof {status=sketch}\n把左边展开成 Taylor 级数，整理出实部和虚部，分别就是 $\\cos x$ 和 $\\sin x$ 的 Taylor 级数。\n:::\n"
     },
     {
+      "id": "euler-s-totient-function",
+      "discipline": "math",
+      "title": "Euler 函数",
+      "en": "Euler's totient function",
+      "aliases": [
+        "欧拉函数",
+        "Euler φ 函数"
+      ],
+      "kind": "definition",
+      "tags": [
+        "数论"
+      ],
+      "see": [
+        "primitive-root",
+        "fundamental-theorem-of-arithmetic",
+        "fermat-prime"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Euler%27s_totient_function"
+      ],
+      "body": "设 $n$ 为正整数，$1, 2, \\ldots, n$ 中与 $n$ 互素的数的个数记作 $\\varphi(n)$，$\\varphi$ 称为 Euler 函数。若 $n = p_1^{a_1} p_2^{a_2} \\cdots p_s^{a_s}$ 是 $n$ 的素因数分解，则\n\n$$\n\\varphi(n) = \\prod_{i=1}^{s} p_i^{a_i - 1}(p_i - 1) = n\\prod_{i=1}^{s} \\left(1 - \\frac{1}{p_i}\\right).\n$$\n\n例如 $\\varphi(12) = 12 \\times \\frac{1}{2} \\times \\frac{2}{3} = 4$，与 $12$ 互素的是 $1, 5, 7, 11$。\n\n常用的性质：\n\n- $p$ 是素数时，$\\varphi(p) = p - 1$，$\\varphi(p^k) = p^{k-1}(p - 1)$；\n- 若 $\\gcd(m, n) = 1$，则 $\\varphi(mn) = \\varphi(m)\\varphi(n)$；\n- $\\sum_{d \\mid n} \\varphi(d) = n$，其中 $d$ 取遍 $n$ 的正因数；\n- Euler 定理：若 $\\gcd(a, n) = 1$，则 $a^{\\varphi(n)} \\equiv 1 \\pmod n$。$n$ 为素数时就是 Fermat 小定理；\n- $n$ 次本原[[单位根]]恰有 $\\varphi(n)$ 个。\n\n::: proof 计算公式\n$1, 2, \\ldots, p^k$ 中不与 $p^k$ 互素的是 $p$ 的倍数，有 $p^{k-1}$ 个，所以 $\\varphi(p^k) = p^k - p^{k-1}$。\n\n设 $\\gcd(m, n) = 1$。由中国剩余定理，$x$ 取遍 $1, 2, \\ldots, mn$ 时，它除以 $m$ 和除以 $n$ 的一对余数恰好取遍所有可能，各一次。而 $x$ 与 $mn$ 互素，当且仅当这两个余数分别与 $m$、$n$ 互素，所以 $\\varphi(mn) = \\varphi(m)\\varphi(n)$。\n\n把 $n$ 分解成素数幂的乘积，逐个代入即得。\n:::\n"
+    },
+    {
+      "id": "fermat-number",
+      "discipline": "math",
+      "title": "Fermat 数",
+      "en": "Fermat number",
+      "aliases": [
+        "费马数"
+      ],
+      "kind": "definition",
+      "tags": [
+        "数论",
+        "素数"
+      ],
+      "see": [
+        "fermat-prime",
+        "quadratic-residue"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Fermat_number"
+      ],
+      "body": "设 $n$ 为非负整数，称\n\n$$\nF_n = 2^{2^n} + 1\n$$\n\n为第 $n$ 个 Fermat 数。前六个是 $3, 5, 17, 257, 65537, 4294967297$，其中的素数称为[[Fermat 素数]]。\n\n由定义直接得到 $F_{n+1} = (F_n - 1)^2 + 1$。更常用的是下面的递推：对 $n \\geqslant 1$，有\n\n$$\nF_n = F_0 F_1 \\cdots F_{n-1} + 2.\n$$\n\n常用的性质：\n\n- 任意两个不同的 Fermat 数互素。若 $d$ 同时整除 $F_m, F_n$（$m < n$），由递推得 $d \\mid 2$，而 Fermat 数都是奇数，所以 $d = 1$；\n- 当 $n \\geqslant 2$ 时，$F_n$ 的个位数字是 $7$；\n- 当 $n \\geqslant 2$ 时，$F_n$ 的素因子都形如 $k \\cdot 2^{n+2} + 1$。\n\n应用：\n\n- 证明素数有无穷多个：从每个 $F_n$ 中取一个素因子，它们两两不同；\n- 分解 Fermat 数：$F_5$ 的素因子形如 $128k + 1$，逐个试除，$k = 5$ 时就得到 $F_5 = 641 \\times 6700417$。\n\n::: proof 递推\n由平方差公式，\n\n$$\n\\begin{aligned}\n  F_n - 2 &= 2^{2^n} - 1 \\\\\n  &= (2^{2^{n-1}} - 1)(2^{2^{n-1}} + 1) \\\\\n  &= (F_{n-1} - 2)F_{n-1}.\n\\end{aligned}\n$$\n\n反复使用这个等式，得 $F_n - 2 = (F_0 - 2)F_0 F_1 \\cdots F_{n-1}$，而 $F_0 - 2 = 1$。\n:::\n\n::: proof 素因子的形式\n设素数 $p \\mid F_n$，则 $2^{2^n} \\equiv -1 \\pmod p$，平方得 $2^{2^{n+1}} \\equiv 1 \\pmod p$，所以使 $2^d \\equiv 1 \\pmod p$ 的最小正整数 $d$ 是 $2^{n+1}$。由 Fermat 小定理，$2^{n+1} \\mid p - 1$。\n\n当 $n \\geqslant 2$ 时，$p \\equiv 1 \\pmod 8$，此时 $2$ 是模 $p$ 的[[二次剩余]]，所以 $2^{\\frac{p-1}{2}} \\equiv 1 \\pmod p$，从而 $2^{n+1} \\mid \\frac{p-1}{2}$，即 $2^{n+2} \\mid p - 1$。\n:::\n"
+    },
+    {
+      "id": "fermat-prime",
+      "discipline": "math",
+      "title": "Fermat 素数",
+      "en": "Fermat prime",
+      "aliases": [
+        "费马素数",
+        "费马质数"
+      ],
+      "kind": "definition",
+      "tags": [
+        "数论",
+        "素数",
+        "尺规作图"
+      ],
+      "see": [
+        "fermat-number",
+        "primitive-root",
+        "euler-s-totient-function"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Fermat_number"
+      ],
+      "body": "既是素数又是[[Fermat 数]]的数，即形如 $F_k = 2^{2^k} + 1$ 的素数，称为 Fermat 素数。已知的只有五个：\n\n$$\n\\begin{aligned}\n  F_0 &= 2^1 + 1 = 3, \\\\\n  F_1 &= 2^2 + 1 = 5, \\\\\n  F_2 &= 2^4 + 1 = 17, \\\\\n  F_3 &= 2^8 + 1 = 257, \\\\\n  F_4 &= 2^{16} + 1 = 65537.\n\\end{aligned}\n$$\n\nFermat 曾猜想所有的 $F_k$ 都是素数，1732 年 Euler 发现 $641 \\mid F_5$，推翻了这个猜想。现在知道 $F_5$ 到 $F_{32}$ 都是合数，$F_{33}$ 是不是素数还不清楚；有没有第六个 Fermat 素数，至今没有解决。\n\n只要 $2^m + 1$（$m \\geqslant 1$）是素数，$m$ 就一定是 $2$ 的幂。所以奇素数 $p$ 是 Fermat 素数，当且仅当 $p - 1$ 是 $2$ 的幂。\n\n应用：\n\n- 尺规作图：正 $n$ 边形（$n \\geqslant 3$）可以尺规作图，当且仅当 $n = 2^k p_1 p_2 \\cdots p_s$，其中 $k, s \\geqslant 0$，$p_1, \\ldots, p_s$ 是互不相同的 Fermat 素数（Gauss–Wantzel 定理）。由已知的五个，可以得到 $2^5 - 1 = 31$ 种边数为奇数的正多边形；\n- 求[[原根]]：模 Fermat 素数的[[二次剩余|二次非剩余]]都是原根。特别地，$k \\geqslant 1$ 时 $3$ 是模 $F_k$ 的原根；\n- 计算机：$65537$ 的二进制只有两个 $1$，用它作指数时乘法次数少，是 RSA 加密最常用的公钥指数。\n\n::: proof $m$ 是 $2$ 的幂\n假设 $m$ 有大于 $1$ 的奇因子 $q$，记 $m = qr$，则由 $q$ 为奇数，\n\n$$\n2^r + 1 \\mid (2^r)^q + 1 = 2^m + 1.\n$$\n\n而 $1 < 2^r + 1 < 2^m + 1$，所以 $2^m + 1$ 不是素数。\n:::\n"
+    },
+    {
       "id": "fundamental-theorem-of-algebra",
       "discipline": "math",
       "title": "代数基本定理",
@@ -138,6 +208,28 @@
         "https://en.wikipedia.org/wiki/Fundamental_theorem_of_algebra"
       ],
       "body": "设 $f(x) = a_n x^n + a_{n-1} x^{n-1} + \\cdots + a_0$ 是复系数多项式，$n \\geqslant 1$，$a_n \\neq 0$，则 $f(x)$ 至少有一个复数根。\n\n找到一个根 $x_1$，就可以用[[多项式除法]]分解出因式 $x - x_1$，对商式重复这个过程，得到\n\n$$\nf(x) = a_n (x - x_1)(x - x_2) \\cdots (x - x_n).\n$$\n\n所以 $n$ 次多项式在复数范围内恰有 $n$ 个根，重根按重数计算。特别地，不同的根至多有 $n$ 个。\n\n若系数都是实数，则虚根成对出现：$z$ 是根时，它的[[复数共轭|共轭]] $\\overline{z}$ 也是根，并且重数相同。因此奇数次的实系数多项式至少有一个实根。\n"
+    },
+    {
+      "id": "fundamental-theorem-of-arithmetic",
+      "discipline": "math",
+      "title": "算术基本定理",
+      "en": "fundamental theorem of arithmetic",
+      "aliases": [
+        "唯一分解定理",
+        "正整数的唯一分解定理"
+      ],
+      "kind": "theorem",
+      "tags": [
+        "数论",
+        "素数"
+      ],
+      "see": [
+        "euler-s-totient-function"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Fundamental_theorem_of_arithmetic"
+      ],
+      "body": "每个大于 $1$ 的整数 $n$ 都能写成若干个素数的乘积，并且不计次序时写法唯一。把相同的素数合并，就得到 $n$ 的标准分解式\n\n$$\nn = p_1^{a_1} p_2^{a_2} \\cdots p_s^{a_s},\n$$\n\n其中 $p_1 < p_2 < \\cdots < p_s$ 是素数，$a_1, a_2, \\ldots, a_s$ 是正整数。例如 $360 = 2^3 \\times 3^2 \\times 5$。\n\n由标准分解式可以直接读出：\n\n- $n$ 的正因数是 $p_1^{b_1} p_2^{b_2} \\cdots p_s^{b_s}$，其中 $0 \\leqslant b_i \\leqslant a_i$，共有 $(a_1 + 1)(a_2 + 1) \\cdots (a_s + 1)$ 个；\n- 求两个数的最大公因数，对每个素数取较小的指数；求最小公倍数，取较大的指数。\n\n::: proof\n存在性用归纳法。$n$ 是素数时已经成立；否则 $n = ab$，其中 $1 < a, b < n$，把 $a, b$ 的分解式乘起来即可。\n\n唯一性用到 Euclid 引理：若素数 $p \\mid ab$，则 $p \\mid a$ 或 $p \\mid b$。假设有的数分解不唯一，取其中最小的 $n = p_1 p_2 \\cdots p_r = q_1 q_2 \\cdots q_t$。由引理，$p_1$ 整除某个 $q_j$，而 $q_j$ 是素数，所以 $p_1 = q_j$。两边约去它，得到一个更小的、分解不唯一的数，矛盾。\n:::\n"
     },
     {
       "id": "gauss-sum",
@@ -207,6 +299,29 @@
       "body": "设 $f(x) = a_n x^n + a_{n-1} x^{n-1} + \\cdots + a_0$ 是整系数多项式，$n \\geqslant 1$，$p$ 是素数，$p \\nmid a_n$。把各项系数换成模 $p$ 的余数，得到系数在 $\\mathbb{F}_p = \\{0, 1, \\ldots, p - 1\\}$ 中的多项式 $\\overline{f}(x)$，运算都在模 $p$ 意义下进行。\n\n若 $\\overline{f}(x)$ 不能写成两个次数都不小于 $1$ 的多项式之积（称 $f(x)$ 模 $p$ 不可约），则 $f(x)$ 在有理数域上不可约。\n\n例如 $f(x) = x^3 + 3x + 5$，取 $p = 2$ 得 $\\overline{f}(x) = x^3 + x + 1$。三次多项式若可约，必有一次因式，从而有根；但 $\\overline{f}(0) = \\overline{f}(1) = 1$，所以 $f(x)$ 模 $2$ 不可约，在有理数域上也不可约。\n\n使用时注意：\n\n- 条件 $p \\nmid a_n$ 不能去掉。$2x^2 + 3x + 1 = (2x + 1)(x + 1)$ 可约，但模 $2$ 后成为 $x + 1$，不可约；\n- 与 [[Eisenstein 判别法]]一样，条件是充分的，不是必要的。模某个 $p$ 可约时不能下结论，可以换一个 $p$ 再试；\n- 有的多项式对每个 $p$ 都失效：$x^4 + 1$ 在有理数域上不可约，但模任何素数都可约。\n"
     },
     {
+      "id": "modular-inverse",
+      "discipline": "math",
+      "title": "模逆元",
+      "en": "modular multiplicative inverse",
+      "aliases": [
+        "逆元",
+        "模 n 的逆元",
+        "数论倒数"
+      ],
+      "kind": "definition",
+      "tags": [
+        "数论"
+      ],
+      "see": [
+        "euler-s-totient-function",
+        "primitive-root"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Modular_multiplicative_inverse"
+      ],
+      "body": "设 $n > 1$ 为整数。若整数 $a, b$ 满足\n\n$$\nab \\equiv 1 \\pmod n,\n$$\n\n则称 $b$ 为 $a$ 模 $n$ 的逆元，记作 $a^{-1}$。例如 $3 \\times 6 = 18 \\equiv 1 \\pmod{17}$，所以模 $17$ 时 $3^{-1} \\equiv 6$。\n\n$a$ 模 $n$ 有逆元，当且仅当 $\\gcd(a, n) = 1$，并且逆元在模 $n$ 的意义下唯一。特别地，模素数 $p$ 时，$1, 2, \\ldots, p - 1$ 都有逆元。\n\n逆元起到除法的作用：\n\n- 若 $\\gcd(a, n) = 1$，则 $ax \\equiv b \\pmod n$ 的解是 $x \\equiv a^{-1}b \\pmod n$；\n- 若 $\\gcd(c, n) = 1$，则由 $ac \\equiv bc \\pmod n$ 可以约去 $c$，得 $a \\equiv b \\pmod n$；\n- $a, b$ 都有逆元时，$(ab)^{-1} \\equiv a^{-1}b^{-1} \\pmod n$。\n\n求逆元的方法：\n\n- 辗转相除：求出整数 $x, y$ 使 $ax + ny = 1$，$x$ 就是 $a$ 的逆元。例如由 $17 = 5 \\times 3 + 2$ 和 $3 = 2 + 1$ 倒推，得 $1 = 6 \\times 3 - 17$；\n- 乘方：$a^{-1} \\equiv a^{\\varphi(n) - 1} \\pmod n$，其中 $\\varphi$ 是[[Euler 函数]]。$n$ 为素数 $p$ 时就是 $a^{p-2}$。\n\n::: proof\n若 $\\gcd(a, n) = 1$，由 Bézout 定理，存在整数 $x, y$ 使 $ax + ny = 1$，所以 $ax \\equiv 1 \\pmod n$。反过来，若 $ab \\equiv 1 \\pmod n$，则 $ab - 1$ 是 $n$ 的倍数，$a$ 与 $n$ 的公因数必整除 $1$，所以 $\\gcd(a, n) = 1$。\n\n若 $b, c$ 都是 $a$ 的逆元，则 $b \\equiv b(ac) = (ab)c \\equiv c \\pmod n$，这就是唯一性。\n:::\n"
+    },
+    {
       "id": "polynomial-long-division",
       "discipline": "math",
       "title": "多项式除法",
@@ -231,6 +346,75 @@
       "body": "设 $f(x), g(x)$ 是实系数多项式，$g(x) \\neq 0$，则存在唯一的一对实系数多项式 $q(x), r(x)$，使得\n\n$$\nf(x) = g(x)\\,q(x) + r(x),\n$$\n\n其中 $r(x) = 0$ 或 $\\deg r < \\deg g$。由 $f(x), g(x)$ 求商式 $q(x)$ 和余式 $r(x)$ 的运算称为多项式除法。系数都取有理数或都取复数时，结论同样成立。\n\n计算时列竖式，与整数的除法相同：两式按降幂排列，缺的项用 $0$ 补上；每一步用余下部分的首项除以 $g(x)$ 的首项，得到商的一项，乘回 $g(x)$ 再相减，直到余下部分的次数低于 $g(x)$。例如 $x^3 - 2x + 3$ 除以 $x + 1$：\n\n$$\n\\def\\arraystretch{1.15}\n\\begin{array}{r}\nx^2 - \\phantom{2}x - 1 \\\\\nx + 1\\,\\overline{\\smash{\\big)}\\,x^3 + 0x^2 - 2x + 3} \\\\\n\\underline{x^3 + \\phantom{0}x^2}\\phantom{{} - 2x + 3} \\\\\n-x^2 - 2x\\phantom{{} + 3} \\\\\n\\underline{-x^2 - \\phantom{2}x}\\phantom{{} + 3} \\\\\n-x + 3 \\\\\n\\underline{-x - 1} \\\\\n4\n\\end{array}\n$$\n\n商式为 $x^2 - x - 1$，余式为 $4$，即\n\n$$\nx^3 - 2x + 3 = (x + 1)(x^2 - x - 1) + 4.\n$$\n\n除式为 $x - a$ 时，余式就是常数 $f(a)$（余式定理）。因此 $x - a$ 整除 $f(x)$ 当且仅当 $f(a) = 0$：试出一个根 $a$，就可以用除法分解出因式 $x - a$。\n"
     },
     {
+      "id": "power-of-a-point",
+      "discipline": "math",
+      "title": "圆幂定理",
+      "en": "power of a point theorem",
+      "aliases": [
+        "圆幂",
+        "点对圆的幂",
+        "相交弦定理",
+        "割线定理",
+        "切割线定理"
+      ],
+      "kind": "theorem",
+      "tags": [
+        "平面几何",
+        "圆"
+      ],
+      "see": [
+        "radical-axis",
+        "right-triangle-altitude"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Power_of_a_point"
+      ],
+      "body": "设 $\\odot O$ 的半径为 $r$，$P$ 是平面上一点，称 $OP^2 - r^2$ 为 $P$ 对 $\\odot O$ 的幂。$P$ 在圆外、圆上、圆内时，幂分别为正、零、负。\n\n过 $P$ 任作一条直线与圆交于 $A, B$，则\n\n$$\nPA \\cdot PB = |OP^2 - r^2|,\n$$\n\n即乘积与直线的取法无关。直线与圆相切时，$A, B$ 重合为切点。\n\n::: figure 相交弦、割线与切线 {#fig-power}\n```figure\nsize 100%\nO = (0, 0) {hide}\nu = circle(O, 1.3)\nA = on(u, 155deg) {away=O}\nB = on(u, -40deg) {away=O}\nC = on(u, 65deg) {away=O}\nD = on(u, 215deg) {away=O}\nseg(A, B) {blue thick}\nseg(C, D) {green thick}\nP = intersect(line(A, B), line(C, D)) {red pos=s}\nQ = (2, -0.75) {label=\"$P$\" red pos=s}\nW = (4.35, 0) {hide}\nw = circle(W, 1.3)\nB' = on(w, 28deg) {label=\"$B$\" away=W}\nA' = other(w, line(Q, B'), B') {label=\"$A$\" pos=nw}\nD' = on(w, -38deg) {label=\"$D$\" away=W}\nC' = other(w, line(Q, D'), D') {label=\"$C$\" pos=sw}\nT = intersect(circle(mid(Q, W), W), w, 1) {away=W}\nseg(Q, B') {blue thick}\nseg(Q, D') {green thick}\nseg(Q, T) {orange thick}\n```\n:::\n\n三种常用的情形：\n\n- 相交弦定理：圆内两弦 $AB, CD$ 交于 $P$，则 $PA \\cdot PB = PC \\cdot PD$；\n- 割线定理：过圆外一点 $P$ 作两条割线，分别交圆于 $A, B$ 和 $C, D$，则 $PA \\cdot PB = PC \\cdot PD$；\n- 切割线定理：过圆外一点 $P$ 作切线 $PT$ 和割线 $PAB$，则 $PT^2 = PA \\cdot PB$。\n\n反过来，线段 $AB, CD$ 交于 $P$，或者它们的延长线交于 $P$ 时，若 $PA \\cdot PB = PC \\cdot PD$，且四点不共线，则 $A, B, C, D$ 四点共圆。\n\n::: proof\n设 $M$ 为弦 $AB$ 的中点，则 $OM \\perp AB$，$MA = MB$。$P$ 在圆外时，$PA, PB$ 等于 $PM \\pm MA$；$P$ 在圆内时，等于 $MA \\pm PM$。所以总有\n\n$$\n\\begin{aligned}\n  PA \\cdot PB &= |PM^2 - MA^2| \\\\\n  &= |(OP^2 - OM^2) - (r^2 - OM^2)| \\\\\n  &= |OP^2 - r^2|.\n\\end{aligned}\n$$\n\n$P$ 在圆上时，两边都是 $0$。直线与圆切于 $T$ 时，$OT \\perp PT$，由勾股定理得 $PT^2 = OP^2 - r^2$。\n:::\n"
+    },
+    {
+      "id": "primitive-root",
+      "discipline": "math",
+      "title": "原根",
+      "en": "primitive root modulo n",
+      "aliases": [
+        "模 n 的原根"
+      ],
+      "kind": "definition",
+      "tags": [
+        "数论"
+      ],
+      "see": [
+        "euler-s-totient-function",
+        "quadratic-residue",
+        "fermat-prime"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Primitive_root_modulo_n"
+      ],
+      "body": "设 $n$ 为正整数，$\\gcd(a, n) = 1$。使 $a^d \\equiv 1 \\pmod n$ 成立的最小正整数 $d$ 称为 $a$ 模 $n$ 的阶，它总是 $\\varphi(n)$ 的因数，这里 $\\varphi$ 是[[Euler 函数]]。阶恰好等于 $\\varphi(n)$ 的 $a$ 称为模 $n$ 的原根。\n\n最常用的是模素数 $p$ 的情形。这时 $\\varphi(p) = p - 1$，$g$ 是原根当且仅当在模 $p$ 的意义下\n\n$$\n\\{g^0, g^1, \\ldots, g^{p-2}\\} = \\{1, 2, \\ldots, p - 1\\}.\n$$\n\n例如 $3$ 是模 $17$ 的原根，$3^0, 3^1, \\ldots, 3^{15}$ 模 $17$ 的余数依次是\n\n$$\n1, 3, 9, 10, 13, 5, 15, 11, 16, 14, 8, 7, 4, 12, 2, 6.\n$$\n\n而 $2^8 \\equiv 1 \\pmod{17}$，所以 $2$ 不是。\n\n常用的性质：\n\n- 模 $n$ 有原根，当且仅当 $n = 1, 2, 4, p^k, 2p^k$，其中 $p$ 是奇素数，$k \\geqslant 1$。有原根时，共有 $\\varphi(\\varphi(n))$ 个；\n- $g$（$p \\nmid g$）是模 $p$ 的原根，当且仅当对 $p - 1$ 的每个素因子 $q$，都有 $g^{\\frac{p-1}{q}} \\not\\equiv 1 \\pmod p$；\n- 设 $g$ 是模奇素数 $p$ 的原根，则 $g$ 的偶数次幂是[[二次剩余]]，奇数次幂是二次非剩余。\n\n::: proof 模素数 $p$ 有原根\n$1, 2, \\ldots, p - 1$ 的阶都是 $p - 1$ 的因数。若某个 $a$ 的阶为 $d$，则 $1, a, \\ldots, a^{d-1}$ 是 $x^d \\equiv 1 \\pmod p$ 的 $d$ 个不同的解。模素数的 $d$ 次同余方程至多有 $d$ 个解，所以阶为 $d$ 的数都在其中，它们是满足 $\\gcd(k, d) = 1$ 的那些 $a^k$，恰有 $\\varphi(d)$ 个。\n\n因此阶为 $d$ 的数有 $0$ 个或 $\\varphi(d)$ 个。而 $\\sum_{d \\mid p-1} \\varphi(d) = p - 1$ 正好是数的总数，所以每个 $d$ 都取到 $\\varphi(d)$ 个。取 $d = p - 1$，就知道原根有 $\\varphi(p - 1) \\geqslant 1$ 个。\n:::\n"
+    },
+    {
+      "id": "product-to-sum-formulas",
+      "discipline": "math",
+      "title": "积化和差公式",
+      "en": "product-to-sum formulas",
+      "aliases": [
+        "积化和差"
+      ],
+      "kind": "formula",
+      "tags": [
+        "三角函数"
+      ],
+      "see": [
+        "angle-addition-formulas",
+        "euler-s-formula"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/List_of_trigonometric_identities#Product-to-sum_and_sum-to-product_identities"
+      ],
+      "body": "对任意实数 $\\alpha, \\beta$，有\n\n$$\n\\begin{aligned}\n  2\\cos\\alpha\\cos\\beta &= \\cos(\\alpha + \\beta) + \\cos(\\alpha - \\beta), \\\\\n  2\\sin\\alpha\\sin\\beta &= \\cos(\\alpha - \\beta) - \\cos(\\alpha + \\beta), \\\\\n  2\\sin\\alpha\\cos\\beta &= \\sin(\\alpha + \\beta) + \\sin(\\alpha - \\beta).\n\\end{aligned}\n$$\n\n记 $x = \\alpha + \\beta$，$y = \\alpha - \\beta$，从右往左看就是和差化积公式，例如\n\n$$\n\\cos x + \\cos y = 2\\cos\\frac{x + y}{2}\\cos\\frac{x - y}{2}.\n$$\n\n::: proof\n由[[和角公式]]，\n\n$$\n\\begin{aligned}\n  \\cos(\\alpha + \\beta) &= \\cos\\alpha\\cos\\beta - \\sin\\alpha\\sin\\beta, \\\\\n  \\cos(\\alpha - \\beta) &= \\cos\\alpha\\cos\\beta + \\sin\\alpha\\sin\\beta.\n\\end{aligned}\n$$\n\n两式相加、相减得前两式。把 $\\sin(\\alpha + \\beta)$ 与 $\\sin(\\alpha - \\beta)$ 的展开式相加得第三式。\n:::\n"
+    },
+    {
       "id": "quadratic-residue",
       "discipline": "math",
       "title": "二次剩余",
@@ -250,6 +434,27 @@
         "https://en.wikipedia.org/wiki/Quadratic_residue"
       ],
       "body": "设 $p$ 为奇素数，$p \\nmid a$。若同余方程\n\n$$\nx^2 \\equiv a \\pmod{p}\n$$\n\n有解，则称 $a$ 为模 $p$ 的二次剩余，否则称 $a$ 为模 $p$ 的二次非剩余。\n\n在 $1, 2, \\ldots, p - 1$ 中，二次剩余和二次非剩余各有 $\\frac{p-1}{2}$ 个，二次剩余就是 $1^2, 2^2, \\ldots, \\left(\\frac{p-1}{2}\\right)^2$ 模 $p$ 的余数。例如模 $17$ 的二次剩余是\n\n$$\n1, 2, 4, 8, 9, 13, 15, 16.\n$$\n\n二次剩余对乘法封闭：两个二次剩余之积是二次剩余，二次剩余与二次非剩余之积是二次非剩余，两个二次非剩余之积是二次剩余。\n\n$-1$ 是模 $p$ 的二次剩余，当且仅当 $p \\equiv 1 \\pmod{4}$。\n\n::: proof {status=sketch}\n若 $x^2 \\equiv y^2 \\pmod{p}$，则 $p \\mid (x - y)(x + y)$，所以 $y \\equiv \\pm x$。于是 $1^2, 2^2, \\ldots, \\left(\\frac{p-1}{2}\\right)^2$ 两两不同余，且 $k^2 \\equiv (p - k)^2$，二次剩余恰有 $\\frac{p-1}{2}$ 个。乘法的性质由 $x^2 y^2 = (xy)^2$ 与计数得到；最后一条由 Euler 判别法 $a^{\\frac{p-1}{2}} \\equiv \\pm 1 \\pmod{p}$ 得到。\n:::\n"
+    },
+    {
+      "id": "radical-axis",
+      "discipline": "math",
+      "title": "根轴",
+      "en": "radical axis",
+      "aliases": [
+        "等幂轴"
+      ],
+      "kind": "definition",
+      "tags": [
+        "平面几何",
+        "圆"
+      ],
+      "see": [
+        "power-of-a-point"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Radical_axis"
+      ],
+      "body": "对两个不同心的圆的[[圆幂定理|幂]]相等的点，全体构成一条直线，称为这两个圆的根轴。\n\n设两圆的方程为 $x^2 + y^2 + D_i x + E_i y + F_i = 0$（$i = 1, 2$）。把点的坐标代入方程左边，得到的就是这个点对圆的幂，所以两式相减就是根轴的方程：\n\n$$\n(D_1 - D_2)x + (E_1 - E_2)y + (F_1 - F_2) = 0.\n$$\n\n::: figure 根轴上的点到两圆的切线长相等 {#fig-radical-axis}\n```figure\nsize 80%\nview -1.7 3.6 -1.7 2.6\nO_1 = (0, 0) {pos=s}\nO_2 = (2.2, 0) {pos=s}\nc = circle(O_1, 1.5)\nd = circle(O_2, 1.1)\nseg(O_1, O_2) {faint}\nA = intersect(c, d, 1) {nolabel}\nB = intersect(c, d, 2) {nolabel}\nline(A, B) {red thick}\nP = A + 1.05(A - B) {pos=e red}\nT_1 = intersect(circle(mid(P, O_1), P), c, 2) {away=O_1}\nT_2 = intersect(circle(mid(P, O_2), P), d, 1) {away=O_2}\nseg(P, T_1) {blue thick}\nseg(P, T_2) {blue thick}\nseg(O_1, T_1) {faint}\nseg(O_2, T_2) {faint}\n```\n:::\n\n几何性质：\n\n- 根轴垂直于两圆的连心线；\n- 两圆相交时，根轴是公共弦所在的直线；相切时，是过切点的公切线；没有公共点时，根轴与两圆都不相交；\n- 从根轴上位于圆外的点向两圆作切线，切线长相等。因此两圆公切线上，两切点连线的中点在根轴上；\n- 根心定理：三个圆的圆心不共线时，两两的根轴交于一点，称为根心。\n\n由根心定理可以作出没有公共点的两圆的根轴：任作一个与两圆都相交的圆，使三个圆心不共线，两条公共弦的延长线交于 $K$，过 $K$ 作连心线的垂线即可。\n\n::: figure 用辅助圆作根轴，$K$ 是三个圆的根心 {#fig-radical-center}\n```figure\nsize 90%\nview -1.3 5 -3.3 1.7\nO_1 = (0, 0) {pos=w}\nO_2 = (3.4, 0) {pos=e}\nc = circle(O_1, 1)\nd = circle(O_2, 1.3)\nseg(O_1, O_2) {faint}\no = circle((1.5, -1.6), 1.5) {dashed}\na = line(intersect(c, o, 1), intersect(c, o, 2)) {blue}\nb = line(intersect(d, o, 1), intersect(d, o, 2)) {blue}\nK = intersect(a, b) {red nolabel}\ntext(K + (0.42, 0.02), \"$K$\") {red}\nperp(K, line(O_1, O_2)) {red thick}\n```\n:::\n\n::: proof\n两圆不同心，所以根轴方程中 $x, y$ 的系数不全为零，方程表示一条直线，它的法向量是 $(D_1 - D_2, E_1 - E_2)$。圆心为 $\\left(-\\frac{D_i}{2}, -\\frac{E_i}{2}\\right)$，所以连心线平行于这个法向量，即垂直于根轴。\n\n两圆的公共点对两圆的幂都是 $0$，所以在根轴上；反过来，根轴与其中一圆的公共点对另一圆的幂也是 $0$，所以是两圆的公共点。这就得到第二条。圆外一点的切线长的平方等于它的幂，这就得到第三条。\n\n三个圆心不共线时，三条根轴分别垂直于三条不平行的连心线，所以两两相交。其中两条的交点对三个圆的幂都相等，因此也在第三条上。\n:::\n"
     },
     {
       "id": "reduction-formulas",
@@ -286,11 +491,13 @@
         "平面几何",
         "三角形"
       ],
-      "see": [],
+      "see": [
+        "power-of-a-point"
+      ],
       "links": [
         "https://en.wikipedia.org/wiki/Geometric_mean_theorem"
       ],
-      "body": "在 $\\triangle ABC$ 中，$\\angle ACB = 90^\\circ$，$CD$ 是斜边 $AB$ 上的高，则\n\n$$\nCD^2 = AD \\cdot DB, \\quad AC^2 = AD \\cdot AB, \\quad BC^2 = BD \\cdot BA.\n$$\n\n也就是说，斜边上的高是两直角边在斜边上的射影的比例中项；每条直角边是它在斜边上的射影与斜边的比例中项。\n\n第一式给出了用尺规作 $\\sqrt{a}$ 的方法：在直线上依次截取 $AD = a$、$DB = 1$，以 $AB$ 为直径作圆，过 $D$ 作 $AB$ 的垂线交圆于 $C$，则 $CD = \\sqrt{a}$。\n\n::: proof\n$\\angle ACD$ 与 $\\angle CBD$ 都与 $\\angle A$ 互余，所以 $\\angle ACD = \\angle CBD$，从而 $\\triangle ADC \\sim \\triangle CDB$，得 $\\dfrac{AD}{CD} = \\dfrac{CD}{DB}$，即 $CD^2 = AD \\cdot DB$。同理由 $\\triangle ACD \\sim \\triangle ABC$、$\\triangle CBD \\sim \\triangle ABC$ 得另外两式。\n:::\n"
+      "body": "在 $\\triangle ABC$ 中，$\\angle ACB = 90^\\circ$，$CD$ 是斜边 $AB$ 上的高，则\n\n$$\n\\begin{aligned}\n  CD^2 &= AD \\cdot DB, \\\\\n  AC^2 &= AD \\cdot AB, \\\\\n  BC^2 &= BD \\cdot BA.\n\\end{aligned}\n$$\n\n::: figure 直角三角形斜边上的高 {#fig-altitude}\n```figure\nsize 75%\nA = (-2, 0) {pos=w}\nB = (2, 0) {pos=e}\nC = polar(2, 65deg) {pos=n}\npolygon(A, B, C)\nD = foot(C, line(A, B)) {pos=s}\nseg(C, D) {red thick}\nseg(A, D) {blue thick}\nseg(D, B) {green thick}\np = D + (-0.16, 0) {hide}\nq = D + (0, 0.16) {hide}\nseg(p, p + (0, 0.16)) {thin}\nseg(q, q + (-0.16, 0)) {thin}\ng = C + 0.16(A - C)/dist(A, C) {hide}\nh = C + 0.16(B - C)/dist(B, C) {hide}\nseg(g, g + h - C) {thin}\nseg(h, g + h - C) {thin}\n```\n:::\n\n也就是说，斜边上的高是两直角边在斜边上的射影的比例中项；每条直角边是它在斜边上的射影与斜边的比例中项。\n\n第一式给出了用尺规作 $\\sqrt{a}$ 的方法：在直线上依次截取 $AD = a$、$DB = 1$，以 $AB$ 为直径作圆，过 $D$ 作 $AB$ 的垂线交圆于 $C$，则 $CD = \\sqrt{a}$。\n\n::: proof\n$\\angle ACD$ 与 $\\angle CBD$ 都与 $\\angle A$ 互余，所以 $\\angle ACD = \\angle CBD$，从而 $\\triangle ADC \\sim \\triangle CDB$，得 $\\dfrac{AD}{CD} = \\dfrac{CD}{DB}$，即 $CD^2 = AD \\cdot DB$。同理由 $\\triangle ACD \\sim \\triangle ABC$、$\\triangle CBD \\sim \\triangle ABC$ 得另外两式。\n:::\n"
     },
     {
       "id": "root-of-unity",
