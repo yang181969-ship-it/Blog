@@ -229,7 +229,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   所以不要用 `--no-verify` 跳过钩子。
 - 开新大版本由用户决定；用户说开时运行 `npm run release:major`，下一次提交就是 N.0。
 - 合并冲突、`--amend` 或变基之后版本可能不对：运行 `node scripts/version.mjs --sync` 重算（不管它，下次提交也会自动纠正）。
-- 页面上的版本：首页落款（「Blog 2.9 · 日期 更新 · 网站动态」）和阅读设置面板底部，都由 `build.mjs` 读 `version.json`；
+- 页面上的版本：首页落款（「Blog V2.9 · 日期 更新 · 网站动态」）和阅读设置面板底部，都由 `build.mjs` 读 `version.json`；
   构建时还输出 `dist/version.json`，供主站的更新页和统计页跨域读取（`src/static/_headers` 允许跨域）。
 - 同一个钩子还会更新根目录的 `activity.json`（每天提交几次，只有日期和次数），构建时原样输出，供主站统计页读取；不要手改。
 - `package.json` 里的 `version` 不是网站版本，不用管。
