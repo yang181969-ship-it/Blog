@@ -43,6 +43,7 @@ import { renderFigure } from "./figure.mjs";
 import { gluePunct, noBreakMath } from "./no-break.mjs";
 import { halfWidthTex } from "./tex-chars.mjs";
 import { listSource, leadOf, leadText, hideMath, problemNo, splitStatement } from "./problem.mjs";
+import { parseRevisions } from "./revisions.mjs";
 import { musicChanges, PLAYLIST } from "./music.mjs";
 
 const require = createRequire(import.meta.url);
@@ -100,11 +101,16 @@ export function parseFrontMatter(source, file) {
   const match = text.match(/^---\n([\s\S]*?)\n---\n?/);
   if (!match) throw new Error(`${file}：缺少文件头（开头两行 --- 之间的 title / slug / date）`);
   const data = {};
+  let last = "";
   for (const line of match[1].split("\n")) {
     if (!line.trim() || line.trim().startsWith("#")) continue;
+    // 「  - 一项」接在没写值的字段下面（修订记录 revisions）：各项用换行连起来
+    const item = last && /^\s+-\s+(.*)$/.exec(line);
+    if (item) { data[last] += (data[last] ? "\n" : "") + item[1].trim(); continue; }
     const m = line.match(/^([\w-]+):\s*(.*)$/);
     if (!m) throw new Error(`${file}：文件头这一行看不懂：「${line}」`);
     data[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+    last = data[m[1]] ? "" : m[1];
   }
   return { data, body: text.slice(match[0].length) };
 }
@@ -375,7 +381,7 @@ function crossRefs(md) {
           meta.where = where;
         } else if (meta.target.startsWith("#")) {
           meta.id = meta.target.slice(1);
-          const hit = targets.get(meta.id);
+          const hit = targets.get(meta.id) || env.known?.get(meta.id);   // known：修订说明单独渲染，引用的是正文里的块和标题
           if (!hit) {
             meta.kind = "missing";
             warnings.push(`${where}：[[${meta.target}]] 找不到：本文没有这个 id 的块或标题`);
@@ -640,10 +646,11 @@ function firstParagraph(markdown) {
 
 // ============================================================
 // 读取内容：博客（content/notes/<学科>/*.md）、日记（content/diary/*.md）、杂题（content/problems/0001.md）
-//   博客：学科 = 所在文件夹；文件头 title / slug / date / type 必填，tags / updated / summary / related / written / place 可选
+//   博客：学科 = 所在文件夹；文件头 title / slug / date / type 必填，tags / revisions / summary / related / written / place 可选
 //   杂题：文件名就是编号；文件头 discipline / date 必填，title（有名字的题才写，列表里只显示题目）/ tags / status / source / sourceVerified /
-//         difficulty / time / article / updated 可选；正文从 ## 题目 开始，后面的小标题自己定
+//         difficulty / time / article / revisions 可选；正文从 ## 题目 开始，后面的小标题自己定
 //   学科、类型的中文名在 content/_taxonomy.json；以 _ 开头的文件不发布（模板、说明）
+//   revisions 是修订记录（scripts/revisions.mjs），「修订于」取最新一条的日期
 //   文件头写了 draft: true 的是草稿：正式构建跳过（也不检查），只在后台里预览
 // ============================================================
 export function loadTaxonomy() {
@@ -663,6 +670,19 @@ const choices = table => Object.entries(table).map(([k, v]) => `${k}（${v}）`)
 
 // 标签：逗号分隔，中英文逗号、顿号都行；去掉空白和重复
 export const parseTags = value => [...new Set(String(value || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean))];
+
+// 修订记录在侧栏里的样子；没有就是空的。本文的章节、块：点了直接跳过去（data-rev-go），不在侧栏里再打开一层
+function revisionsHtml(list, { date, kb, targets, warn }) {
+  if (!list.length) return "";
+  const row = (d, text, fix) => `<li><p class="rev-date"><time datetime="${d}">${formatDate(d)}</time>${fix ? "<em>更正</em>" : ""}</p><p class="rev-text">${text}</p></li>`;
+  const rows = list.map(r => {
+    const env = { warnings: [], errors: [], kb, known: targets };
+    const html = md.renderInline(r.text, env).replace(/ data-xref="(?:block|heading)"/g, " data-rev-go");
+    new Set(env.warnings).forEach(w => warn(` ${r.date}：${w.replace(/^(第 \d+ 行)?：/, "")}`));
+    return row(r.date, html, r.fix);
+  });
+  return `<h3 class="rnote-title">修订记录</h3><ol class="rev-list">${rows.join("")}${row(date, "发布。")}</ol>`;
+}
 
 // 一篇文章 / 一道杂题：文件头 + 正文 → 页面需要的全部字段。构建和后台预览共用这一个函数，预览才和线上一致
 //   rel：相对 content/notes/、content/diary/ 或 content/problems/ 的路径；markdown：后台预览传入带行号的实例
@@ -702,6 +722,8 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
   const lead = isProblem ? leadText(body) : "";
   const text = plainText(body);
   env.warnings.forEach(w => warnings.push(`${where}：${w}`));
+  const revisions = parseRevisions(data.revisions);
+  revisions.warnings.forEach(w => warnings.push(`${where}：${w}`));
 
   return {
     kind,
@@ -711,7 +733,8 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     slug,
     number: kind === "problem" ? problemNo(slug) : "",   // 显示用，不补零；网址仍是四位
     date: data.date,
-    updated: data.updated || "",
+    updated: revisions.list[0]?.date || data.updated || "",
+    revHtml: revisionsHtml(revisions.list, { date: data.date, kb, targets: env.targets, warn: w => warnings.push(`${where}：修订记录${w}`) }),
     url: kindUrl(kind, slug),
     discipline,
     disciplineName: disciplines[discipline] || "",
@@ -836,7 +859,7 @@ const entryHtml = (kb, id) => { const r = kb.rendered.get(id); return r ? r.html
 
 // 公开的条目：已发布文章引用的 + 这些条目正文里链到的（一层层往下）。「相关」里的不算
 export function publicEntries(posts, kb) {
-  const starts = posts.flatMap(p => refsIn(p.html)).filter(n => n.startsWith("kb:")).map(n => n.slice(3));
+  const starts = posts.flatMap(p => refsIn(p.html + (p.revHtml || ""))).filter(n => n.startsWith("kb:")).map(n => n.slice(3));
   return closure(starts, id => refsIn(entryHtml(kb, id)).filter(n => n.startsWith("kb:")).map(n => n.slice(3)));
 }
 
@@ -980,7 +1003,7 @@ function utilsHtml(back) {
 const backSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 
 // noindex：404 这类页面不给 canonical，告诉搜索引擎不要收录
-function page({ title, description, path: pagePath, canonical, noindex = false, content, bodyClass, head = "", mbar = "", utils = "", pagePanels = "", progress = "", ctx }) {
+function page({ title, description, path: pagePath, canonical, noindex = false, content, bodyClass, head = "", mbar = "", utils = "", pagePanels = "", ctx }) {
   const url = SITE.url + (canonical || pagePath);
   return render("base", {
     site: SITE,
@@ -993,7 +1016,6 @@ function page({ title, description, path: pagePath, canonical, noindex = false, 
     prefsScript: ctx.prefsScript,
     assets: ctx.assets,
     bodyClass,
-    progress,
     mbar,
     content,
     utils,
@@ -1162,8 +1184,12 @@ export function postPage(post, ctx) {
     : isProblem ? `<a href="/problems/">杂题</a>`
     : `<a href="${catUrl(post.discipline)}">${escapeHtml(post.disciplineName)}</a> · ` +
       `<a href="${escapeHtml(`${catUrl(post.discipline)}?type=${post.type}`)}">${escapeHtml(post.typeName)}</a>`;
+  // 「修订于」：写了修订记录的可以点，在右侧栏打开；内容放在旁边的 template 里（没有 JS 时就是普通的字）
+  const updated = !post.updated ? "" : (text => post.revHtml
+    ? `<button type="button" class="xref xref--rev" data-xref="rev" title="查看修订记录">${text}</button><template id="rev-tpl">${post.revHtml}</template>` : text
+  )(`修订于 <time datetime="${post.updated}">${formatDate(post.updated)}</time>`);
   const dateLine = `发布于 <time datetime="${post.date}">${formatDate(post.date)}</time>` +
-    (post.updated ? ` · 修订于 <time datetime="${post.updated}">${formatDate(post.updated)}</time>` : "");
+    (updated ? ` · ${updated}` : "");
   // 标签：点了回到对应索引并按这个标签筛选
   const tagBase = isProblem ? "/problems/" : "/";
   const tagLine = post.tags.length
@@ -1177,7 +1203,7 @@ export function postPage(post, ctx) {
     const article = post.article && bySlug.get(post.article);
     if (post.article && !article) warnings.push(`${post.where}：article 里的「${post.article}」找不到对应文章`);
     const top = [catLine, escapeHtml(post.statusName), `<time datetime="${post.date}">${formatDate(post.date)}</time>`,
-      post.updated && `修订于 <time datetime="${post.updated}">${formatDate(post.updated)}</time>`].filter(Boolean);
+      updated].filter(Boolean);
     header = `            <p class="post-cat">${top.join(" · ")}</p>\n` +
       `            <h1 class="sr-only">杂题 ${post.number}${post.name ? ` ${escapeHtml(post.name)}` : ""}</h1>`;
     // 来源里的「杂题 3」链到那道题
@@ -1234,10 +1260,9 @@ ${tagLine}
     title: post.name && isProblem ? `${post.number} ${post.name}` : post.title,
     description: post.summaryText.slice(0, 120),
     path: post.url,
-    content: content + panelData(post.html, ctx),
+    content: content + panelData(post.html + post.revHtml, ctx),
     bodyClass: `page-post${isProblem ? " page-problem" : ""}${toc ? " has-aside" : ""}`,
     head: `<meta property="og:type" content="article">\n  <meta property="article:published_time" content="${post.date}">`,
-    progress: '<div class="progress" aria-hidden="true"><i id="progress"></i></div>',
     mbar: `<a class="back" href="${backUrl}" data-back>${backSvg}索引</a>${headIcons(toc ? "toc" : "").replace(" data-aside-dup", "")}`,
     utils: utilsHtml({ href: backUrl, data: true, icon: "back", label: isProblem ? "返回杂题索引" : "返回文章索引" }),
     pagePanels: toc ? `<div class="panel" id="panel-toc" role="dialog" aria-modal="false" aria-label="目录" hidden>\n${toc}\n</div>` : "",
@@ -1311,7 +1336,7 @@ export async function build({ quiet = false } = {}) {
 
   // 跨文章引用要等全部文章读完；知识库快照只在本机有 Knowledge 仓库时更新
   const ext = buildExtIndex(all);
-  for (const p of all) p.html = linkExternal(p.html, ext, warnings, p.where);
+  for (const p of all) { p.html = linkExternal(p.html, ext, warnings, p.where); p.revHtml = linkExternal(p.revHtml, ext, warnings, p.where); }
   for (const r of kb.rendered.values()) { r.html = linkExternal(r.html, ext, warnings, r.where); r.proof = linkExternal(r.proof, ext, warnings, r.where); }
   for (const x of ext.values()) x.html = linkExternal(x.html, ext, [], "");
   const publicKb = publicEntries(all, kb);

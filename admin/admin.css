@@ -185,6 +185,12 @@ a.btn { color: inherit; text-decoration: none; }
 .row label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .row label.grow { flex: 1; min-width: 220px; }
 .row label.wide { flex: 1 1 100%; }
+.row textarea {
+  flex: 1; min-width: 0; padding: 5px 8px; resize: vertical;
+  border: 1px solid transparent; border-radius: var(--radius); background: var(--field);
+  color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.6; outline: none;
+}
+.row textarea:focus { border-color: var(--line-strong); }
 .row input:not([type="checkbox"]), .row select, .slug-wrap {
   height: 30px; padding: 0 8px;
   border: 1px solid transparent; border-radius: var(--radius);

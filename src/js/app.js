@@ -3,7 +3,7 @@
      设置：分段按钮 ↔ blogPrefs
      文章索引：学科在路径里（/category/math/），类型 / 状态、标签、排序是地址参数（?type=topic&tags=数论,高斯和&sort=old），
     前进后退可用；列表由页内 JSON 重新渲染。标签多选是「同时包含」（AND）
-     正文：目录高亮、阅读进度、手机顶栏、按来源返回
+     正文：目录高亮、阅读进度（画在目录左边的线上）、手机顶栏、按来源返回
      搜索：Ctrl / ⌘ K；全站（/search-index.json）或本文（直接搜正文段落，点击定位并高亮）
    没有 JS 时页面照常可读：列表、分类页、目录都是构建时生成的真实链接。 */
 (function () {
@@ -420,10 +420,9 @@
   }
 
   // ============================================================
-  // 正文：目录高亮 + 阅读进度 + 手机顶栏
+  // 正文：目录高亮 + 阅读进度（目录左边的线，读过的部分变深）+ 手机顶栏
   // ============================================================
   var heads = isPost ? $$("#prose h1[id], #prose h2[id], #prose h3[id]").filter(function (h) { return $('[data-toc="' + h.id + '"]'); }) : [];
-  var bar = $("#progress");
   var mbar = $("#mbar");
   var prose = $("#prose");
   var lastY = window.scrollY, ticking = false, spyKey = null;
@@ -441,6 +440,45 @@
     }).map(function (h) { return h.id; });
   }
 
+  // 左栏目录：读到哪里，左边的线就深到哪里；目录比屏幕长时让读到的地方保持可见，还能滚的一头渐隐
+  //   读到的位置：页面开头在窗口顶端，结尾在窗口底端，中间按比例取，这样一头一尾正好是空的和满的
+  var tocAside = heads.length ? $(".aside") : null, tocList = tocAside && $(".nav-list", tocAside), tocFill = null;
+  if (tocList) {
+    tocFill = document.createElement("li");
+    tocFill.className = "toc-fill";
+    tocFill.setAttribute("aria-hidden", "true");
+    tocList.appendChild(tocFill);
+    tocAside.addEventListener("scroll", fadeToc, { passive: true });
+    new ResizeObserver(function () { syncTocFill(window.scrollY); }).observe(tocAside);   // 窗口、字体变了，或者目录刚显示出来
+  }
+  function fadeToc() {
+    var rest = tocAside.scrollHeight - tocAside.clientHeight - tocAside.scrollTop;
+    tocAside.style.setProperty("--fade-top", Math.min(48, tocAside.scrollTop) + "px");
+    tocAside.style.setProperty("--fade-bottom", Math.max(0, Math.min(48, rest)) + "px");
+  }
+  function syncTocFill(y) {
+    if (!tocFill || !tocAside.offsetHeight) return;   // 窗口窄，左边没有目录
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    var line = max > 0 ? Math.min(1, Math.max(0, y / max)) * window.innerHeight : 0;
+    var base = tocList.getBoundingClientRect().top, at = 0;
+    var pts = heads.map(function (h) {
+      var a = $('[data-toc="' + h.id + '"]', tocList).getBoundingClientRect();
+      return { y: h.getBoundingClientRect().top, from: a.top - base, to: a.bottom - base };
+    });
+    var end = prose.getBoundingClientRect().bottom;
+    pts.forEach(function (p, i) {
+      var next = i + 1 < pts.length ? pts[i + 1].y : end;
+      if (line >= p.y) at = p.from + (p.to - p.from) * Math.min(1, (line - p.y) / Math.max(1, next - p.y));
+    });
+    tocFill.style.height = at + "px";
+    if (!tocAside.matches(":hover")) {
+      var tip = base + at, box = tocAside.getBoundingClientRect();
+      if (tip > box.bottom - 60) tocAside.scrollTop += tip - box.bottom + 60;
+      else if (tip < box.top + 60) tocAside.scrollTop -= box.top + 60 - tip;
+    }
+    fadeToc();
+  }
+
   function onScroll() {
     ticking = false;
     var y = window.scrollY;
@@ -451,19 +489,9 @@
         spyKey = key;
         $$("[data-toc]").forEach(function (a) { a.classList.toggle("is-on", ids.indexOf(a.dataset.toc) !== -1); });
         syncRail(ids);
-        // 左栏目录比屏幕长时，让亮着的最后一项（读到的最深处）保持可见
-        var aside = $(".aside"), on = aside && ids.length && $('[data-toc="' + ids[ids.length - 1] + '"]', aside);
-        if (on && aside.scrollHeight > aside.clientHeight) {
-          var ar = aside.getBoundingClientRect(), or = on.getBoundingClientRect();
-          if (or.top < ar.top + 40 || or.bottom > ar.bottom - 40) aside.scrollTop += or.top - ar.top - aside.clientHeight / 2;
-        }
       }
     }
-
-    if (bar) {
-      var max = document.documentElement.scrollHeight - window.innerHeight;
-      bar.style.transform = "scaleY(" + (max > 0 ? Math.min(1, y / max) : 0) + ")";
-    }
+    syncTocFill(y);
 
     if (mbar) {
       var on2 = mbar.classList.contains("is-on");
@@ -602,6 +630,7 @@
       var name = el.textContent.trim();
       return entry ? { kind: kind, key: el.dataset.kb, title: entry.title } : { kind: "missing", name: name, title: name };
     }
+    if (kind === "rev") return { kind: kind, title: "修订记录" };
     if (kind === "note") {
       var own = el.closest(".sb-note[id]");
       return own && prose.contains(own) ? noteItem(own) : null;   // 侧栏里已经展开的补充，入口只是标题
@@ -639,7 +668,7 @@
   function rnRender() {
     var item = rn.stack[rn.stack.length - 1];
     // 顶栏：只有一层时写这是什么；点进去以后是查阅路径
-    var kind = item.kind === "missing" ? "知识库" : item.kind === "note" ? "本文 · 补充" : item.kind === "heading" ? "本文 · 章节"
+    var kind = item.kind === "missing" ? "知识库" : item.kind === "note" ? "本文 · 补充" : item.kind === "heading" ? "本文 · 章节" : item.kind === "rev" ? "本文 · 修订"
       : item.kind === "kb" ? "知识库 · " + rnData.kb[item.key].kind
       : (item.kind === "ext" ? "其他文章 · " : "本文 · ") + item.title.replace(/\s*\d+$/, "");
     rnCrumbs.innerHTML = rn.stack.length > 1 ? rn.stack.map(function (it, i) {
@@ -653,6 +682,8 @@
       rnBody.innerHTML = html;
     } else if (item.kind === "kb") {
       rnBody.innerHTML = html + rnData.kb[item.key].panel;   // 条目的排版由 build.mjs 的 kbPanelHtml 生成
+    } else if (item.kind === "rev") {
+      rnBody.innerHTML = html + $("#rev-tpl").innerHTML;
     } else if (item.kind === "ext") {
       var x = rnData.ext[item.key];
       rnBody.innerHTML = html + '<div class="prose rnote-prose">' + x.html + "</div>" +
@@ -720,7 +751,7 @@
     rnReturn.hidden = false;
   }
 
-  if (isPost && prose && $("[data-xref]", prose)) {
+  if (isPost && prose && ($("[data-xref]", prose) || $("#rev-tpl"))) {
     buildRnote();
     buildRail();
     rnLayout();
@@ -738,6 +769,8 @@
         if (e.detail === 0) rnote.focus({ preventScroll: true });   // 键盘打开：焦点移到侧栏
         return;
       }
+      var go = e.target.closest("[data-rev-go]");   // 修订记录里写到的章节：直接跳过去
+      if (go && plain) { e.preventDefault(); rnLocate(document.getElementById(decodeURIComponent(go.getAttribute("href").slice(1)))); return; }
       if (e.target.closest(".rnote-close")) { rnClose(); return; }
       var crumb = e.target.closest("[data-crumb]");
       if (crumb) { rn.stack = rn.stack.slice(0, Number(crumb.dataset.crumb) + 1); rn.notice = ""; rnRender(); return; }

@@ -54,6 +54,32 @@ button.xref--kb { font: inherit; color: rgb(var(--grid)); padding: 0; }
 .xref--gl { margin-left: .25em; }
 .xref--gr { margin-right: .25em; }
 
+// 日期旁边的「修订于」：点开修订记录
+.xref--rev { font: inherit; letter-spacing: inherit; color: inherit; }
+.js .xref--rev {
+  text-decoration: underline dotted; text-decoration-color: var(--year); text-underline-offset: 4px;
+  &:hover { color: var(--ink); text-decoration-color: currentColor; }
+}
+:root:not(.js) .xref--rev { cursor: text; }
+// 修订记录：一条竖线串起来，新的在上
+.rev-list {
+  list-style: none; margin: 0; padding: 0;
+  li { position: relative; padding: 0 0 1.1em 16px; border-left: 1.5px solid var(--line); }
+  li:last-child { padding-bottom: 0; }
+  li::before {
+    content: ""; position: absolute; left: -4.25px; top: .5em;
+    width: 7px; height: 7px; border-radius: 50%; background: var(--paper);
+    box-shadow: inset 0 0 0 7px var(--year);
+  }
+  li:first-child::before { box-shadow: inset 0 0 0 7px var(--ink); }
+  p { margin: 0; }
+}
+.rev-date {
+  font: 12.5px/1.7 var(--f-ui); color: var(--muted); font-variant-numeric: tabular-nums;
+  em { margin-left: 8px; padding: 0 6px; border: 1px solid currentColor; border-radius: 3px; font: 11px/1.5 var(--f-ui); color: var(--tx-red); }
+}
+.rev-text { font: .95em/1.8 var(--f-body); }
+
 // ----- 侧栏本身 -----
 .rnote {
   position: fixed; z-index: 14;
@@ -87,7 +113,6 @@ button.xref--kb { font: inherit; color: rgb(var(--grid)); padding: 0; }
   flex: 1; min-height: 0;
   overflow-y: auto; overscroll-behavior: contain;
   padding: 18px 22px 24px;
-  scrollbar-width: thin;
 }
 .rnote-kind { font: 500 11px/1.6 var(--f-ui); letter-spacing: .16em; color: var(--muted); }
 .rnote-title { font: 600 1.04em/1.5 var(--f-title); margin: 0 0 .6em; }

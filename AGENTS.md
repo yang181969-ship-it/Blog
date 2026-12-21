@@ -42,7 +42,7 @@ yang181969.com 正在拆成一组「数字人生」网站，全部署名 **Ethan
 ```
 content/_taxonomy.json            学科（disciplines）和类型（types）：英文键 → 中文名，顺序就是网页上的顺序
 content/notes/<学科>/*.md          博客，只有一层文件夹，文件夹名就是学科。YAML 文件头：
-                                  title / slug / date / updated / type（必填）/ tags / summary / related / written / place
+                                  title / slug / date / revisions / type（必填）/ tags / summary / related / written / place
 content/notes/_legacy.json        旧站笔记路径 → slug，用来生成 redirects.json（主站读）
 content/problems/0001.md          杂题，文件名是 4 位编号（就是网址）。文件头：date / discipline / status（solved | unsolved）
                                   / title（可以不写，有名字的题才写，如「巴塞尔问题」）
@@ -102,6 +102,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   跨了 `&`、`\\` 的一格一格改。改了跑 `npm run test:writing`。
   常用命令（补全时排前面）在 `admin/latex-commands.js`，KaTeX 认识的全部命令和中文说明在 `admin/latex-catalog.js`（格式写在文件开头；`npm run test:writing` 会和 KaTeX 源码对照，漏了就报错）；代码表页面 `/cheatsheet/` 由 `scripts/admin-cheatsheet.mjs` 生成，改了要重启后台。
 
+- 修订记录（`scripts/revisions.mjs`）：文件头的 `revisions:` 下面一行一条 `  - 2026-12-21 改了什么`，`更正：` 开头的标出「更正」；说明里可以写公式和 `[[引用]]`。
+  「修订于」取最新一条的日期（只有旧写法 `updated` 时用它，但不能点），点开在右侧栏看（`#rev-tpl`）；没有修订的文章不显示。
+  说明由用户写，不从 Git 生成；只记内容上的改动，排版和加链接不记。后台点「＋ 修订说明」加一行今天的。
 - 分类：一级是学科（文件夹），二级是类型（文件头 type），用到的知识写成标签（tags）。
   学科和类型只在 `_taxonomy.json` 里登记一次，写作后台可以新增；没有文章的学科、类型不在前台显示。
   杂题是独立的档案，不属于博客的学科 / 类型；一道题整理成文章后，杂题写 `article`，两边互相显示链接。
@@ -204,7 +207,8 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   正文加粗（`**…**`）：中文用思源黑体 600、西文仍是 Source Serif 600，比宋体加粗醒目。
   解析在 `build.mjs` 的 `semanticBlocks`，加新类型改 `BLOCK_TYPES`；样式在 `_reader.scss`。
   不认识的类型、没有结尾、多余的 `:::`、嵌套都会进构建警告（后台问题栏里也能看到）。后台工具栏「插入块」可以插入或把选中的行包成块。
-- 页面整体滚动（不再像旧站那样套内部滚动容器）。
+- 页面整体滚动（不再像旧站那样套内部滚动容器）。滚动条样式集中在 `_base.scss`，别处不要写 `scrollbar-width: thin`（会让它失效）。
+- 阅读进度画在左栏目录左边的线上（`app.js` 的 `syncTocFill`，样式 `.toc-fill`），页面右边只有滚动条；窗口窄、没有左栏目录时不显示进度。目录放不下时没有滚动条，上下渐隐。
 - 外观：纸张（棉纸 / 坐标纸）、明暗（默认跟随系统）、字号、阅读宽度，保存在 localStorage「blog-prefs」。不再有主题色。
 - 写了 `\tag` 的公式外层是 `.formula.numbered`：两边留出编号的位置；差一点放不下时 `fitFormula` 缩小（最多 15%），再长就横向滚动。
 - 行内公式和紧贴的标点不分行（`scripts/no-break.mjs`）：公式的最后一段和标点包成 `.nb`，长公式中间照常换行；依赖 KaTeX 的 `.katex-base` 类名，升级 KaTeX 后跑 `npm run test:kb`。
@@ -234,6 +238,6 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 ## 6. 待办
 
 1. 知识库与右侧栏（协作记录/需求/知识库与右侧栏需求.md）：步骤 1–3 已做；步骤 4 暂缓（方案见 协作记录/需求/后台上线需求.md）
-2. 第二阶段：反馈、搜索 LaTeX、修订历史
+2. 第二阶段：反馈、搜索 LaTeX
 3. 分页浏览（暂时只做连续滚动）
 4. 之后做主站

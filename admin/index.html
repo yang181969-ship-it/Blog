@@ -67,6 +67,7 @@
           <label class="grow" data-only="entry" title="文件名，引用时也可以写 [[id]]；小写英文和连字符，保存后改了会同时改掉所有 [[旧 id]]">条目 id<input name="kbid" placeholder="如 gauss-sum，不写就按英文名生成"></label>
           <label data-only="blog diary problem"><span id="date-label">日期</span><input name="date" type="date"></label>
           <label class="check" data-only="blog diary problem"><input type="checkbox" name="draft">草稿</label>
+          <button type="button" class="btn ghost small" id="btn-revise" data-only="blog diary problem" title="记下这次改了什么，读者点「修订于」能看到">＋ 修订说明</button>
           <button type="button" class="btn ghost small" id="btn-more" aria-expanded="false" data-only="blog diary problem">更多</button>
         </div>
         <div class="row" data-only="entry">
@@ -88,11 +89,11 @@
           <label>成文<input name="article" placeholder="整理成的文章" size="14"></label>
         </div>
         <div class="row more" id="more" hidden>
-          <label>修订于<input name="updated" type="date"></label>
           <label>落款日期<input name="written" type="date"></label>
           <label>落款地点<input name="place" placeholder="上海"></label>
           <label class="grow">延伸阅读<input name="related" placeholder="点一下从已有文章里选"></label>
           <label class="wide">摘要<input name="summary" placeholder="不写就取正文第一段"></label>
+          <label class="wide" title="「修订于」取最新一条的日期；只记内容上的改动，排版和错字不用记">修订记录<textarea name="revisions" rows="3" placeholder="一行一条：2026-12-21 新增[[#注记一|注记]]。改数学错误时写 2026-12-21 更正：……"></textarea></label>
         </div>
       </form>
       <div class="math-tools" id="tools" role="toolbar" aria-label="改选中的内容">

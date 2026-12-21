@@ -214,6 +214,7 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
   const { kb, ext } = freshKnowledge(warnings);
   const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown: previewMd, kb });
   post.html = linkExternal(post.html, ext, warnings, post.where);
+  post.revHtml = linkExternal(post.revHtml, ext, warnings, post.where);
   const ctx = { ...base, taxonomy, bySlug, problems, warnings, kb, ext, publicKb: base.publicKb || new Set(), assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
   const html = postPage(post, ctx);
   // 构建警告以「content/…/xxx.md：」开头，后台里去掉文件名

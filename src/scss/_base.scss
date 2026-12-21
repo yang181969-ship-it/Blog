@@ -33,6 +33,24 @@ img, svg { display: block; max-width: 100%; }
 
 ::selection { background: var(--mark); }
 
+// 滚动条：只有一条细滑块，颜色跟着纸张；没有轨道底色和箭头。手机上用系统自带的（滑动时才出现）
+//   元素自己写了 scrollbar-width / scrollbar-color 时下面的样式会失效，所以别处不要再写（要隐藏时写 none）
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { width: 12px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--thumb) content-box;
+    border: 3px solid transparent; border-radius: 99px;
+    &:hover, &:active { background-color: var(--thumb-on); }
+  }
+  // Firefox 不认上面的写法
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+  }
+}
+
 // 只给读屏和大纲用，页面上看不见
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

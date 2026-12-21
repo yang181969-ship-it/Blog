@@ -158,6 +158,16 @@ body.page-post.with-margin-toc {
     max-height: calc(100vh - 4em);
     overflow: auto;
     overflow-wrap: anywhere;
+    // 目录放不下时没有滚动条，上下渐隐；--fade-* 由 app.js 按还能滚多少来定
+    scrollbar-width: none;
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 0px), #000 calc(100% - var(--fade-bottom, 0px)), transparent);
+    // 阅读进度：目录左边的线，读过的部分变深（.toc-fill 由 app.js 加）
+    .nav-list { position: relative; }
+    .nav-link { border-left-color: var(--line); }
+  }
+  .toc-fill {
+    position: absolute; left: 0; top: 0; width: 2px; height: 0; border-radius: 2px;
+    background: color-mix(in srgb, var(--ink) 62%, transparent); pointer-events: none;
   }
   .main [data-aside-dup] { display: none; }
 }

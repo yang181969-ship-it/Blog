@@ -52,6 +52,10 @@
     var oldProse = prev.getElementById("prose"), nextProse = next.getElementById("prose");
     if (!prose || !oldProse || !nextProse || next.body.className !== prev.body.className || tocHtml(next) !== tocHtml(prev)) return reload();
 
+    // 第一次加上（或全部删掉）修订记录：右侧栏要重新准备
+    var hasRev = function (doc) { return !!doc.querySelector("#rev-tpl"); };
+    if (hasRev(next) !== hasRev(prev)) return reload();
+
     // 正文之外：分类、标题、日期、落款（article 里除正文以外的部分）、延伸阅读
     var live = kidsOf(document.querySelector("article"));
     var oldKids = kidsOf(prev.querySelector("article")), nextKids = kidsOf(next.querySelector("article"));

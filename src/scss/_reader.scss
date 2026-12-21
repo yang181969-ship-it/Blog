@@ -118,7 +118,6 @@
   margin: 1.1em 0;
   overflow-x: auto; overflow-y: hidden;
   padding: .25em 0;
-  scrollbar-width: thin;
   .katex-display { margin: 0; min-width: max-content; }
   .katex-display > .katex { padding-right: .5em; }
   // 编号 (2) 是绝对定位、不占宽度：公式两边各留出编号的位置，公式仍然居中、不和编号重叠

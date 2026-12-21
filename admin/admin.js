@@ -798,7 +798,7 @@ window.addEventListener("drop", e => { if (e.dataTransfer?.types.includes("Files
 const form = $("#meta");
 const F = name => form.elements[name];
 // 三种文章：blog 博客（content/notes/<学科>/，学科就是文件夹）、diary 日记、problem 杂题（content/problems/0001.md）
-const FIELDS = ["title", "slug", "date", "updated", "summary", "written", "place", "related"];
+const FIELDS = ["title", "slug", "date", "revisions", "summary", "written", "place", "related"];
 const PROBLEM_FIELDS = ["status", "source", "difficulty", "time", "article"];
 const PROBLEM_TEMPLATE = "## 题目\n\n";
 let taxonomy = { disciplines: {}, types: {} };
@@ -931,7 +931,7 @@ function fillForm() {
   F("slug").readOnly = doc.published || doc.kind === "problem";
   F("slug").placeholder = doc.kind === "problem" ? "保存时自动编号" : "英文短网址，如 gosper-algorithm";
   F("slug").title = doc.published && doc.kind !== "problem" ? "已发布的文章不能改网址（会让已有链接失效）" : "";
-  const extra = ["updated", "summary", "written", "place", "related"].some(f => doc.data[f]);
+  const extra = ["summary", "written", "place", "related"].some(f => doc.data[f]);
   $("#more").hidden = !extra;
   $("#btn-more").setAttribute("aria-expanded", String(extra));
   syncKind();
@@ -1097,6 +1097,19 @@ $("#meta-fold").addEventListener("click", () => setFolded(true, true));
 $("#meta-sum").addEventListener("click", () => setFolded(false, true));
 form.addEventListener("input", () => { if ($(".sheet").classList.contains("is-folded")) metaSummary(); });
 setFolded(localStorage.getItem(FOLD_KEY) === "1", false);
+// 修订说明：在最上面加一行今天的日期，光标放在后面；今天那行已经开了头还没写，就接着写
+$("#btn-revise").addEventListener("click", () => {
+  $("#more").hidden = false;
+  $("#btn-more").setAttribute("aria-expanded", "true");
+  const d = new Date(), box = F("revisions");
+  const start = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} `;
+  const first = box.value.split("\n")[0];
+  if (first.trim() === start.trim()) box.value = start + box.value.slice(first.length);
+  else box.value = start + (box.value ? "\n" + box.value : "");
+  box.focus();
+  box.setSelectionRange(start.length, start.length);
+  changed();
+});
 $("#btn-more").addEventListener("click", e => {
   const more = $("#more");
   more.hidden = !more.hidden;

@@ -33,7 +33,7 @@
 // 标签字号跟着整栏宽度走（图宽 cqw ÷ size）：size 写小了字不跟着变小；侧栏、手机上整栏变窄时跟着缩小，最小 11px
 .fig-stage { position: relative; width: 100%; container-type: inline-size; }
 // 窄屏上标签会互相压住的图（app.js 的 fitFigure 加的）：不再缩小，左右滑动看
-.fig-wide { overflow-x: auto; overflow-y: hidden; padding: .3em 0 .6em; scrollbar-width: thin; }
+.fig-wide { overflow-x: auto; overflow-y: hidden; padding: .3em 0 .6em; }
 .fig-wide > .fig-stage { width: calc(480px * var(--fig-s, 1)); }
 .fig-wide .fig-lb { font-size: 11px; }
 .fig-wide .fig-tick { font-size: 9px; }

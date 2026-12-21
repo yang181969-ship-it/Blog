@@ -101,7 +101,7 @@ const toPosix = p => p.split(path.sep).join("/");
 
 // 文件头字段的固定顺序；没列出来的字段保持原样，排在后面
 const FIELD_ORDER = [
-  "title", "slug", "date", "updated", "type", "tags",
+  "title", "slug", "date", "updated", "revisions", "type", "tags",
   "discipline", "status", "source", "sourceVerified", "difficulty", "time", "article",   // 杂题
   "summary", "written", "place", "related", "draft",
 ];
@@ -176,9 +176,12 @@ function looseParse(source, rel) {
 
 export function serialize(data, body) {
   const keys = [...FIELD_ORDER, ...Object.keys(data).filter(k => !FIELD_ORDER.includes(k))];
+  const value = k => k === "draft" ? "true" : String(data[k]).replace(/\s*\n\s*/g, " ").trim();
+  // 修订记录：一行一条，写成 YAML 的列表；有了它，「修订于」取最新一条，不再另写 updated
+  const revisions = String(data.revisions ?? "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const lines = keys
-    .filter(k => k !== "draft" ? String(data[k] ?? "").trim() : isDraft(data))
-    .map(k => `${k}: ${k === "draft" ? "true" : String(data[k]).replace(/\s*\n\s*/g, " ").trim()}`);
+    .filter(k => k === "draft" ? isDraft(data) : k === "updated" && revisions.length ? false : String(data[k] ?? "").trim())
+    .map(k => k === "revisions" ? ["revisions:", ...revisions.map(r => `  - ${r}`)].join("\n") : `${k}: ${value(k)}`);
   const text = body.replace(/\r\n?/g, "\n").replace(/^\n+/, "");
   return `---\n${lines.join("\n")}\n---\n\n${text.endsWith("\n") || !text ? text : text + "\n"}`;
 }
