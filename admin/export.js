@@ -3,6 +3,7 @@
 //   2. 作图动画展开成一步一格（或只留画完的图）
 //   3. 放不下的公式、表格缩小到纸宽
 //   4. 站内链接补全域名；有附录时，引用链到附录
+// 导出 Markdown 的插图页也用它：排好以后每一步的位置放在 window.exportResult，由 shootPage 截图
 // 做完请求一次 done，服务器据此知道排版跑完了（没跑完的 PDF 不会交出去）
 (async function () {
   const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -18,8 +19,10 @@
     await fontsReady();   // 展开后可能用到新的字体切片
     $$(".formula").forEach(fitFormula);
     $$(".table-wrap").forEach(fitTable);
+    window.exportResult = { shots: shots() };
     await fetch("done", { method: "GET", headers: { "X-Notes": encodeURIComponent(JSON.stringify(notes)) } });
   } catch (err) {
+    window.exportResult = { error: err.message };
     await fetch("done?error=" + encodeURIComponent(err.message));
   }
 
@@ -55,6 +58,19 @@
   }
 
   // ----- 插图 -----
+  // 要截图的格子：「第几张图」或「第几张图-第几步」。标签可能伸出画面，一起算进去
+  function shots() {
+    return $$("[data-fig] .fig-stage").map(stage => {
+      const r = [stage, ...$$(".fig-lb", stage)].map(e => e.getBoundingClientRect()), pad = 4;
+      const left = Math.max(0, Math.min(...r.map(b => b.left)) - pad), top = Math.min(...r.map(b => b.top)) - pad;
+      return {
+        name: [stage.closest("[data-fig]").dataset.fig, stage.dataset.step].filter(Boolean).join("-"),
+        x: left + scrollX, y: top + scrollY,
+        width: Math.max(...r.map(b => b.right)) + pad - left, height: Math.max(...r.map(b => b.bottom)) + pad - top,
+      };
+    });
+  }
+
   // 不展开的图：分镜头的只留最后一个镜头；线宽按纸上的宽度换算
   function still(fig) {
     const stages = $$(".fig-stage", fig);
@@ -103,6 +119,7 @@
         cropTo(c, crops[n]);
         c.firstChild.style.marginTop = `${tallest - heights[n]}px`;
         const cap = document.createElement("div"), { i } = cells[n];
+        c.firstChild.dataset.step = i;
         cap.className = "pdf-cap";
         cap.innerHTML = `<b>第 ${i} 步</b>${caps[i - 1] || ""}`;
         c.append(cap);

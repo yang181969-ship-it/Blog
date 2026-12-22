@@ -1859,17 +1859,28 @@ dlg.addEventListener("click", e => {
 });
 
 // ============================================================
-// 导出 PDF：服务器用本机的 Chrome / Edge 生成（scripts/admin-pdf.mjs），做好后直接下载
-//   没有作图动画、没有引用的文章不显示对应的选项
+// 导出 PDF、Markdown：在服务器上做（scripts/admin-pdf.mjs、admin-md.mjs），做好后直接下载
+//   没有作图动画、没有引用的文章不显示对应的选项；原文没有选项
 // ============================================================
 const exportDlg = $("#export");
+let exportUrl = "";   // 上一次导出的文件（blob），留着给「已导出」的链接用
+const EXPORT_HINT = {
+  pdf: "A4 白底，带页码。",
+  md: "给 Typora、Obsidian 等软件看：定理块、引用换成普通写法，插图转成图片；有图时是一个 zip。",
+  raw: "和网站仓库里的文件一样，带文件头，适合备份。",
+};
+function syncExport() {
+  const text = body(), format = $("#export-form").elements.format.value;
+  $("#export-steps").hidden = format === "raw" || !/^```figure[^\n]*\n(?:(?!```)[^\n]*\n)*?step\s/m.test(text);
+  $("#export-refs").hidden = format === "raw" || !/\[\[[^#\]]/.test(text);
+  $("#export-hint").textContent = `${EXPORT_HINT[format]}导出的是编辑器里现在的内容，没保存的也算。`;
+}
 $("#btn-export").addEventListener("click", () => {
-  const text = body();
-  $("#export-steps").hidden = !/^```figure[^\n]*\n(?:(?!```)[^\n]*\n)*?step\s/m.test(text);
-  $("#export-refs").hidden = !/\[\[[^#\]]/.test(text);
+  syncExport();
   if (!$("#export-run").disabled) $("#export-body").innerHTML = "";
   exportDlg.showModal();
 });
+$("#export-form").addEventListener("change", syncExport);
 $("#export-form").addEventListener("submit", async e => {
   e.preventDefault();
   const btn = $("#export-run"), out = $("#export-body"), opts = new FormData(e.target);
@@ -1877,8 +1888,15 @@ $("#export-form").addEventListener("submit", async e => {
   btn.disabled = true;
   out.innerHTML = `<p class="muted">正在生成，一般几秒钟……</p>`;
   try {
-    const r = await api("export/pdf", { path: doc.path, kind, folder, data, body: body(), options: { steps: !!opts.get("steps"), appendix: !!opts.get("appendix") } });
-    out.innerHTML = `<p class="good">已导出 <a href="${esc(r.url)}" download="${esc(r.name)}">${esc(r.name)}</a>（${kb(r.size)}），在浏览器的下载文件夹里。</p>` +
+    const r = await api("export", { format: opts.get("format"), path: doc.path, kind, folder, data, body: body(), options: { steps: !!opts.get("steps"), appendix: !!opts.get("appendix") } });
+    // 先取回来再存：直接点下载链接，zip 会被迅雷接走。大小对不上就是没取全，不能当成功
+    const res = await fetch(r.url);
+    if (!res.ok) throw new Error(await res.text());
+    const file = await res.blob();
+    if (file.size !== r.size) throw new Error("文件没有取全，可能被下载工具（比如迅雷）截走了，请重试");
+    URL.revokeObjectURL(exportUrl);
+    exportUrl = URL.createObjectURL(file);
+    out.innerHTML = `<p class="good">已导出 <a href="${exportUrl}" download="${esc(r.name)}">${esc(r.name)}</a>（${kb(r.size)}），在浏览器的下载文件夹里。</p>` +
       r.notes.map(n => `<p class="muted">${esc(n)}</p>`).join("");
     out.querySelector("a").click();
   } catch (err) {

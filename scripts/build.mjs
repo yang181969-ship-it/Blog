@@ -124,7 +124,7 @@ const MATH_INLINE = [["$$", "$$", true], ["$", "$", false], ["\\(", "\\)", false
 const MATH_BLOCK = [["$$", "$$"], ["\\[", "\\]"]];
 
 // 与 KaTeX auto-render 相同的算法：花括号配平 + 反斜杠转义
-function findMathEnd(src, delimiter, start, max) {
+export function findMathEnd(src, delimiter, start, max) {
   let braceLevel = 0;
   for (let i = start; i < max; i++) {
     const ch = src[i];

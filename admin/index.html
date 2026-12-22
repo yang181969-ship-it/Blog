@@ -35,7 +35,7 @@
       <span class="state" id="save-state" aria-live="polite"></span>
       <div class="spacer"></div>
       <button type="button" class="btn ghost" id="btn-refresh" title="重新载入后台和预览，改过网站代码、样式后用（F5）">刷新</button>
-      <button type="button" class="btn ghost" id="btn-export" data-only="blog diary problem" aria-haspopup="dialog" title="把现在写的这篇导出成 PDF">导出</button>
+      <button type="button" class="btn ghost" id="btn-export" data-only="blog diary problem" aria-haspopup="dialog" title="把现在写的这篇导出成 PDF 或 Markdown">导出</button>
       <button type="button" class="btn ghost danger" id="btn-delete">删除</button>
       <button type="button" class="btn" id="btn-save" title="保存（Ctrl S）">保存</button>
       <button type="button" class="btn primary" id="btn-publish">发布</button>
@@ -212,10 +212,16 @@
     </div>
   </dialog>
 
-  <!-- 导出 PDF -->
+  <!-- 导出 PDF、Markdown -->
   <dialog class="modal" id="export" aria-labelledby="export-title">
-    <h2 id="export-title">导出 PDF</h2>
+    <h2 id="export-title">导出</h2>
     <form id="export-form" method="dialog">
+      <fieldset class="export-set">
+        <legend>格式</legend>
+        <label><input type="radio" name="format" value="pdf" checked>PDF</label>
+        <label><input type="radio" name="format" value="md">Markdown 通用版</label>
+        <label><input type="radio" name="format" value="raw">Markdown 原文</label>
+      </fieldset>
       <fieldset class="export-set" id="export-steps">
         <legend>作图动画</legend>
         <label><input type="radio" name="steps" value="1" checked>每一步都画出来</label>
@@ -227,7 +233,7 @@
         <label><input type="radio" name="appendix" value="1">内容附在文末</label>
       </fieldset>
     </form>
-    <p class="muted">A4 白底，带页码。导出的是编辑器里现在的内容，没保存的也算。</p>
+    <p class="muted" id="export-hint"></p>
     <div id="export-body" aria-live="polite"></div>
     <div class="modal-foot">
       <button type="button" class="btn" data-close>关闭</button>

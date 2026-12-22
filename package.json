@@ -13,7 +13,7 @@
     "test:writing": "node --test admin/writing.test.mjs admin/style-tools.test.mjs admin/latex-catalog.test.mjs",
     "test:autocorrect": "node scripts/test-autocorrect.mjs",
     "test:assets": "node --test scripts/assets.test.mjs",
-    "test:kb": "node --test scripts/kb.test.mjs scripts/problem.test.mjs scripts/no-break.test.mjs scripts/search-text.test.mjs scripts/file-guard.test.mjs scripts/note-block.test.mjs scripts/revisions.test.mjs scripts/admin-pdf.test.mjs admin/picker.test.mjs admin/xref-complete.test.mjs",
+    "test:kb": "node --test scripts/kb.test.mjs scripts/problem.test.mjs scripts/no-break.test.mjs scripts/search-text.test.mjs scripts/file-guard.test.mjs scripts/note-block.test.mjs scripts/revisions.test.mjs scripts/admin-pdf.test.mjs scripts/admin-md.test.mjs admin/picker.test.mjs admin/xref-complete.test.mjs",
     "test:figure": "node --test scripts/figure.test.mjs admin/figure-tools.test.mjs admin/board-core.test.mjs",
     "prepare": "node scripts/version.mjs --install",
     "release:major": "node scripts/version.mjs --major"

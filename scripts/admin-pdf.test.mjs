@@ -1,13 +1,13 @@
 // 导出 PDF 里不用开浏览器就能测的部分（npm run test:kb 一起跑）：文件名、附录、导出页
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendix, exportPage, pdfName } from "./admin-pdf.mjs";
+import { appendix, exportName, exportPage } from "./admin-pdf.mjs";
 
 test("文件名：标题里 Windows 不允许的字符去掉，杂题用编号", () => {
-  assert.equal(pdfName({ kind: "blog", title: 'a/b: "c"?' }), "a b c.pdf");
-  assert.equal(pdfName({ kind: "blog", title: "???" }), "未命名.pdf");
-  assert.equal(pdfName({ kind: "problem", number: 5, name: "", title: "杂题 5：解方程" }), "杂题 5.pdf");
-  assert.equal(pdfName({ kind: "problem", number: 2, name: "巴塞尔问题", title: "" }), "杂题 2 巴塞尔问题.pdf");
+  assert.equal(exportName({ kind: "blog", title: 'a/b: "c"?' }), "a b c");
+  assert.equal(exportName({ kind: "blog", title: "???" }), "未命名");
+  assert.equal(exportName({ kind: "problem", number: 5, name: "", title: "杂题 5：解方程" }), "杂题 5");
+  assert.equal(exportName({ kind: "problem", number: 2, name: "巴塞尔问题", title: "" }), "杂题 2 巴塞尔问题");
 });
 
 const kb = {

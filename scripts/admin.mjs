@@ -36,7 +36,9 @@ import { leadOf, leadText, problemNo } from "./problem.mjs";
 import { blocksIn, newBlockId } from "./blocks.mjs";
 import { SAMPLE_TEX } from "../admin/toolbar-items.js";
 import { figureSheetPage } from "./admin-figsheet.mjs";
-import { appendix, exportPage, findBrowser, pdfName, printPdf } from "./admin-pdf.mjs";
+import { appendix, exportName, exportPage, figureBlocks, findBrowser, printPdf, shootPage } from "./admin-pdf.mjs";
+import { collector, portableDoc, shotPath, zip } from "./admin-md.mjs";
+import { renderFigure } from "./figure.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -233,29 +235,56 @@ function renderPreview(input) {
   };
 }
 
-// 导出 PDF（admin-pdf.mjs）：导出页和做好的文件只放在内存里，留最近 3 份
-//   { options: { steps, appendix } }，其余和预览一样；没保存的内容、草稿也能导出
+// 导出（admin-pdf.mjs、admin-md.mjs）：{ format, options: { steps, appendix } }，其余和预览一样；没保存的内容、草稿也能导出
+//   format：pdf；md 通用的 Markdown，有插图、图片时打成 zip；raw 原文，和文章文件一字不差（有没保存的改动时，是保存后会写进文件的内容）
+//   给无头浏览器的页面和做好的文件只放在内存里，留最近 3 份
 const exportsById = new Map();
 const exportMd = createMarkdown();
-async function exportPdf({ options = {}, ...input }) {
+async function exportPost({ format = "pdf", options = {}, ...input }) {
   const { post, ctx, kb, ext } = preparePost(input, exportMd);
   ctx.assets.app = `${BASE}export.js`;
-  const id = crypto.randomUUID();
-  const job = {
-    html: exportPage(postPage(post, ctx), { base: BASE, options, appendixHtml: options.appendix ? appendix(post.html, { kb, ext }) : "" }),
-    name: pdfName(post), done: false, error: "", notes: [], pdf: null,
-  };
+  const id = crypto.randomUUID(), name = exportName(post);
+  const job = { html: "", name: "", file: null, done: false, error: "", notes: [] };
   exportsById.set(id, job);
-  for (const [old] of [...exportsById].filter(([, j]) => j.pdf).slice(0, -2)) exportsById.delete(old);   // 正在做的不清
+  for (const [old] of [...exportsById].filter(([, j]) => j.file).slice(0, -2)) exportsById.delete(old);   // 正在做的不清
+  const page = `http://127.0.0.1:${PORT}${BASE}export/${id}/`;
+  const finish = (file, filename) => Object.assign(job, { file: Buffer.from(file), name: filename });
   try {
-    job.pdf = await printPdf(`http://127.0.0.1:${PORT}${BASE}export/${id}/`);
-    if (job.error || !job.done) throw new Error(`排版没有完成：${job.error || "页面脚本没有跑完"}`);
+    if (format === "raw") {
+      const data = input.kind === "problem" ? { ...input.data, discipline: input.folder } : input.data;
+      finish(store.sourceOf({ path: input.path, data, body: input.body }), input.path ? path.posix.basename(input.path) : `${name}.md`);
+    } else if (format === "md") {
+      const out = collector({ steps: !!options.steps });
+      const text = portableDoc(post, input.body, { md: exportMd, kb, ext, out, appendix: !!options.appendix });
+      const files = [];
+      if (out.figures.some(f => f.shots.length)) {
+        const html = figureBlocks(out.figures.map(f => ({ n: f.n, html: renderFigure(f.src, { katex }).html })));
+        job.html = exportPage(postPage({ ...post, html, revHtml: "" }, ctx), { base: BASE, options });
+        const shots = await shootPage(page);
+        for (const shot of out.figures.flatMap(f => f.shots)) {
+          if (shots.has(shot)) files.push({ name: shotPath(shot), data: shots.get(shot) });
+          else job.notes.push(`插图 ${shot} 没有生成`);
+        }
+      }
+      for (const [url, file] of out.assets) {
+        const from = path.join(ROOT, "src", decodeURIComponent(url.split(/[?#]/)[0]));
+        if (from.startsWith(path.join(ROOT, "src", "assets") + path.sep) && fs.existsSync(from)) files.push({ name: `images/${file}`, data: fs.readFileSync(from) });
+        else job.notes.push(`找不到图片 ${url}`);
+      }
+      if (files.length) finish(zip([{ name: `${name}.md`, data: text }, ...files]), `${name}.zip`);
+      else finish(text, `${name}.md`);
+    } else {
+      job.html = exportPage(postPage(post, ctx), { base: BASE, options, appendixHtml: options.appendix ? appendix(post.html, { kb, ext }) : "" });
+      const pdf = await printPdf(page);
+      if (job.error || !job.done) throw new Error(`排版没有完成：${job.error || "页面脚本没有跑完"}`);
+      finish(pdf, `${name}.pdf`);
+    }
   } catch (err) {
     exportsById.delete(id);
     throw err;
   }
-  const bad = new Set(post.mathErrors.map(e => `${e.line}:${e.message}`)).size;
-  return { url: `${BASE}export/${id}/file`, name: job.name, size: job.pdf.length, notes: [...(bad ? [`有 ${bad} 处公式或插图写错了，PDF 里也是错的`] : []), ...job.notes] };
+  const bad = format === "raw" ? 0 : new Set(post.mathErrors.map(e => `${e.line}:${e.message}`)).size;
+  return { url: `${BASE}export/${id}/file`, name: job.name, size: job.file.length, notes: [...(bad ? [`有 ${bad} 处公式或插图写错了，导出的文件里也是错的`] : []), ...job.notes] };
 }
 
 // 知识库每次重新读（条目改了马上看得到）；别的文章的块、公开的条目用最近一次完整构建的结果
@@ -463,7 +492,7 @@ const API = {
     return out;
   },
   "POST publish": body => publish(body),
-  "POST export/pdf": body => exportPdf(body),
+  "POST export": body => exportPost(body),
   // 工具栏菜单里的示例
   "GET tool-samples": () => Object.fromEntries(SAMPLE_TEX.map(tex => [tex, katex.renderToString(tex, { output: "html", strict: false, throwOnError: false })])),
   // 画板的草图（只在本机）
@@ -575,7 +604,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === `${BASE}figures/`) {
       return send(res, 200, TYPES[".html"], figureSheetPage({ katexCss: base.assets.katexCss, appJs: base.assets.app, base: BASE }));
     }
-    // 导出：export/<id>/ 是给无头浏览器打印的页面，done 是它排完版的回报，file 是做好的 PDF
+    // 导出：export/<id>/ 是给无头浏览器打开的页面，done 是它排完版的回报，file 是做好的文件
     const exp = pathname.startsWith(`${BASE}export/`) && /^([\w-]+)\/(done|file)?$/.exec(pathname.slice(BASE.length + 7));
     if (exp) {
       const job = exportsById.get(exp[1]);
@@ -587,9 +616,9 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, TYPES[".txt"], "ok");
       }
       if (exp[2] !== "file") return send(res, 200, TYPES[".html"], job.html);
-      if (!job.pdf) return send(res, 404, TYPES[".txt"], "PDF 还没做好");
-      res.setHeader("Content-Disposition", `attachment; filename="export.pdf"; filename*=UTF-8''${encodeURIComponent(job.name).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16))}`);
-      return send(res, 200, "application/pdf", job.pdf);
+      if (!job.file) return send(res, 404, TYPES[".txt"], "文件还没做好");
+      // 不写文件名和真实类型：迅雷会把看起来是 zip 下载的响应截走，网页只收到空的 204。文件名由 admin.js 保存时加
+      return send(res, 200, "application/octet-stream", job.file);
     }
     if (pathname === `${BASE}export.css` || pathname === `${BASE}export.js`) return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));
     if (pathname === `${BASE}admin.css` || pathname === `${BASE}board.css` || pathname === `${BASE}preview.js` || pathname === `${BASE}icon.ico`) {

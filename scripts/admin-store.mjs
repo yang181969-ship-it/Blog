@@ -186,6 +186,14 @@ export function serialize(data, body) {
   return `---\n${lines.join("\n")}\n---\n\n${text.endsWith("\n") || !text ? text : text + "\n"}`;
 }
 
+// 导出原文：和磁盘上的文件内容一致就照抄文件（字段顺序、空行都不动），有没保存的改动才重新拼
+export function sourceOf({ path: rel, data, body }) {
+  const text = serialize(data, body), file = rel && resolvePost(rel);
+  if (!file || !fs.existsSync(file)) return text;
+  const source = fs.readFileSync(file, "utf8"), saved = describe(rel, source);
+  return serialize(saved.data, saved.body) === text ? source : text;
+}
+
 function describe(rel, source) {
   const { data, body } = looseParse(source, rel);
   const kind = rel.startsWith("content/diary/") ? "diary" : rel.startsWith("content/problems/") ? "problem" : "blog";
