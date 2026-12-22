@@ -1,0 +1,43 @@
+/* 导出 PDF 的页面（scripts/admin-pdf.mjs）。网站自己的打印样式照用，这里只加纸张、分页和展开的作图步骤 */
+
+@page {
+  size: A4;
+  margin: 18mm 19mm 20mm;
+  @bottom-center { content: counter(page) " / " counter(pages); font: 9pt "Source Serif 4", serif; color: #666; }
+}
+html { width: 172mm; }
+body { margin: 0; }
+
+/* 放不下的东西由 export.js 缩小，不再滚动 */
+.prose .formula, .prose .table-wrap { overflow: visible; }
+.prose pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
+
+/* 「设」「于是」这类引出公式的话，不单独留在页底 */
+.prose p:has(+ .formula) { break-after: avoid; }
+
+/* 补充可能很长，允许跨页；其他框跨页时每一页都画完整的边框 */
+.prose .sb.sb-note:not(.sb-proof) { break-inside: auto; }
+.prose .sb { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.prose .sb-note-entry, .prose .sb-label { break-after: avoid; }
+
+/* 作图步骤：一行一格或两格，图在上、说明在下，一行不拆开 */
+/* 不画框，只在头尾各一条线：跨页时页底留的空白就不会圈在框里 */
+.prose .sb.sb-figure.pdf-long:not(.sb-proof) {
+  display: block; break-inside: auto; box-decoration-break: slice; -webkit-box-decoration-break: slice;
+  padding: .9em 0 1.1em; border-width: 1px 0; border-radius: 0;
+}
+.pdf-long > .sb-alone { break-after: avoid; }
+.pdf-row { display: flex; justify-content: center; gap: 22px; break-inside: avoid; }
+.pdf-row + .pdf-row { margin-top: 20px; }
+.pdf-step { flex: none; }
+.pdf-step .fig-lb { font-size: var(--pdf-lb); }
+.pdf-step .fig-tick { font-size: calc(var(--pdf-lb) * .85); }
+.pdf-cap { margin-top: .6em; font-size: .88em; line-height: 1.6; }
+.pdf-cap b { margin-right: .6em; font: 600 .92em var(--f-ui); color: #555; }
+
+/* 附录 */
+.pdf-appendix { margin-top: 3em; padding-top: 1.2em; border-top: 1px solid #bbb; }
+.pdf-appendix > h2 { margin: 0 0 1em; font: 600 1.25em/1.5 var(--f-title); break-after: avoid; }
+.pdf-entry + .pdf-entry { margin-top: 1.8em; }
+.pdf-entry .rnote-title { break-inside: avoid; break-after: avoid; }
+.pdf-entry .rnote-proof > summary { display: none; }   /* 里面的证明块自己有标题 */

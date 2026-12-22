@@ -1859,6 +1859,37 @@ dlg.addEventListener("click", e => {
 });
 
 // ============================================================
+// 导出 PDF：服务器用本机的 Chrome / Edge 生成（scripts/admin-pdf.mjs），做好后直接下载
+//   没有作图动画、没有引用的文章不显示对应的选项
+// ============================================================
+const exportDlg = $("#export");
+$("#btn-export").addEventListener("click", () => {
+  const text = body();
+  $("#export-steps").hidden = !/^```figure[^\n]*\n(?:(?!```)[^\n]*\n)*?step\s/m.test(text);
+  $("#export-refs").hidden = !/\[\[[^#\]]/.test(text);
+  if (!$("#export-run").disabled) $("#export-body").innerHTML = "";
+  exportDlg.showModal();
+});
+$("#export-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = $("#export-run"), out = $("#export-body"), opts = new FormData(e.target);
+  const { kind, folder, data } = readForm();
+  btn.disabled = true;
+  out.innerHTML = `<p class="muted">正在生成，一般几秒钟……</p>`;
+  try {
+    const r = await api("export/pdf", { path: doc.path, kind, folder, data, body: body(), options: { steps: !!opts.get("steps"), appendix: !!opts.get("appendix") } });
+    out.innerHTML = `<p class="good">已导出 <a href="${esc(r.url)}" download="${esc(r.name)}">${esc(r.name)}</a>（${kb(r.size)}），在浏览器的下载文件夹里。</p>` +
+      r.notes.map(n => `<p class="muted">${esc(n)}</p>`).join("");
+    out.querySelector("a").click();
+  } catch (err) {
+    out.innerHTML = `<p class="bad">${esc(err.message)}</p>`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+exportDlg.addEventListener("click", e => { if (e.target.closest("[data-close]")) exportDlg.close(); });
+
+// ============================================================
 // 清理无用图片：没有被任何文章引用的图片（正在编辑、还没保存的内容也算引用）
 // ============================================================
 const cleanDlg = $("#cleanup");

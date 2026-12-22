@@ -36,6 +36,7 @@ import { leadOf, leadText, problemNo } from "./problem.mjs";
 import { blocksIn, newBlockId } from "./blocks.mjs";
 import { SAMPLE_TEX } from "../admin/toolbar-items.js";
 import { figureSheetPage } from "./admin-figsheet.mjs";
+import { appendix, exportPage, findBrowser, pdfName, printPdf } from "./admin-pdf.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -64,15 +65,7 @@ if (OPEN || IDLE_EXIT) {
 // 打开后台窗口：优先 Chrome / Edge 的应用窗口（没有地址栏和标签页，像一个独立软件），都没有就用默认浏览器
 // ------------------------------------------------------------
 function openWindow() {
-  const local = process.env.LOCALAPPDATA || "";
-  const browsers = process.platform === "win32" ? [
-    `${process.env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`,
-    `${process.env["ProgramFiles(x86)"]}\\Google\\Chrome\\Application\\chrome.exe`,
-    `${local}\\Google\\Chrome\\Application\\chrome.exe`,
-    `${process.env["ProgramFiles(x86)"]}\\Microsoft\\Edge\\Application\\msedge.exe`,
-    `${process.env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
-  ] : [];
-  const exe = browsers.find(b => fs.existsSync(b));
+  const exe = process.platform === "win32" ? findBrowser() : "";
   const [cmd, args] = exe ? [exe, [`--app=${APP_URL}`]]
     : process.platform === "win32" ? ["cmd", ["/c", "start", "", APP_URL]]
     : [process.platform === "darwin" ? "open" : "xdg-open", [APP_URL]];
@@ -196,8 +189,8 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-// 预览：和构建走同一条路，只是 Markdown 带行号、字体用全量切片
-function renderPreview({ path: rel, kind, folder, data, body }) {
+// 编辑器里的内容 → 解析好的文章 + 渲染页面要用的 ctx。预览和导出共用；和构建走同一条路，只是字体用全量切片
+function preparePost({ path: rel, kind, folder, data, body }, markdown) {
   const warnings = [];
   const taxonomy = loadTaxonomy();
   const fields = { ...data, title: data.title || (kind === "problem" ? "" : "（未命名）") };   // 杂题可以不写标题
@@ -212,10 +205,16 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
     postRel = kind === "diary" ? name : `${folder}/${name}`;
   }
   const { kb, ext } = freshKnowledge(warnings);
-  const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown: previewMd, kb });
+  const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown, kb });
   post.html = linkExternal(post.html, ext, warnings, post.where);
   post.revHtml = linkExternal(post.revHtml, ext, warnings, post.where);
   const ctx = { ...base, taxonomy, bySlug, problems, warnings, kb, ext, publicKb: base.publicKb || new Set(), assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
+  return { post, ctx, kb, ext, warnings };
+}
+
+// 预览：Markdown 带行号
+function renderPreview(input) {
+  const { post, ctx, kb, ext, warnings } = preparePost(input, previewMd);
   const html = postPage(post, ctx);
   // 构建警告以「content/…/xxx.md：」开头，后台里去掉文件名
   const clean = w => w.replace(/^content\/[^：]*：/, "");
@@ -232,6 +231,31 @@ function renderPreview({ path: rel, kind, folder, data, body }) {
     ...refHints(post.xrefs, kb, ext),
     targets: [...post.targets].map(([id, t]) => ({ id, kind: t.kind, label: t.label, explicit: !!t.explicit })),
   };
+}
+
+// 导出 PDF（admin-pdf.mjs）：导出页和做好的文件只放在内存里，留最近 3 份
+//   { options: { steps, appendix } }，其余和预览一样；没保存的内容、草稿也能导出
+const exportsById = new Map();
+const exportMd = createMarkdown();
+async function exportPdf({ options = {}, ...input }) {
+  const { post, ctx, kb, ext } = preparePost(input, exportMd);
+  ctx.assets.app = `${BASE}export.js`;
+  const id = crypto.randomUUID();
+  const job = {
+    html: exportPage(postPage(post, ctx), { base: BASE, options, appendixHtml: options.appendix ? appendix(post.html, { kb, ext }) : "" }),
+    name: pdfName(post), done: false, error: "", notes: [], pdf: null,
+  };
+  exportsById.set(id, job);
+  for (const [old] of [...exportsById].filter(([, j]) => j.pdf).slice(0, -2)) exportsById.delete(old);   // 正在做的不清
+  try {
+    job.pdf = await printPdf(`http://127.0.0.1:${PORT}${BASE}export/${id}/`);
+    if (job.error || !job.done) throw new Error(`排版没有完成：${job.error || "页面脚本没有跑完"}`);
+  } catch (err) {
+    exportsById.delete(id);
+    throw err;
+  }
+  const bad = new Set(post.mathErrors.map(e => `${e.line}:${e.message}`)).size;
+  return { url: `${BASE}export/${id}/file`, name: job.name, size: job.pdf.length, notes: [...(bad ? [`有 ${bad} 处公式或插图写错了，PDF 里也是错的`] : []), ...job.notes] };
 }
 
 // 知识库每次重新读（条目改了马上看得到）；别的文章的块、公开的条目用最近一次完整构建的结果
@@ -439,6 +463,7 @@ const API = {
     return out;
   },
   "POST publish": body => publish(body),
+  "POST export/pdf": body => exportPdf(body),
   // 工具栏菜单里的示例
   "GET tool-samples": () => Object.fromEntries(SAMPLE_TEX.map(tex => [tex, katex.renderToString(tex, { output: "html", strict: false, throwOnError: false })])),
   // 画板的草图（只在本机）
@@ -550,6 +575,23 @@ const server = http.createServer(async (req, res) => {
     if (pathname === `${BASE}figures/`) {
       return send(res, 200, TYPES[".html"], figureSheetPage({ katexCss: base.assets.katexCss, appJs: base.assets.app, base: BASE }));
     }
+    // 导出：export/<id>/ 是给无头浏览器打印的页面，done 是它排完版的回报，file 是做好的 PDF
+    const exp = pathname.startsWith(`${BASE}export/`) && /^([\w-]+)\/(done|file)?$/.exec(pathname.slice(BASE.length + 7));
+    if (exp) {
+      const job = exportsById.get(exp[1]);
+      if (!job) return send(res, 404, TYPES[".txt"], "这份导出已经清掉了，请重新导出");
+      if (exp[2] === "done") {
+        job.done = true;
+        job.error = url.searchParams.get("error") || "";
+        job.notes = JSON.parse(decodeURIComponent(req.headers["x-notes"] || "%5B%5D"));
+        return send(res, 200, TYPES[".txt"], "ok");
+      }
+      if (exp[2] !== "file") return send(res, 200, TYPES[".html"], job.html);
+      if (!job.pdf) return send(res, 404, TYPES[".txt"], "PDF 还没做好");
+      res.setHeader("Content-Disposition", `attachment; filename="export.pdf"; filename*=UTF-8''${encodeURIComponent(job.name).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16))}`);
+      return send(res, 200, "application/pdf", job.pdf);
+    }
+    if (pathname === `${BASE}export.css` || pathname === `${BASE}export.js`) return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));
     if (pathname === `${BASE}admin.css` || pathname === `${BASE}board.css` || pathname === `${BASE}preview.js` || pathname === `${BASE}icon.ico`) {
       return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));
     }

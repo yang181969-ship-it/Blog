@@ -102,6 +102,10 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   跨了 `&`、`\\` 的一格一格改。改了跑 `npm run test:writing`。
   常用命令（补全时排前面）在 `admin/latex-commands.js`，KaTeX 认识的全部命令和中文说明在 `admin/latex-catalog.js`（格式写在文件开头；`npm run test:writing` 会和 KaTeX 源码对照，漏了就报错）；代码表页面 `/cheatsheet/` 由 `scripts/admin-cheatsheet.mjs` 生成，改了要重启后台。
 
+- 导出 PDF（后台「导出」，`scripts/admin-pdf.mjs`）：用本机 Chrome / Edge 无头打印 `postPage` 的页面，A4 白底。样式 `admin/export.css`，
+  页面脚本 `admin/export.js` 代替 `app.js`：先把 `@media print` 当屏幕样式用（量到的就是纸上的尺寸），再把作图动画展开成一步一格、
+  按行裁掉上下空白、推开压住的标签，把放不下的公式和表格缩小；站内链接补全域名。选项：动图展开 / 只要成图，引用的条目只留名称 / 附在文末。
+  导出的是编辑器里的内容，不写文件；附录会带上还没公开的条目，只在本机生成。改了以后把有动图、长公式的几篇各导一份看看。
 - 修订记录（`scripts/revisions.mjs`）：文件头的 `revisions:` 下面一行一条 `  - 2026-12-21 改了什么`，`更正：` 开头的标出「更正」；说明里可以写公式和 `[[引用]]`。
   「修订于」取最新一条的日期（只有旧写法 `updated` 时用它，但不能点），点开在右侧栏看（`#rev-tpl`）；没有修订的文章不显示。
   说明由用户写，不从 Git 生成；只记内容上的改动，排版和加链接不记。后台点「＋ 修订说明」加一行今天的。

@@ -443,6 +443,11 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
 .modal .good { color: var(--ok); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .modal--wide { width: min(680px, 94vw); }
+.export-set { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 14px; padding: 0; border: 0; font-size: 14px; }
+.export-set[hidden] { display: none; }
+.export-set legend { margin-bottom: 6px; padding: 0; color: var(--muted); font-size: 13px; }
+.export-set label { display: inline-flex; align-items: center; gap: 6px; }
+.export-set input { accent-color: var(--ink); }
 
 /* ----- 无用图片列表 ----- */
 .imgs { max-height: min(52vh, 460px); overflow: auto; margin: 8px 0 4px; padding: 0; list-style: none; border-radius: var(--radius); background: var(--field); }
