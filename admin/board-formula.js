@@ -149,7 +149,7 @@ function tex(n) {
     case "id": return idTex(n.v);
     case "neg": return "-" + (plus(n.a) ? par(tex(n.a)) : tex(n.a));
     case "prop": return `${tex(n.a)}.${n.k}`;
-    case "tuple": return par(`${tex(n.a)}, ${tex(n.b)}`);
+    case "tuple": return par([n.a, n.b, n.c].filter(Boolean).map(a => tex(a)).join(", "));
     case "call": {
       const a = n.args.map(tex).join(", ");
       if (n.f === "sqrt") return `\\sqrt{${a}}`;

@@ -61,6 +61,11 @@ export const FIGURE_DOCS = [
     { sig: "on(f, 1.5)、near(c, (1, 2))", note: "曲线上的点。函数图像写横坐标；方程曲线写「离哪儿最近」。在画板里可以沿着曲线拖动。", pre: "view -3 3 -1.8 1.8\nf(x) = x^2/2 - 1 {blue}\nc: x^2/4 + y^2 = 1", code: "P = on(f, 1.5) {red}\nQ = near(c, (-1, 2)) {red}" },
     { sig: "tangent(P, f)", note: "过曲线上的点 $P$ 作切线。$f$ 也可以是圆或方程曲线。", pre: "view -2.5 2.5 -1 2.5\naxes\nf(x) = x^2/2 {blue}\nP = on(f, 1)", code: "t = tangent(P, f) {red}" },
   ]],
+  ["空间图形", "点写三个坐标，按固定的视角画到纸面上。能用的是线段、射线、弧、多边形、文字、中点这些；要量距离和角度的作法（圆、垂线、旋转）不能用。被挡住的线自己加 `dashed`。画板不支持。", [
+    { sig: "A = (x, y, z)", note: "空间里的点。`A.x`、`A.y`、`A.z` 是坐标，点可以相加、数乘。", pre: "O = (0, 0, 0)", code: "A = (1, 1, 1) {red}\nB = (1, 1, 0)\nseg(O, A) {red}\nseg(O, B)\nseg(A, B) {dashed}" },
+    { sig: "space 30deg 25deg", note: "视角：先从 $x$ 轴往 $y$ 轴转多少，再往上抬多少。写在空间的点前面，不写就是这两个数。", code: "space 40deg 35deg\nO = (0, 0, 0) {nolabel}\nseg(O, (1, 0, 0)) {red arrow}\nseg(O, (0, 1, 0)) {green arrow}\nseg(O, (0, 0, 1)) {blue arrow}" },
+    { sig: "arc(O, A, B)", note: "空间里的弧：在 $OAB$ 平面内，从 $A$ 转到 $OB$ 的方向，走小于 $180^\\circ$ 的一边。加 `arrow` 表示转动的方向。", pre: "O = (0, 0, 0)\nA = (1, 0, 0) {nolabel}\nB = (0, 1, 0) {nolabel}\nseg(O, A)\nseg(O, B)", code: "arc(O, A, B) {red arrow}" },
+  ]],
   ["文字与尺寸", "文字里的公式写在 `$…$` 里。", [
     { sig: 'text(P, "文字")', note: "在点 $P$ 的位置写字，默认居中；可以加 `pos`。", pre: TRI, code: 'text(centroid(A, B, C), "$S=12$")' },
     { sig: 'dim(A, B, d, "$a$")', note: "标 $AB$ 的长度。尺寸线平移 $d$：正数在 $A\\to B$ 的左边，负数在右边。", pre: "A = (-1, 0)\nB = (1, 0)\nseg(A, B) {thick}", code: 'dim(A, B, -0.3, "$a$")' },
@@ -72,6 +77,7 @@ export const FIGURE_DOCS = [
   ["样式", "写在行末的 `{…}` 里，可以写几个，用空格分开。", [
     { sig: "red blue green orange purple yellow gray ink", note: "颜色，明暗两种纸上自动换成合适的深浅。`ink` 是文字的颜色。", pre: "O = (0, 0) {hide}", code: "circle(O, 1) {red}\ncircle(O, 1.2) {orange}\ncircle(O, 1.4) {yellow}\ncircle(O, 1.6) {green}\ncircle(O, 1.8) {blue}\ncircle(O, 2) {purple}\ncircle(O, 2.2) {gray}\ncircle(O, 2.4) {ink}" },
     { sig: "thick thin dashed dotted faint", note: "粗线、细线、虚线、点线、淡色辅助线。", code: "seg((0, 4), (4, 4)) {thick}\nseg((0, 3), (4, 3)) {thin}\nseg((0, 2), (4, 2)) {dashed}\nseg((0, 1), (4, 1)) {dotted}\nseg((0, 0), (4, 0)) {faint}" },
+    { sig: "arrow", note: "末端带箭头：线段、射线、弧、曲线。向量写 `seg(A, B) {arrow}`。", pre: "O = (0, 0)", code: "seg(O, (2, 1)) {red arrow}\narc(O, (1, 0), (0, 1)) {blue arrow}" },
     { sig: "fill=green/0.2", note: "填色和透明度（0 到 1）。圆、多边形、曲线都可以。", pre: "O = (0, 0)", code: "circle(O, 1) {green fill=green/0.2}" },
     { sig: "hide", note: "只参加计算，不画出来。", pre: "A = (-1, 0)\nB = (1, 0)", code: "C = rotate(B, A, 60deg) {hide}\npolygon(A, B, C)" },
   ]],

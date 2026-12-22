@@ -15,6 +15,9 @@
 //   size 60%                       图的宽度（占正文宽度的比例）
 //   f(x) = x^2 - a x, -1 <= x <= 3    函数：画出图像，f(2) 是函数值；范围可以不写（画满画面）
 //   c: x^2/4 + y^2 = 1             方程曲线（c: 是名字，可以不起）；直线和圆的方程作出来就是直线和圆
+//   space 30deg 25deg             空间图形的视角：从 x 轴往 y 轴转多少看过去、从水平面往上抬多少（不写就是这两个数）
+//   A = (1, 2, 3)                  空间里的点，平行投影到纸面；线段、多边形、文字、弧照常写
+//   seg(O, A) {arrow}              末端带箭头（线段、射线、弧、曲线）
 //   # 注释
 // ============================================================
 
@@ -113,7 +116,13 @@ export function parseExpr(src, isNum = () => false) {
     }
     if (tk.t === "op" && tk.v === "(") {
       const a = range();
-      if (peek(",")) { p++; const b = range(); eat(")"); return { t: "tuple", a, b }; }
+      if (peek(",")) {
+        p++;
+        const b = range();
+        if (peek(",")) { p++; const c = range(); eat(")"); return { t: "tuple", a, b, c }; }
+        eat(")");
+        return { t: "tuple", a, b };
+      }
       eat(")");
       return { ...a, paren: true };
     }
@@ -133,6 +142,30 @@ export function parseExpr(src, isNum = () => false) {
 // ---------- 几何 ----------
 const pt = (x, y) => ({ t: "pt", x, y });
 const isPt = v => v && v.t === "pt";
+// ---------- 空间 ----------
+// 空间里的点也是 pt：x、y 是投影到纸面的位置，p3 是真正的坐标。平行投影是线性的，点的加减、数乘、中点、比例点照样对；
+// 要量距离、角度的作法（圆、垂线、旋转……）在投影上不对，SPACE_OK 以外的函数遇到空间点就报错
+const camera = (az, el) => ({
+  right: [-Math.sin(az), Math.cos(az), 0],
+  up: [-Math.sin(el) * Math.cos(az), -Math.sin(el) * Math.sin(az), Math.cos(el)],
+});
+const dot3 = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+const pt3 = (p3, cam) => ({ t: "pt", x: dot3(p3, cam.right), y: dot3(p3, cam.up), p3, cam });
+// k a + m b
+const comb = (a, k, b, m) => a.p3 && b.p3 ? pt3(a.p3.map((v, i) => k * v + m * b.p3[i]), a.cam) : pt(k * a.x + m * b.x, k * a.y + m * b.y);
+const in3 = v => isPt(v) ? !!v.p3 : isLin(v) ? !!v.a.p3 : Array.isArray(v) ? v.some(in3) : false;
+const SPACE_OK = new Set(["mid", "line", "seg", "ray", "arc", "polygon", "text", "centroid", "dist", "on"]);
+// 空间里的弧：在 OAB 平面内，从 A 转到 OB 的方向，走小于 180° 的那一边
+function arc3(O, A, B) {
+  const u = A.p3.map((v, i) => v - O.p3[i]), v = B.p3.map((q, i) => q - O.p3[i]), r = Math.hypot(...u), k = dot3(u, v) / (r * r);
+  const w = v.map((q, i) => q - k * u[i]), h = Math.hypot(...w);
+  if (!(r > 1e-9) || !(h > 1e-9)) fail("arc 的三个点在一条直线上，定不出平面");
+  const end = Math.atan2(h, k * r), n = 48;
+  return { t: "curve", closed: false, parts: [Array.from({ length: n + 1 }, (_, i) => {
+    const a = end * i / n;
+    return pt3(O.p3.map((o, j) => o + Math.cos(a) * u[j] + Math.sin(a) * r / h * w[j]), O.cam);
+  })] };
+}
 const isLin = v => v && (v.t === "line" || v.t === "seg" || v.t === "ray");
 const isCirc = v => v && (v.t === "circ" || v.t === "arc");
 const sub = (a, b) => pt(a.x - b.x, a.y - b.y);
@@ -225,7 +258,7 @@ const MATH = {
 const FUNCS = {
   point: (x, y) => pt(needNum(x), needNum(y)),
   polar: (r, th) => pt(needNum(r) * Math.cos(needNum(th)), r * Math.sin(th)),
-  mid: (A, B) => pt((needPt(A).x + needPt(B).x) / 2, (A.y + B.y) / 2),
+  mid: (A, B) => comb(needPt(A), 0.5, needPt(B), 0.5),
   line: (A, B) => lineThrough(needPt(A), needPt(B)),
   seg: (A, B) => lineThrough(needPt(A), needPt(B), "seg"),
   ray: (A, B) => lineThrough(needPt(A), needPt(B), "ray"),
@@ -237,6 +270,7 @@ const FUNCS = {
   },
   // arc(O, A, B)：以 O 为圆心、从 A 逆时针画到 OB 方向（半径 OA）
   arc(O, A, B) {
+    if ([O, A, B].every(p => isPt(p) && p.p3)) return arc3(O, A, B);
     const r = dist(needPt(O), needPt(A));
     const a0 = Math.atan2(A.y - O.y, A.x - O.x);
     let a1 = Math.atan2(needPt(B).y - O.y, B.x - O.x);
@@ -277,7 +311,7 @@ const FUNCS = {
     if (isEquation(f)) fail("方程曲线上的点写 near(曲线, (x, y))");
     if (isCirc(f)) return pt(f.c.x + f.r * Math.cos(t), f.c.y + f.r * Math.sin(t));
     needLin(f);
-    return pt(f.a.x + t * (f.b.x - f.a.x), f.a.y + t * (f.b.y - f.a.y));
+    return comb(f.a, 1 - t, f.b, t);
   },
   // near(c, (1, 2))：曲线（线、圆也行）上离 (1, 2) 最近的点；画板里可以沿着曲线拖
   near(f, P) {
@@ -327,10 +361,10 @@ const FUNCS = {
   },
   circumcenter: (A, B, C) => circumcenter(needPt(A), needPt(B), needPt(C)),
   orthocenter(A, B, C) { const O = circumcenter(needPt(A), needPt(B), needPt(C)); return pt(A.x + B.x + C.x - 2 * O.x, A.y + B.y + C.y - 2 * O.y); },
-  centroid: (A, B, C) => pt((needPt(A).x + needPt(B).x + needPt(C).x) / 3, (A.y + B.y + C.y) / 3),
+  centroid: (A, B, C) => comb(comb(needPt(A), 0.5, needPt(B), 0.5), 2 / 3, needPt(C), 1 / 3),
   rotate(P, O, th) { const v = rot(sub(needPt(P), needPt(O)), needNum(th)); return pt(O.x + v.x, O.y + v.y); },
   reflect(P, l) { const F = FUNCS.foot(P, l); return pt(2 * F.x - P.x, 2 * F.y - P.y); },
-  dist: (A, B) => dist(needPt(A), needPt(B)),
+  dist: (A, B) => needPt(A).p3 && needPt(B).p3 ? Math.hypot(...A.p3.map((v, i) => v - B.p3[i])) : dist(A, B),
   polygon: (...args) => {
     const pts = args.flat(Infinity);
     if (pts.length < 2 || !pts.every(isPt)) fail("polygon 需要至少两个点");
@@ -359,6 +393,7 @@ export const EQ = /^(?:([A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)?'*)\s*:\s*(?=.*=)|
 export function evaluate(src) {
   const errors = [], items = [], captions = [], free = [];
   const vars = new Map(), loopVars = new Set();
+  let cam = null;   // 空间图形的视角：space 写的，或者第一次用到空间点时的默认值
   const opts = { view: null, size: null, axes: null, scenes: [] };
   let step = 0, order = 0;
   const lines = src.replace(/\r/g, "").split("\n");
@@ -389,9 +424,9 @@ export function evaluate(src) {
     if (typeof a === "number" && typeof b === "number") {
       return op === "+" ? a + b : op === "-" ? a - b : op === "*" ? a * b : op === "/" ? a / b : a ** b;
     }
-    if (isPt(a) && isPt(b) && (op === "+" || op === "-")) return op === "+" ? pt(a.x + b.x, a.y + b.y) : sub(a, b);
-    if (op === "*" && typeof a === "number" && isPt(b)) return pt(a * b.x, a * b.y);
-    if ((op === "*" || op === "/") && isPt(a) && typeof b === "number") return op === "*" ? pt(a.x * b, a.y * b) : pt(a.x / b, a.y / b);
+    if (isPt(a) && isPt(b) && (op === "+" || op === "-")) return comb(a, 1, b, op === "+" ? 1 : -1);
+    if (op === "*" && typeof a === "number" && isPt(b)) return comb(b, a, b, 0);
+    if ((op === "*" || op === "/") && isPt(a) && typeof b === "number") return comb(a, op === "*" ? b : 1 / b, a, 0);
     fail(`不能对这两样东西做「${op}」`);
   }
   function ev(n, local) {
@@ -399,12 +434,15 @@ export function evaluate(src) {
       case "num": return n.v;
       case "str": return n.v;
       case "id": return local && n.v in local ? local[n.v] : lookup(n.v);
-      case "neg": { const a = ev(n.a, local); return typeof a === "number" ? -a : isPt(a) ? pt(-a.x, -a.y) : fail("不能取负"); }
+      case "neg": { const a = ev(n.a, local); return typeof a === "number" ? -a : isPt(a) ? comb(a, -1, a, 0) : fail("不能取负"); }
       case "bin": return arith(n.op, ev(n.a, local), ev(n.b, local));
-      case "tuple": return pt(needNum(ev(n.a, local)), needNum(ev(n.b, local)));
+      case "tuple":
+        if (n.c) return pt3([n.a, n.b, n.c].map(a => needNum(ev(a, local))), cam ||= camera(30 * CONSTS.deg, 25 * CONSTS.deg));
+        return pt(needNum(ev(n.a, local)), needNum(ev(n.b, local)));
       case "list": return n.items.map(i => ev(i, local));
       case "prop": {
         const a = ev(n.a, local);
+        if (isPt(a) && a.p3 && "xyz".includes(n.k)) return a.p3["xyz".indexOf(n.k)];
         if (isPt(a) && (n.k === "x" || n.k === "y")) return a[n.k];
         if (isCirc(a) && n.k === "r") return a.r;
         if (isCirc(a) && n.k === "c") return a.c;
@@ -434,7 +472,13 @@ export function evaluate(src) {
         }
         const f = FUNCS[n.f];
         if (!f) fail(`没有「${n.f}」这个函数`);
-        return f(...n.args.map(a => ev(a, local)));
+        const args = n.args.map(a => ev(a, local));
+        if (args.some(in3)) {
+          if (!SPACE_OK.has(n.f)) fail(`${n.f} 不能用在空间里的点上（投影以后距离和角度都变了）`);
+          const pts = args.flat(Infinity).filter(isPt);
+          if (!pts.every(p => p.p3)) fail("平面的点和空间的点不能混用，三个坐标都要写");
+        }
+        return f(...args);
       }
     }
     fail("看不懂这一句");
@@ -554,7 +598,7 @@ export function evaluate(src) {
   }
 
   function runLine(text, lineNo) {
-    const kw = /^(step|view|size|axes)\b\s*(.*)$/.exec(text);
+    const kw = /^(step|view|size|axes|space)\b\s*(.*)$/.exec(text);
     if (kw) {
       const [, k, rest] = kw;
       if (k === "step") { captions.push(rest.trim()); step = captions.length; order = 0; return; }
@@ -570,6 +614,13 @@ export function evaluate(src) {
         return;
       }
       if (k === "size") { const m = /^(\d+(?:\.\d+)?)%$/.exec(rest.trim()); if (!m) fail("size 写成百分数，比如 size 60%"); opts.size = +m[1]; return; }
+      if (k === "space") {
+        if (cam) fail("space 要写在空间的点前面，只写一次");
+        const v = rest.split(/[\s,]+/).filter(Boolean).map(s => needNum(ev(parseExpr(s, isNum()))));
+        if (v.length !== 2) fail("space 要写两个角：space 30deg 25deg");
+        cam = camera(...v);
+        return;
+      }
       if (k === "axes") { const [, st] = splitStyle("x" + rest); opts.axes = { style: st, step }; return; }
     }
     const [body, style] = splitStyle(text);
@@ -596,7 +647,7 @@ export function evaluate(src) {
       vars.set(name, val);
       // 自由点：右边就是两个数（可以带负号）；记下位置，拖动时改写这里
       const lit = n => n.t === "num" || (n.t === "neg" && n.a.t === "num");
-      if (tree.t === "tuple" && lit(tree.a) && lit(tree.b) && !loopVars.size) {
+      if (tree.t === "tuple" && !tree.c && lit(tree.a) && lit(tree.b) && !loopVars.size) {
         const raw = lines[lineNo];
         const at = raw.indexOf(asg[2].trim().split("{")[0].trim());
         const m = /^\([^()]*\)/.exec(raw.slice(at));
@@ -778,15 +829,24 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
     const [c, a] = String(st.fill).split("/");
     return ` style="fill:var(--fig-${COLORS.has(c) ? c : "gray"});fill-opacity:${a ? +a : 0.22}"`;
   };
+  // 箭头：尖在 tip，朝向按末端前面一小段（6 个单位）的方向；大小按屏幕像素算，和线宽一样（--fig-k）
+  function head(line, it) {
+    const q = line.map(p => [X(p.x), Y(p.y)]), [tx, ty] = q[q.length - 1];
+    let from = q[0];
+    for (let i = q.length - 2; i >= 0; i--) if (Math.hypot(tx - q[i][0], ty - q[i][1]) >= 6) { from = q[i]; break; }
+    const a = f2(Math.atan2(ty - from[1], tx - from[0]) * 180 / Math.PI);
+    return `<path class="${cls(it.style, "head")}" d="M1 0L-8.5 -3.6L-6.4 0L-8.5 3.6Z" style="transform:translate(${tx}px,${ty}px) rotate(${a}deg) scale(var(--fig-k))" ${itemAttrs(it)}/>`;
+  }
   const itemAttrs = it => `data-s="${it.step}" data-o="${it.order}"`;
 
   for (const it of items) {
     const { obj: o, style: st } = it;
-    let d = null, L = 0, kind = o.t;
+    let d = null, L = 0, kind = o.t, path = null;   // path：带箭头时用，从头到尾的点
     if (o.t === "seg" || o.t === "line" || o.t === "ray") {
       const ends = o.t === "seg" ? [o.a, o.b] : clip(o);
       if (!ends) continue;
       d = `M${P(ends[0])}L${P(ends[1])}`;
+      path = ends;
       L = dist(ends[0], ends[1]) * s;
       geom.push({ t: "seg", a: [X(ends[0].x), Y(ends[0].y)], b: [X(ends[1].x), Y(ends[1].y)] });
     } else if (o.t === "circ") {
@@ -800,6 +860,7 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
       d = `M${P(at(o.a0))}A${R} ${R} 0 ${o.a1 - o.a0 > Math.PI ? 1 : 0} 0 ${P(at(o.a1))}`;
       L = (o.a1 - o.a0) * o.r * s;
       kind = o.mark ? "mark" : "arc";
+      path = Array.from({ length: 49 }, (_, i) => at(o.a0 + (o.a1 - o.a0) * i / 48));
       geom.push({ t: "circ", c: [X(o.c.x), Y(o.c.y)], r: o.r * s, arc: [o.a0, o.a1] });
     } else if (o.t === "poly") {
       d = `M${o.pts.map(P).join("L")}Z`;
@@ -809,6 +870,7 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
       const parts = sampleCurve(o, scene.view);
       if (!parts.length) continue;
       d = parts.map(q => `M${q.map(P).join("L")}`).join("") + (o.closed ? "Z" : "");
+      if (!o.closed) path = parts[parts.length - 1];
       L = parts.reduce((acc, q) => acc + q.reduce((a2, p, i) => i ? a2 + dist(p, q[i - 1]) : 0, 0), 0) * s;
       if (parts.reduce((n, q) => n + q.length, 0) < 1500) {
         parts.forEach(q => q.forEach((p, i) => { if (i) geom.push({ t: "seg", a: [X(q[i - 1].x), Y(q[i - 1].y)], b: [X(p.x), Y(p.y)] }); }));
@@ -835,7 +897,7 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
         labels.push({ it, x: X((o.a.x + o.b.x) / 2), y: Y((o.a.y + o.b.y) / 2), text: o.s, st, dir: [v[0] / m, v[1] / m] });
       }
     }
-    if (d) shapes.push({ it, html: `<path class="${cls(st, kind)}" d="${d}" data-len="${f2(L)}" ${itemAttrs(it)}${fillStyle(st)}/>`, fill: !!st.fill });
+    if (d) shapes.push({ it, html: `<path class="${cls(st, kind)}" d="${d}" data-len="${f2(L)}" ${itemAttrs(it)}${fillStyle(st)}/>${st.arrow && path ? head(path, it) : ""}`, fill: !!st.fill });
   }
 
   // 坐标轴

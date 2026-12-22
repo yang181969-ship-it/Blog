@@ -251,6 +251,41 @@ test("函数、方程写错时说清楚", () => {
   assert.match(errors[1].message, /sin\(x\)/);
 });
 
+// ---------- 空间图形、箭头 ----------
+test("空间的点：右手系的投影、加减、中点、比例点、距离", () => {
+  const { vars, errors, free } = evaluate("space 25deg 20deg\nO = (0, 0, 0)\nX = (1, 0, 0)\nY = (0, 1, 0)\nZ = (0, 0, 1)\nM = mid(X, 2Y - Z)\nQ = on(seg(X, Y), 0.25)\nd = dist(X, Y)\nh = M.z");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(free, [], "空间的点不能在预览里拖");
+  const [X, Y, Z] = ["X", "Y", "Z"].map(n => vars.get(n));
+  assert.ok(X.x < 0 && X.y < 0, "x 轴朝左下（朝读者）");
+  assert.ok(Y.x > 0 && Math.abs(Y.y) < Y.x, "y 轴朝右");
+  near(Z.x, 0); assert.ok(Z.y > 0, "z 轴朝上");
+  assert.ok(X.x * Y.y - X.y * Y.x > 0, "从上面看，x 转到 y 是逆时针：右手系");
+  assert.deepEqual(vars.get("M").p3, [0.5, 1, -0.5]);
+  assert.deepEqual(vars.get("Q").p3, [0.75, 0.25, 0]);
+  near(vars.get("d"), Math.SQRT2);
+  near(vars.get("h"), -0.5);
+});
+test("空间的弧：在 OAB 平面里，半径不变，从 A 到 OB 的方向", () => {
+  const { vars, errors } = evaluate("O = (1, 1, 1)\nA = (3, 1, 1)\nB = (1, 2, 2)\na = arc(O, A, B)");
+  assert.deepEqual(errors, []);
+  const pts = vars.get("a").parts[0].map(p => p.p3.map(v => v - 1));
+  for (const p of pts) { near(Math.hypot(...p), 2); near(p[1], p[2]); }
+  assert.deepEqual(pts[0], [2, 0, 0]);
+  near(pts.at(-1)[0], 0); near(pts.at(-1)[1], Math.SQRT2);
+});
+test("空间的点用在平面作法里、和平面的点混用、space 写晚了：报错", () => {
+  const { errors } = evaluate("O = (0, 0, 0)\nA = (1, 0, 0)\nP = (1, 1)\ncircle(O, A)\nseg(O, P)\nspace 1 1\narc(O, A, 2A)");
+  assert.deepEqual(errors.map(e => e.line), [4, 5, 6, 7]);
+});
+test("箭头：线段、弧、空间的弧都有，朝向对；没写 arrow 的没有", () => {
+  const heads = code => [...renderFigure(code, { katex }).html.matchAll(/fe-head[^>]*rotate\(([-\d.]+)deg\)/g)].map(m => +m[1]);
+  assert.deepEqual(heads("view -2 2 -2 2\nseg((0, 0), (0, 1)) {arrow}\nseg((0, 0), (1, 0))"), [-90]);
+  const [a] = heads("view -2 2 -2 2\narc((0, 0), (1, 0), (0, 1)) {arrow}");
+  assert.ok(Math.abs(Math.abs(a) - 180) < 5, `逆时针的弧到顶上时朝左：${a}`);
+  assert.equal(heads("O = (0, 0, 0)\narc(O, (1, 0, 0), (0, 1, 0)) {arrow}\npolygon((0, 0, 0), (1, 0, 0), (0, 1, 0)) {arrow}").length, 1);
+});
+
 // ---------- 作图速查（admin/figure-docs.js）：例子都能画，函数、样式没有漏 ----------
 test("作图速查：每个例子都画得出来", () => {
   for (const [, , items] of FIGURE_DOCS) {
@@ -259,7 +294,7 @@ test("作图速查：每个例子都画得出来", () => {
 });
 test("作图速查：每个函数、颜色、线型都写到了", () => {
   const all = FIGURE_DOCS.flatMap(([, , items]) => items.map(e => `${e.sig}\n${e.note}\n${e.code}`)).join("\n");
-  const missing = [...FUNC_NAMES, ...MATH_NAMES, ...COLORS, "dashed", "dotted", "thin", "thick", "faint", "hide", "nolabel", "step", "view", "size", "axes"]
+  const missing = [...FUNC_NAMES, ...MATH_NAMES, ...COLORS, "dashed", "dotted", "thin", "thick", "faint", "hide", "nolabel", "step", "view", "size", "axes", "space", "arrow"]
     .filter(n => !new RegExp(`(^|[^A-Za-z])${n}(?![A-Za-z0-9])`).test(all));
   assert.deepEqual(missing, []);
 });

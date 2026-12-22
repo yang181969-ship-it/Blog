@@ -67,6 +67,8 @@
 .fe-dim { stroke: var(--fig-c, var(--muted)); stroke-width: calc(.85px * var(--fig-k)); }
 .fe-pt { stroke-width: calc(5.4px * var(--fig-k)); stroke-opacity: 1; }
 .fe-pt.f-faint { stroke-width: calc(3.6px * var(--fig-k)); }
+.fe-head { fill: var(--fig-c, var(--fig-ink)); stroke: none; }
+.fe-head.f-faint { fill: var(--fig-c, var(--muted)); fill-opacity: .5; }
 .fe-axis, .fe-tick { stroke: var(--muted); stroke-width: calc(1px * var(--fig-k)); }
 
 .fig-labels { position: absolute; inset: 0; pointer-events: none; }
