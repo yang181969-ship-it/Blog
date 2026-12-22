@@ -90,11 +90,23 @@ const FIXES = [
   ["$$\n\\begin{cases}\n  x=1,\\\\ \n  \\\\ \n  y=2,\\\\\n  z=3.\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2,\\\\[4pt]\n  z=3.\n\\end{cases}\n$$"],
   ["$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  \\\\[4pt]\n  y=2,\\\\[8pt]\n  \\\\\n  z=3.\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2,\\\\[8pt]\n  z=3.\n\\end{cases}\n$$"],
   ["$\\begin{cases}a\\\\b\\end{cases}$ 和 $\\begin{rcases}a\\\\[0,1)\\end{rcases}$", "$\\begin{cases}a\\\\[4pt]b\\end{cases}$ 和 $\\begin{rcases}a\\\\[4pt][0,1)\\end{rcases}$"],
-  ["$$\n\\begin{cases}\n  A=\\begin{pmatrix}a\\\\b\\end{pmatrix},\\\\\n  \\substack{i\\\\j}\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  A=\\begin{pmatrix}a\\\\b\\end{pmatrix},\\\\[4pt]\n  \\substack{i\\\\j}\n\\end{cases}\n$$"],
+  ["$$\n\\begin{cases}\n  A=\\begin{pmatrix}a\\\\b\\end{pmatrix},\\\\\n  \\substack{i\\\\j}\n\\end{cases}\n$$", "$$\n\\begin{cases}\n  A=\\begin{bmatrix}a\\\\b\\end{bmatrix},\\\\[4pt]\n  \\substack{i\\\\j}\n\\end{cases}\n$$"],
   ["$$\n  \\begin{aligned}\nx&=1\n  \\end{aligned}\n$$", "$$\n\\begin{aligned}\n  x&=1\n\\end{aligned}\n$$"],
   ["$$\n\\begin{aligned}\nA&=\\begin{cases}\n1\\\\\n0\n\\end{cases}\n\\end{aligned}\n$$",
     "$$\n\\begin{aligned}\n  A&=\\begin{cases}\n    1\\\\[4pt]\n    0\n  \\end{cases}\n\\end{aligned}\n$$"],
   ["$\\mathrm{d}x$ 与 $\\cdot\\mathrm{e}^x$ 与 $2\\mathrm{i}$", "$dx$ 与 $\\cdot e^x$ 与 $2i$"],
+  ["$f(\\mathrm{i})$ 与 $(\\mathrm{i})^2$", "$f(i)$ 与 $(i)^2$"],
+  // 编号：以前被改坏的 (i) 改回来
+  ["$(i)$ 甲\n$(\\mathrm{ii})$ 乙", "$(\\mathrm{i})$ 甲\n$(\\mathrm{ii})$ 乙"],
+  // 矩阵：括号、粗体范围、转置、\det
+  ["$$\n\\begin{pmatrix}\n  a&b\\\\\n  c&d\n\\end{pmatrix}\n$$", "$$\n\\begin{bmatrix}\n  a&b\\\\\n  c&d\n\\end{bmatrix}\n$$"],
+  ["$\\begin{pmatrix}\\begin{pmatrix}1\\end{pmatrix}&2\\end{pmatrix}$", "$\\begin{bmatrix}\\begin{bmatrix}1\\end{bmatrix}&2\\end{bmatrix}$"],
+  ["$\\begin{pmatrix*}[r]1\\end{pmatrix*}$", "$\\begin{bmatrix*}[r]1\\end{bmatrix*}$"],
+  ["$$\nA=\\left(\\begin{matrix}a&b\\end{matrix}\\right)x\n$$", "$$\nA=\\begin{bmatrix}a&b\\end{bmatrix}x\n$$"],
+  ["$\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}$", "$\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}$"],
+  ["$\\boldsymbol{R(\\theta)}+\\boldsymbol{I_2}+T\\boldsymbol{(0)}+\\mathbf{e_{12}}$", "$\\boldsymbol{R}(\\theta)+\\boldsymbol{I}_2+T(\\boldsymbol{0})+\\mathbf{e}_{12}$"],
+  ["$\\boldsymbol{A}^T\\boldsymbol{A}^\\mathrm{T}\\boldsymbol{e}_1^{T}\\boldsymbol{B}^\\top$", "$\\boldsymbol{A}^{\\mathrm{T}}\\boldsymbol{A}^{\\mathrm{T}}\\boldsymbol{e}_1^{\\mathrm{T}}\\boldsymbol{B}^{\\mathrm{T}}$"],
+  ["$\\mathrm{det}R=\\mathrm{det}\\boldsymbol{R}$", "$\\det R=\\det\\boldsymbol{R}$"],
 ];
 
 for (const [input, expected] of FIXES) {
@@ -131,6 +143,10 @@ const HINTS = [
   ["$$\n\\{ x \\mid \\sum_{i=1}^n x_i = 1 \\}\n$$", "\\left\\{"],
   ["$$\nA=(\\begin{matrix} a & b \\\\ c & d \\end{matrix})\n$$", "\\left("],
   ["$(1+\\dfrac{1}{n})^n$", "\\left("],
+  ["$\\begin{pmatrix}1&2&3\\\\2&3&1\\end{pmatrix}$", "置换"],
+  ["$\\begin{pmatrix}1&2&\\cdots&n\\\\i_1&i_2&\\cdots&i_n\\end{pmatrix}$", "置换"],
+  ["$\\boldsymbol{R}=1$，$R=2$", "字母 R"],
+  ["$a_1+\\ldots +a_n$", "\\cdots"],
 ];
 for (const [input, needle] of HINTS) {
   test("只提示：" + input, () => {
@@ -178,7 +194,13 @@ const CLEAN = [
   "$$\n\\begin{cases}\n  x=1,\\\\[4pt]\n  y=2.\\\\\n\\end{cases}\n$$",
   "$$\n\\begin{aligned}\n  x&=1\\\\\n  \\\\\n  y&=2\n\\end{aligned}\n$$",
   "$$\nf(x)=\\begin{cases}\n  x^2, & x \\geqslant 0\\\\[4pt]\n  -x, & x < 0\n\\end{cases}\n$$",
-  "$\\begin{pmatrix}a\\\\b\\end{pmatrix}$",
+  "$\\begin{bmatrix}a\\\\b\\end{bmatrix}$ 和 $\\begin{vmatrix}a&b\\\\c&d\\end{vmatrix}$",
+  // 编号不是虚数单位、微分
+  "$(\\mathrm{i})$ 甲\n$(\\mathrm{ii})$ 乙\n$(\\mathrm{d})$ 丁\n$(\\mathrm{e})\\quad x=1$",
+  "设 $(i)$ 为下标",
+  "$\\boldsymbol{R}(\\theta)\\boldsymbol{I}_2\\boldsymbol{A}^{\\mathrm{T}}$ 和 $x^\\boldsymbol{I_2}$ 和 $5\\,\\mathrm{min}$",
+  "$a_1+\\cdots+a_n$ 和 $a_1,\\ldots,a_n$",
+  "$\\boldsymbol{S}\\in SO(3)$，$\\boldsymbol{R}\\in\\mathbb{R}^{3\\times3}$",
   // 括号大小：该用 \left 的、说不准的、普通括号在行内或 cases 里的、跨行的、区间，都不提示
   "$\\left(\\frac{a}{b}\\right)^2 + \\left(\\sqrt{2}+1\\right) + \\left(\\sum_{i\\in M}\\omega^i\\right)$",
   "$\\left.\\frac{d}{dx}f\\right|_{x=0}$ 和 $\\left(a \\bigl(b+c\\bigr)\\right)$",
@@ -221,6 +243,12 @@ test("偏好：选 \\leq、正体 d 时不改它们", () => {
   assert.equal(fixAll("$a \\leq b$，$\\mathrm{d}x$", prefs), "$a \\leq b$，$\\mathrm{d}x$");
   assert.equal(fixAll("$a<=b$", prefs), "$a\\leq b$");
   assert.equal(fixAll("$a \\le b$", prefs), "$a \\leq b$");
+});
+
+test("偏好：矩阵用圆括号时反过来改", () => {
+  const prefs = writingPreferences({ brackets: "pmatrix" });
+  assert.equal(fixAll("$\\begin{bmatrix}a\\end{bmatrix}$", prefs), "$\\begin{pmatrix}a\\end{pmatrix}$");
+  assert.equal(writingPreferences({}).brackets, "bmatrix");
 });
 
 test("偏好：关掉标点、空格检查后不再提示", () => {

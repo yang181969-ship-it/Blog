@@ -1522,9 +1522,9 @@ function renderList() {
 const confirmLeave = () => !dirty() || confirm(`当前${doc.kind === "entry" ? "条目" : "文章"}有未保存的修改，要放弃这些修改吗？`);
 
 // ----- 知识库 -----
-let kbList = { available: true, entries: [], missing: [] };
+let kbList = { available: true, entries: [], missing: [], blocks: [] };
 async function loadKb() {
-  try { kbList = await api("kb"); } catch (err) { kbList = { available: false, error: err.message, entries: [], missing: [] }; }
+  try { kbList = await api("kb"); } catch (err) { kbList = { available: false, error: err.message, entries: [], missing: [], blocks: [] }; }
   const keep = [$("#kb-discipline").value, $("#kb-kind").value];
   $("#kb-discipline").innerHTML = `<option value="">全部学科</option>` + options(taxonomy.disciplines);
   $("#kb-kind").innerHTML = `<option value="">全部类型</option>` + options(KB_KINDS);
@@ -1561,8 +1561,16 @@ function renderKbList() {
       <span class="t">${esc(e.title)}</span><span class="d">${esc(KB_KINDS[e.kind] || e.kind)}</span>
       <span class="c"><span>${esc(taxonomy.disciplines[e.discipline] || e.discipline)} · ${esc(e.id)} · ${refs}</span>${tags}</span></button>`;
   };
+  // 文章里写了名称的定义、引理、定理：点了打开原文那一行。引理归在「定理」里
+  const kindOf = b => b.type === "definition" ? "definition" : "theorem";
+  const blocks = kbList.blocks.filter(b => (!q || [b.name, b.title, b.id].some(hit)) && (!d || b.discipline === d) && (!k || kindOf(b) === k));
+  const same = new Map();
+  for (const b of kbList.blocks) same.set(b.name, (same.get(b.name) || 0) + 1);
+  const blocksHtml = blocks.length ? `<h3 title="已发布文章里的，可以直接写 [[名称]] 引用；新建同名条目后以条目为准">文章中的定义、定理（${blocks.length}）</h3>` + blocks.map(b =>
+    `<button type="button" class="post" data-open="${esc(b.path)}" data-line="${b.line}"><span class="t">${esc(b.name)}</span><span class="d">${esc(b.label)}</span>
+      <span class="c"><span>${esc(b.title)}</span>${same.get(b.name) > 1 ? '<span class="tag changed">重名</span>' : ""}</span></button>`).join("") : "";
   box.innerHTML = todoHtml + (shown.length ? `<h3>条目（${shown.length}）</h3>${shown.map(item).join("")}`
-    : `<p class="empty">${q || d || k ? "没有匹配的条目" : "还没有条目"}</p>`);
+    : `<p class="empty">${q || d || k ? "没有匹配的条目" : "还没有条目"}</p>`) + blocksHtml;
 }
 
 function setTab(tab) {

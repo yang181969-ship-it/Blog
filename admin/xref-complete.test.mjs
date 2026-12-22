@@ -56,6 +56,17 @@ test("没写 id 的块：本文的改这一篇，别的文章的交给服务器�
   assert.equal(items.find(i => i.insert === "#lem-div").make, null);
 });
 
+test("别的文章里的定义：名称不重复时写名称，重复时写 slug#id", () => {
+  const def = (slug, name, id = "") => ({ kind: "blog", slug, title: slug, path: slug, blocks: [{ type: "definition", n: 1, name, label: "定义 1", id, newId: id ? "" : "def-1" }] });
+  const find = (posts, q, entries = []) => refItems({ entries, posts }, { slug: "me", body: "", headings: [] }).filter(i => i.keys[0] === q);
+  const [one] = find([def("a", "旋转变换")], "旋转变换");
+  assert.equal(one.insert, "旋转变换");
+  assert.equal(one.make, null, "按名称引用不用给原文补 id");
+  assert.deepEqual(find([def("a", "旋转变换"), def("b", "旋转变换", "rot")], "旋转变换").map(i => i.insert), ["a#def-1", "b#rot"]);
+  assert.equal(find([{ ...def("a", "整除"), path: "content/notes/tools/a.md" }], "整除")[0].insert, "a#def-1", "讲写法的文章里是举例");
+  assert.equal(find([def("a", "韦达定理")], "韦达定理", [entry]).at(-1).insert, "a#def-1", "和条目重名：写名称会指到条目");
+});
+
 test("[[：没打字时全部列出来，字母可以跳着打", () => {
   assert.equal(inserts("").length, items.length);
   assert.ok(inserts("vtfml").includes("vieta-formulas"));

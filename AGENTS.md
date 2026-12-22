@@ -83,6 +83,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   `\begin…\end`：`\begin`、`\end` 和 `$$` 对齐，里面每层缩进两格，可以自动规范。
   大括号（`cases`、`rcases`、`dcases`、`drcases`）里的换行统一写 `\\[4pt]`，不空一行：检查、保存时规范（`writing.js` 的 `casesSpacing`）和输入时补全
   （打 `\\` 就补，紧接着打 `[` 可以自己写间距）用同一个 `CASES_ROW`；已经写了别的间距的、里面嵌套的矩阵和 aligned、最后一行末尾的 `\\` 不动。`\le`、`\ge` 也按首选写法换掉。
+  矩阵（`matrixBrackets`、`boldScope`）：括号按偏好 `brackets`（默认 `bmatrix`），`pmatrix` 自动换；行列式不动，置换的两行记号只提示。粗体只套字母
+  （`\boldsymbol{I_2}` → `\boldsymbol{I}_2`）、转置写 `^{\mathrm{T}}`、`\mathrm{det}` → `\det` 自动改；同一个大写字母时粗时细、运算符之间的 `\ldots` 只提示。
+  编号 `$(\mathrm{i})$`、`$(\mathrm{d})$` 不是虚数单位、微分，不改（`ROMAN_LABEL`）。
   块标题、插图文字（`"…"`、`step` 说明）里的式子要写在 `$…$` 里才渲染，没写时检查器提示，点「确认修复」加上，不自动改。
   标点约定：只有紧跟中文的半角标点才改成中文标点；字母、数字、行内公式后面用英文标点（「则有 $OB=a+b$.」），检查、输入、规范都不改。
   自动保存：已经有文件的文章 / 条目停笔 3 秒就存（一直写最多 30 秒存一次），只写本地文件，不做自动规范、不改条目 id；
@@ -165,6 +168,10 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   `root(f, 1)` / `extremum(f, 1)`（离 x=1 最近的零点、极值点）、`intersect(f, g, (1, 2))`（离 (1,2) 最近的交点，曲线只能这样选）、`on(f, 1.5)`、`near(c, (1, 2))`（方程曲线上最近的点）、`tangent(P, f)`。
   数值算法在 `scripts/figure-curves.mjs`：曲线存的是函数，画的时候按画面取样；交点、极值用函数本身算，和画面无关；
   尺寸线 `dim(A, B, d, "$a$")`（标 AB 的长度：平移 d，正数在 A→B 左边、负数在右边，两端短竖线，标签在外侧）。
+  空间图形：点写三个坐标 `(x, y, z)`，平行投影到纸面（`pt` 上的 `p3` 是真正的坐标）；视角 `space 30deg 25deg`（不写就是它，要写在空间点前面）。
+  能用 `seg`、`ray`、`line`、`arc`（OAB 平面内）、`polygon`、`text`、`mid`、`on`、`centroid`、`dist` 和点的加减数乘；圆、垂线、旋转等在投影上不对，会报错（`SPACE_OK`）。
+  遮挡不自动算，被挡住的线自己写 `dashed`。画板没有三维工具，用户决定不升级，三维图由 AI 写代码。例子在 `协作记录/试样/三维插图试样/插图.md`。
+  箭头：`{arrow}` 加在线段、射线、弧、曲线的末端，向量写 `seg(A, B) {arrow}`；箭头大小按屏幕像素算（`--fig-k`）。
   角用弧度（`2pi/17`、`60deg`），数字后面紧跟名字是乘法。名字大写开头或是希腊字母（`eta_0`）自动加标签，小写的（辅助对象）不加。
   样式写在行末 `{…}`：颜色 red / blue / green / orange / purple / yellow / gray，dashed、dotted、thin、thick、faint（辅助线）、
   `fill=green/0.2`、hide（只计算不画）、nolabel、`label="$\zeta^{k}$"`（循环里 `{k}` 换成当前值）、`pos=ne|n|e|…`、`away=O`（标签朝远离 O 的方向）。
@@ -186,6 +193,8 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 引用 `[[…]]`（`build.mjs` 的 `crossRefs`；需求见 `协作记录/需求/知识库与右侧栏需求.md`）：
   `[[#id]]` 本文的块（显示「定理 1」）或标题；`[[#id|文字]]` 自定义文字（表格里写 `\|`）；
   `[[名称]]` / `[[名称|文字]]` 是知识库条目（按 id、名称、英文名、别名查找；没写的显示「条目整理中」并出构建警告，不挡发布）；
+  没有这个条目时，`[[名称]]` 找写了这个名称的定义、引理、定理：先本文、再已发布文章（`postIndex().names`；草稿和 `notes/tools/` 不算），侧栏显示原文那一块，
+  不用写 `{#id}`；重名时出警告，要写 `[[slug#id|名称]]`；新建同名条目后以条目为准。
   `[[杂题 3]]`（或 `[[0003]]`）、`[[文章slug]]` 整道杂题、整篇文章：普通链接，显示「杂题 3」《标题》（`kb.posts`，由 `postIndex` 扫文件头得到；和条目重名时条目优先）；
   `[[slug#id]]` 别的文章（杂题写编号 `0001#id`）里写了 `{#id}` 的块，编号在全部文章读完后由 `linkExternal` 补上。
   引用前后不打空格。每篇文章页面末尾有一段 `#rn-data` JSON（`panelData`）：侧栏要用的条目和别的文章的块，只放这一页点得到的。
@@ -195,6 +204,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   本机有 Knowledge 时构建读原文并自动更新快照（内容没变不写）；Cloudflare 上没有 Knowledge，读快照，输出相同。
   快照不要手改；没被引用的条目内容**不能**出现在 Blog 仓库里。改了跑 `npm run test:kb`。
 - 后台知识库区：抽屉分「文章 / 知识库」两页；知识库页有待补清单（文章引用了、还没有条目的名称）、按学科和类型筛选、被引用次数、
+  「文章中的定义、定理」（只读，点了打开原文；有同名条目的不列）、
   「同步」（只提交、推送 Knowledge）。条目和文章用同一个编辑器，文件头是表单（名称、学科、类型、id、英文名、别名、相关、延伸阅读、标签），
   预览是侧栏里的样子（`kbPreviewPage` + `kbPanelHtml`，和网站共用）。读写条目、在 Knowledge 里跑 git 只在 `scripts/admin-kb.mjs`。
   标签、相关、延伸阅读、成文这几个输入框点进去就列出已有的内容，可以多选（`admin/picker.js`，选项在 admin.js 的 `attachPicker`）；

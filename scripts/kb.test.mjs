@@ -142,6 +142,29 @@ test("跨文章引用 [[slug#id]]：编号、自定义文字、找不到、没�
   assert.doesNotMatch(ext.get("a#main").html, / id="main"/);
 });
 
+test("按名称引用文章里的定义、定理：条目优先，本文优先，重名要写明", () => {
+  const warnings = [];
+  const kb = prepareKnowledge([]);
+  const at = (slug, id, name) => ({ slug, id, name, label: "定义 1", type: "definition" });
+  kb.posts = new Map();
+  kb.posts.names = new Map([
+    ["旋转变换", [at("a", "definition-1", "旋转变换")]],
+    ["单位根", [at("a", "x", "单位根")]],
+    ["两处", [at("a", "p", "两处"), at("c", "q", "两处")]],
+  ]);
+  const a = post("a", "::: definition 旋转变换\n保持原点不变。\n:::\n\n再用[[旋转变换]]。", kb, warnings);
+  assert.match(a.html, /<a class="xref xref--block" href="#definition-1" data-xref="block">旋转变换<\/a>/);
+  const b = post("b", "见[[旋转变换]]、[[旋转变换|这种变换]]、[[单位根]]。", kb, warnings);
+  const html = linkExternal(b.html, buildExtIndex([a, b]), warnings, b.where);
+  assert.match(html, /href="\/notes\/a\/#definition-1" data-xref="ext" data-key="a#definition-1">旋转变换<\/a>/);
+  assert.match(html, /data-key="a#definition-1">这种变换<\/a>/);
+  assert.match(html, /data-kb="root-of-unity"[^>]*>单位根/, "有条目时用条目");
+  assert.deepEqual(warnings, [], "按名称引用不要求写 {#id}");
+  const c = post("d", "见[[两处]]。", kb, warnings);
+  assert.match(c.html, /data-xref="missing" data-name="两处"/);
+  assert.match(warnings[0], /2 处.*\[\[a#p\|两处\]\]、\[\[c#q\|两处\]\]/);
+});
+
 test("公开范围：被引用的条目 + 它们正文里链到的；「相关」不算", () => {
   const kb = prepareKnowledge([]);
   const p = post("a", "见[[高斯和]]。", kb);

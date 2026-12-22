@@ -4,7 +4,7 @@
 //   能引用：知识库条目、整篇文章、整道杂题、本文的块和章节、别的文章的块
 //   没写 {#id} 的块也列出来：选中时顺便给它补一个（make），编号以后变了引用也不会错
 // ============================================================
-import { blocksIn, newBlockId, blockIdInsert } from "../scripts/blocks.mjs";
+import { blocksIn, newBlockId, blockIdInsert, isNamed, nameKey, hasNames } from "../scripts/blocks.mjs";
 
 // 查找时不分大小写、全角半角，不管空格
 export const norm = s => String(s || "").normalize("NFKC").toLowerCase().replace(/[\s·《》]+/g, "");
@@ -33,6 +33,12 @@ export function refItems({ entries = [], posts = [] }, here, disciplines = {}) {
   for (const h of here.headings || []) {
     out.push({ label: h.label, detail: "本文 · 章节", type: "keyword", keys: [h.label, "#" + h.id], insert: "#" + h.id, boost: 1 });
   }
+  // 别的文章里的定义：名称没有重复时直接写 [[名称]]，正文里显示的就是名称；引理、定理仍写 slug#id，显示「定理 1」
+  const count = new Map();
+  const add = name => count.set(nameKey(name), (count.get(nameKey(name)) || 0) + 1);
+  for (const e of entries) new Set([e.title, e.en, e.id, ...e.aliases].filter(Boolean).map(nameKey)).forEach(add);
+  for (const b of [...blocks, ...posts.filter(p => p.slug !== here.slug && hasNames(p.path)).flatMap(p => p.blocks)]) if (isNamed(b)) add(b.name);
+  const byName = (p, b) => hasNames(p.path) && b.type === "definition" && isNamed(b) && count.get(nameKey(b.name)) === 1;
   for (const p of posts) {
     if (p.slug === here.slug) continue;
     const problem = p.kind === "problem", name = problem ? `杂题 ${p.number}` : p.title || p.slug;
@@ -46,8 +52,8 @@ export function refItems({ entries = [], posts = [] }, here, disciplines = {}) {
       const id = b.id || b.newId;
       out.push({
         label: blockLabel(b), detail: problem ? name : `《${name}》`, type: "variable",
-        keys: [b.name, b.label, `${name}${b.label}`, `${p.slug}#${id}`, b.id], insert: `${p.slug}#${id}`, boost: -1,
-        make: b.id ? null : { path: p.path, type: b.type, n: b.n, name: b.name },
+        keys: [b.name, b.label, `${name}${b.label}`, `${p.slug}#${id}`, b.id], insert: byName(p, b) ? b.name : `${p.slug}#${id}`, boost: -1,
+        make: b.id || byName(p, b) ? null : { path: p.path, type: b.type, n: b.n, name: b.name },
       });
     }
   }

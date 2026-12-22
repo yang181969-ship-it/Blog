@@ -9,6 +9,7 @@ export const notationFields = {
   emptyset: ["空集", { varnothing: "∅  \\varnothing", emptyset: "∅  \\emptyset" }],
   vector: ["向量", { boldsymbol: "粗斜体", vec: "短箭头", overrightarrow: "长箭头" }],
   matrix: ["矩阵", { boldsymbol: "粗斜体", mathbf: "粗正体" }],
+  brackets: ["矩阵括号", { bmatrix: "方括号 [ ]", pmatrix: "圆括号 ( )" }],
   diff: ["微分 d", font],
   euler: ["自然常数 e", font],
   imaginary: ["虚数单位 i", font],
@@ -180,6 +181,80 @@ function casesSpacing(s) {
   }
   return out;
 }
+
+// ---- 矩阵、向量的写法（位置都相对于 s，返回 [{ from, to, message, edits, batch? }]） ----
+// 两行记号的置换：第一行 1 2 … n，第二行是它的重排（或者带省略号）。这种记号习惯用圆括号，只提示
+function isPermutation(body) {
+  const rows = body.split(/\\\\(?:\[[^\]]*\])?/).map(r => r.split("&").map(c => c.trim())).filter(r => r.join(""));
+  if (rows.length !== 2 || rows[0].length < 2 || rows[0].length !== rows[1].length) return false;
+  if (rows[0][0] === "1" && rows[0][1] === "2" && rows[0].some(c => /^\\[cl]?dots$/.test(c))) return true;
+  return rows[0].every((c, i) => c === String(i + 1)) && [...rows[1]].sort().join() === [...rows[0]].sort().join();
+}
+// 括号：pmatrix ↔ bmatrix，按首选；\left(\begin{matrix}…\end{matrix}\right) 也认得。行列式 vmatrix 不动
+function matrixBrackets(s, want) {
+  const out = [], envs = [];
+  const other = want === "bmatrix" ? "pmatrix" : "bmatrix", plain = want === "bmatrix" ? ["(", ")"] : ["[", "]"];
+  const esc = c => "\\" + c;
+  const before = new RegExp(String.raw`\\left\s*${esc(plain[0])}\s*$`), after = new RegExp(String.raw`^\s*\\right\s*${esc(plain[1])}`);
+  for (const m of s.matchAll(/\\(begin|end)\s*\{([^{}]*)\}/g)) {
+    if (m[1] === "begin") { envs.push(m); continue; }
+    const open = envs.pop();
+    if (!open || open[2] !== m[2]) return out;   // 没配上：写了一半，不猜
+    const name = open[2], openEnd = open.index + open[0].length, body = s.slice(openEnd, m.index);
+    const nameAt = x => x.index + x[0].indexOf("{") + 1;
+    if (name.replace(/\*$/, "") === other) {
+      const keep = isPermutation(body);
+      out.push({
+        from: open.index, to: openEnd, batch: !keep,
+        message: "矩阵用" + notationFields.brackets[1][want] + "：" + other + " → " + want + (keep ? "（如果是置换的两行记号，请忽略）" : ""),
+        edits: [open, m].map(x => ({ from: nameAt(x), to: nameAt(x) + 1, insert: want[0] })),
+      });
+    } else if (name === "matrix") {
+      const l = before.exec(s.slice(0, open.index)), end = m.index + m[0].length, r = after.exec(s.slice(end));
+      if (l && r) out.push({
+        from: l.index, to: openEnd, message: "带括号的矩阵直接写 \\begin{" + want + "}",
+        edits: [{ from: l.index, to: nameAt(open), insert: "\\begin{" + want[0] }, { from: nameAt(m), to: nameAt(m), insert: want[0] }, { from: end, to: end + r[0].length, insert: "" }],
+      });
+    }
+  }
+  return out;
+}
+// 粗体只套字母，转置写 ^{\mathrm{T}}
+const BOLD_ATOM = String.raw`(?:[A-Za-z0-9]|\\[A-Za-z]+)`;
+const BOLD_PARTS = [
+  [new RegExp(String.raw`^(${BOLD_ATOM})([_^](?:[A-Za-z0-9]|\{[^{}]*\}))$`), (c, m) => `${c}{${m[1]}}${m[2]}`],   // I_2
+  [new RegExp(String.raw`^(${BOLD_ATOM})(\([^()]*\))$`), (c, m) => `${c}{${m[1]}}${m[2]}`],                       // R(\theta)
+  [new RegExp(String.raw`^\((${BOLD_ATOM})\)$`), (c, m) => `(${c}{${m[1]}})`],                                     // (0)
+];
+function boldScope(s) {
+  const out = [];
+  for (const m of s.matchAll(/\\(?:boldsymbol|mathbf)(?![A-Za-z])\s*\{/g)) {
+    const end = groupEnd(s, m.index + m[0].length - 1);
+    if (end < 0) continue;
+    const cmd = m[0].replace(/\s*\{$/, ""), body = s.slice(m.index + m[0].length, end - 1).trim();
+    const rest = s.slice(end).trimStart()[0] || "";
+    // x^\boldsymbol{I_2} 拆开意思就变了；后面已经有上下标的也不动
+    if (!/[\^_]\s*$/.test(s.slice(0, m.index))) for (const [re, make] of BOLD_PARTS) {
+      const hit = re.exec(body);
+      if (!hit || (/^[_^]/.test(hit[2] || "") && rest === hit[2][0])) continue;
+      const to = make(cmd, hit);
+      out.push({ from: m.index, to: end, message: "粗体只套字母：" + s.slice(m.index, end) + " → " + to, edits: [{ from: m.index, to: end, insert: to }] });
+      break;
+    }
+    // \boldsymbol{A}^T、\boldsymbol{e}_1^\top
+    const t = /^(\s*_(?:[A-Za-z0-9]|\{[^{}]*\}))?\s*\^\s*(T(?![A-Za-z])|\{\s*T\s*\}|\\top(?![A-Za-z])|\{\s*\\top\s*\})/.exec(s.slice(end));
+    if (t) {
+      const from = end + t[0].length - t[2].length, to = end + t[0].length;
+      out.push({ from, to, message: "转置写 ^{\\mathrm{T}}", edits: [{ from, to, insert: "{\\mathrm{T}}" }] });
+    }
+  }
+  for (const m of s.matchAll(/\^\s*(\\mathrm\s*\{\s*T\s*\})/g)) {
+    out.push({ from: m.index, to: m.index + m[0].length, message: "转置写 ^{\\mathrm{T}}", edits: [{ from: m.index, to: m.index + m[0].length, insert: "^{\\mathrm{T}}" }] });
+  }
+  return out;
+}
+// 编号 (\mathrm{i})、(\mathrm{d})：整个公式就是一个编号，或者开头是编号、后面隔开再写式子。不是虚数单位、微分
+const ROMAN_LABEL = /^\s*\(\s*\\mathrm\s*\{\s*[a-z]\s*\}\s*\)\s*(?:$|\\(?:q?quad(?![A-Za-z])|[ ;,:])|~)/;
 
 // 返回 [{ from, to, message, edits }]，位置相对于 s（公式去掉 $ 之后的部分）
 function bracketSizes(s, display, inText) {
@@ -435,7 +510,12 @@ export function checkWriting(text, tree, prefs) {
     }
   }
 
+  const hasRomanLabels = /\$\(\\mathrm\{ii\}\)\$/.test(text);   // 同一篇里有 $(\mathrm{ii})$，那 $(i)$ 也是编号
+  const boldLetters = new Set(), plainLetters = new Map();     // 大写字母：哪些加过粗，没加粗的在哪里
   for (const span of formulas) checkMath(span.from, span.to, span.inline);
+  for (const [letter, places] of plainLetters) {
+    if (boldLetters.has(letter)) report(places[0], places[0] + 1, "字母 " + letter + " 有的地方是粗体，有 " + places.length + " 处不是；是同一个矩阵的话请统一", undefined, "notation");
+  }
 
   function checkMath(from, to, inline) {
     const formula = text.slice(from, to);
@@ -570,10 +650,35 @@ export function checkWriting(text, tree, prefs) {
     for (const m of s.matchAll(/\p{Script=Han}+/gu)) {
       if (!inText(m.index)) at(m.index, m[0].length, "公式里的中文「" + m[0] + "」请移到公式外，或放进 \\text{}", undefined, "notation");
     }
+    // 矩阵的括号、粗体的范围、转置
+    for (const b of [...matrixBrackets(s, prefs.brackets), ...boldScope(s)]) {
+      at(b.from, b.to - b.from, b.message, undefined, "symbol",
+        { batch: b.batch !== false, edits: b.edits.map(e => ({ from: base + e.from, to: base + e.to, insert: e.insert })) });
+    }
+    // \mathrm{det} → \det；min、sec、deg 也可能是单位，不管
+    for (const m of s.matchAll(/\\(?:mathrm|operatorname)\s*\{\s*([a-z]+)\s*\}/g)) {
+      if (!OPERATORS.includes(m[1]) || /^(?:min|sec|deg)$/.test(m[1])) continue;
+      at(m.index, m[0].length, m[0] + " → \\" + m[1], "\\" + m[1] + spaceIfLetter(m.index + m[0].length), "symbol");
+    }
+    // 运算符之间的 \ldots
+    for (const m of s.matchAll(/(?<=[+\-=<>]\s*)\\ldots(?=\s*[+\-=<>])/g)) {
+      if (!inText(m.index)) at(m.index, m[0].length, "\\ldots → \\cdots（运算符之间的省略号居中）", "\\cdots", "symbol", { batch: false });
+    }
+    // 编号被写成斜体的 (i)
+    if (inline && hasRomanLabels && s.trim() === "(i)") {
+      at(0, s.length, "$(i)$ → $(\\mathrm{i})$（和后面的 (ii) 一样用正体）", "(\\mathrm{i})", "symbol");
+    }
+    // 记下大写字母有没有加粗，全文看完再比
+    for (const m of s.matchAll(/\\(?:boldsymbol|mathbf)\s*\{\s*([A-Z])\s*\}/g)) boldLetters.add(m[1]);
+    const bare = s.replace(/\\[A-Za-z]+\s*\{[^{}]*\}/g, x => /^\\(?:[dt]?frac|sqrt|overline|widehat|hat|tilde)/.test(x) ? x : " ".repeat(x.length)).replace(/\\[A-Za-z]+/g, x => " ".repeat(x.length));
+    for (const m of bare.matchAll(/(?<![A-Za-z])[A-Z](?![A-Za-z])/g)) {
+      if (!plainLetters.has(m[0])) plainLetters.set(m[0], []);
+      plainLetters.get(m[0]).push(base + m.index);
+    }
     // e、i、d 的字体跟随偏好（偏好斜体时把 \mathrm{d} 改回 d）
     for (const m of s.matchAll(/\\mathrm\s*\{\s*([eid])\s*\}/g)) {
       const key = UPRIGHT_LETTER[m[1]];
-      if (prefs[key] !== "italic") continue;
+      if (prefs[key] !== "italic" || (m.index < 4 && ROMAN_LABEL.test(s))) continue;
       at(m.index, m[0].length, m[0] + " → " + m[1] + "（" + notationFields[key][0] + "用斜体）",
         (isLetter(s[m.index - 1]) ? " " : "") + m[1], "symbol");
     }

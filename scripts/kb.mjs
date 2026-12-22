@@ -10,6 +10,7 @@
 // ============================================================
 import fs from "node:fs";
 import path from "node:path";
+import { nameKey as kbKey } from "./blocks.mjs";
 
 export const KB_KINDS = { definition: "定义", theorem: "定理", formula: "公式", notation: "记号" };
 
@@ -17,8 +18,7 @@ export const kbDir = root => process.env.KB_DIR ? path.resolve(process.env.KB_DI
 export const snapshotFile = root => path.join(root, "content", "_kb.json");
 
 const list = value => [...new Set(String(value || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean))];
-// 查名称时不分大小写、不管空格：「Gauss 和」「gauss和」是同一个
-export const kbKey = name => String(name).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+export { kbKey };
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 

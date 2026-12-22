@@ -12,6 +12,7 @@ import { parseFrontMatter, isDraft, loadTaxonomy, postIndex, findPost, problemRe
 import { loadKnowledge, kbDir, snapshotFile, KB_KINDS, kbKey } from "./kb.mjs";
 import { checkRev, revOf, fileRev } from "./file-guard.mjs";
 import { problemNo } from "./problem.mjs";
+import { namedBlocks } from "./blocks.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = path.join(ROOT, "content");
@@ -77,18 +78,20 @@ export function refsInSource(text) {
 const walk = d => !fs.existsSync(d) ? [] : fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".md") && !e.name.startsWith("_") ? [path.join(d, e.name)] : []);
 
-// 全部文章（含草稿）和条目里的引用；只看知识库引用（不以 # 开头、不含 slug#id，也不是整篇文章、整道杂题）
+// 全部文章（含草稿）和条目里的引用；只看知识库引用（不以 # 开头、不含 slug#id，也不是整篇文章、整道杂题，
+//   也不是按名称引用文章里的定义、定理）
 //   行号相对正文（去掉文件头和开头的空行），和后台编辑器里的一致，点「被引用」能跳到那一行
 function allRefs(kb) {
   const refs = [], posts = postIndex();
-  const isPost = r => kb.resolve(r.target).status === "missing" && (problemRef(r.target) || findPost(posts, r.target));
+  const isPost = r => kb.resolve(r.target).status === "missing" && (problemRef(r.target) || findPost(posts, r.target) || r.own || posts.names.has(kbKey(r.target)));
   for (const file of walk(CONTENT)) {
     const rel = toPosix(path.relative(ROOT, file));
     const text = fs.readFileSync(file, "utf8");
     let data = {}, body = text;
     try { ({ data, body } = parseFrontMatter(text, rel)); } catch { /* 写了一半：整个当正文 */ }
     const from = { type: "post", path: rel, title: data.title || (rel.startsWith("content/problems/") ? `杂题 ${problemNo(path.basename(rel, ".md"))}` : path.basename(rel, ".md")), draft: isDraft(data) };
-    for (const r of refsInSource(body.replace(/^\n+/, ""))) if (!r.target.includes("#")) refs.push({ ...r, from });
+    const own = new Set(namedBlocks(body).map(b => kbKey(b.name)));
+    for (const r of refsInSource(body.replace(/^\n+/, ""))) if (!r.target.includes("#")) refs.push({ ...r, from, own: own.has(kbKey(r.target)) });
   }
   for (const e of kb.entries.values()) {
     const from = { type: "entry", path: `entries/${e.discipline}/${e.id}.md`, id: e.id, title: e.title };
@@ -130,7 +133,7 @@ const load = () => loadKnowledge(ROOT, parseFrontMatter, []);
 
 // 条目列表 + 待补清单（文章里引用了、但没有条目的名称；有歧义的也列出来）
 export async function listEntries() {
-  if (!available()) return { available: false, dir: dir(), entries: [], missing: [], kinds: KB_KINDS };
+  if (!available()) return { available: false, dir: dir(), entries: [], missing: [], blocks: [], kinds: KB_KINDS };
   const kb = load();
   const refs = allRefs(kb);
   const changed = new Set((await changedFiles()).map(c => c.path));
@@ -154,7 +157,10 @@ export async function listEntries() {
     const m = missing.get(key);
     if (!m.from.some(f => f.path === r.from.path)) m.from.push({ path: r.from.path, title: r.from.title, type: r.from.type, line: r.line });
   }
-  return { available: true, entries, missing: [...missing.values()].sort((a, b) => b.from.length - a.from.length || a.name.localeCompare(b.name, "zh")), kinds: KB_KINDS };
+  // 文章中的定义、定理：只读，不用另写条目就能按名称引用；有同名条目的以条目为准，不列
+  const blocks = [...postIndex().names.values()].flat().filter(b => kb.resolve(b.name).status === "missing")
+    .sort((a, b) => a.name.localeCompare(b.name, "zh"));
+  return { available: true, entries, blocks, missing: [...missing.values()].sort((a, b) => b.from.length - a.from.length || a.name.localeCompare(b.name, "zh")), kinds: KB_KINDS };
 }
 
 // 一个条目：文件头、正文、谁引用了它

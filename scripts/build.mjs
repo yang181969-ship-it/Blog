@@ -35,9 +35,9 @@ import MarkdownIt from "markdown-it";
 import katex from "katex";
 import * as sass from "sass";
 import { transform } from "esbuild";
-import { loadKnowledge, writeSnapshot, closure, KB_KINDS } from "./kb.mjs";
+import { loadKnowledge, writeSnapshot, closure, KB_KINDS, kbKey } from "./kb.mjs";
 import { linkLabel } from "./link-label.mjs";
-import { BLOCK_TYPES, PROOF_STATUS, BLOCK_OPEN, BLOCK_CLOSE, parseBlockInfo } from "./blocks.mjs";
+import { BLOCK_TYPES, PROOF_STATUS, BLOCK_OPEN, BLOCK_CLOSE, parseBlockInfo, isNamed, namedBlocks, hasNames } from "./blocks.mjs";
 import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
 import { renderFigure } from "./figure.mjs";
 import { gluePunct, noBreakMath } from "./no-break.mjs";
@@ -305,6 +305,8 @@ function textStyles(md) {
 //   [[#cs]]          本文里写了 {#cs} 的语义块 → 显示「定理 1」；也可以是标题的锚点 → 显示标题文字
 //   [[#cs|文字]]      自定义显示的文字（表格里写 \| ）
 //   [[高斯和]]        知识库条目：按 id、名称、英文名、别名查找（env.kb，见 scripts/kb.mjs）；显示你写的文字，写 id 时显示名称
+//   [[旋转变换]]      没有这个条目时，找写了这个名称的定义、引理、定理：先找本文的，再找已发布文章里的（env.kb.posts.names）
+//                    侧栏直接显示原文的那一块，不用另写条目；以后写了同名条目就优先用条目
 //   [[slug#id]]      别的文章（杂题写编号）里写了 {#id} 的块 → 「定理 1」；编号要等全部文章读完才知道，
 //                    渲染时先留一个占位注释，由 linkExternal 补上（构建和后台预览都调用它）
 //   [[杂题 3]]、[[0003]]、[[文章slug]]  整道杂题、整篇文章 → 普通链接，显示「杂题 3」《标题》（env.kb.posts，见 postIndex；和条目重名时条目优先）
@@ -359,11 +361,19 @@ function crossRefs(md) {
     }
     for (const token of tokens) {
       if (token.type === "semantic_open" && token.meta.id) {
-        targets.set(token.meta.id, { kind: "block", label: token.meta.label, refText: token.meta.refText, explicit: !!token.meta.attrs.id });
+        targets.set(token.meta.id, { kind: "block", type: token.meta.type, name: token.meta.name, label: token.meta.label, refText: token.meta.refText, explicit: !!token.meta.attrs.id });
       }
     }
 
     if (!env.targets) env.targets = targets;   // 别的文章引用这篇的块时要用（buildExtIndex）；渲染时 renderInline 会再跑一遍，不能覆盖
+
+    // 按名称找本文的定义、引理、定理
+    const own = new Map();
+    for (const [id, t] of [...(env.known || []), ...targets]) {
+      if (t.kind !== "block" || !isNamed(t)) continue;
+      const key = kbKey(t.name);
+      own.set(key, new Set([...(own.get(key) || []), id]));
+    }
 
     // 解析引用；env.xrefs（后台预览才有）记下每个引用在第几行、指向什么
     for (const inline of tokens) {
@@ -393,6 +403,8 @@ function crossRefs(md) {
         } else {
           const hit = env.kb ? env.kb.resolve(meta.target) : { status: "missing" };
           const post = hit.status === "missing" && findPost(env.kb?.posts, meta.target);
+          const mine = hit.status === "missing" && !post ? [...(own.get(kbKey(meta.target)) || [])] : [];
+          const named = hit.status === "missing" && !post && !mine.length ? env.kb?.posts?.names?.get(kbKey(meta.target)) || [] : [];
           if (post) {
             meta.kind = "post";
             meta.slug = post.slug;
@@ -402,6 +414,18 @@ function crossRefs(md) {
             meta.kind = "kb";
             meta.id = hit.id;
             meta.display = meta.text || (meta.target === hit.id ? env.kb.titleOf(hit.id) : meta.target);
+          } else if (mine.length === 1) {
+            meta.kind = "block";
+            meta.id = mine[0];
+            meta.display = meta.text || meta.target;
+          } else if (named.length === 1) {
+            Object.assign(meta, { kind: "ext", slug: named[0].slug, id: named[0].id, text: meta.text || meta.target, byName: true, where });
+          } else if (mine.length || named.length) {
+            meta.kind = "missing";
+            meta.ambiguous = true;
+            meta.display = meta.text || meta.target;
+            warnings.push(`${where}：有 ${mine.length || named.length} 处定义、定理都叫「${meta.target}」，请写明是哪一个：` +
+              (mine.length ? mine.map(id => `[[#${id}|${meta.target}]]`) : named.map(n => `[[${n.slug}#${n.id}|${meta.target}]]`)).join("、"));
           } else {
             meta.kind = "missing";
             meta.display = meta.text || meta.target;
@@ -421,7 +445,7 @@ function crossRefs(md) {
           env.xrefs.push({
             line, raw: meta.raw, kind: meta.kind, target: meta.target, id: meta.id || "", slug: meta.slug || "",
             label: meta.kind === "block" ? meta.display && targets.get(meta.id)?.label : "",
-            ambiguous: kbHit?.status === "ambiguous",
+            ambiguous: !!meta.ambiguous || kbHit?.status === "ambiguous",
           });
         }
         if (meta.kind === "ext") return;
@@ -434,8 +458,8 @@ function crossRefs(md) {
   md.renderer.rules.xref = (tokens, idx, _options, env) => {
     const { kind, id, target, display, gapL, gapR } = tokens[idx].meta;
     if (kind === "ext") {
-      const { slug, text, hanL, hanR, where } = tokens[idx].meta;
-      const info = { slug, id, where, hanL, hanR, html: text ? md.renderInline(text, env) : "" };
+      const { slug, text, hanL, hanR, where, byName } = tokens[idx].meta;
+      const info = { slug, id, where, hanL, hanR, byName, html: text ? md.renderInline(text, env) : "" };
       return `<!--xref:${encodeURIComponent(JSON.stringify(info))}-->`;
     }
     const cls = ["xref", `xref--${kind}`, gapL && "xref--gl", gapR && "xref--gr"].filter(Boolean).join(" ");
@@ -774,18 +798,31 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
 //   panelData         每篇文章页面末尾的一段 JSON：侧栏要用的条目和别的文章的块（只放这一页点得到的）
 // ============================================================
 // 能整篇引用的文章和杂题（草稿不算）：slug → { kind, slug, url, title, label }。只读文件头，写坏的文件跳过（loadPosts 会报错）
+//   posts.names：已发布文章里写了名称的定义、引理、定理，名称 → [{ slug, id, name, label, type, title, path, line, discipline }]
 export function postIndex() {
   const posts = new Map();
+  posts.names = new Map();
   for (const [kind, base] of Object.entries(KIND_DIR)) {
     for (const file of walk(path.join(CONTENT, base), ".md")) {
       const name = path.basename(file, ".md");
       if (name.startsWith("_")) continue;
-      let data;
-      try { ({ data } = parseFrontMatter(fs.readFileSync(file, "utf8"), name)); } catch { continue; }
+      let data, body;
+      try { ({ data, body } = parseFrontMatter(fs.readFileSync(file, "utf8"), name)); } catch { continue; }
       if (isDraft(data)) continue;
       const slug = kind === "problem" ? name : data.slug || name;
       const title = data.title || (kind === "problem" ? "" : name);
       posts.set(slug, { kind, slug, url: kindUrl(kind, slug), title, label: kind === "problem" ? `杂题 ${problemNo(slug)}` : `《${title}》` });
+      const text = body.replace(/\r\n?/g, "\n").replace(/^\n+/, "");   // 行号和后台编辑器里的一致
+      const rel = toPosix(path.relative(path.join(CONTENT, base), file));
+      for (const b of hasNames(`content/${base}/${rel}`) ? namedBlocks(text) : []) {
+        const key = kbKey(b.name);
+        if (!posts.names.has(key)) posts.names.set(key, []);
+        posts.names.get(key).push({
+          slug, id: b.id, name: b.name, label: b.label, type: b.type, title: posts.get(slug).label,
+          path: `content/${base}/${rel}`, line: text.slice(0, b.at).split("\n").length - 1,
+          discipline: kind === "blog" ? rel.split("/")[0] : data.discipline || "",
+        });
+      }
     }
   }
   return posts;
@@ -843,7 +880,7 @@ export function linkExternal(html, ext, warnings, where) {
         : `找不到：没有网址为「${info.slug}」的文章或杂题（杂题写编号，例如 0001#id）`));
       return `<span class="xref xref--missing" data-xref="missing" data-name="${escapeHtml(key)}" role="button" tabindex="0">${info.html || escapeHtml(key)}</span>`;
     }
-    if (!hit.explicit) warnings.push(at + "引用的块没写 {#id}，那篇文章增删块后编号会变，请给它起个 id");
+    if (!hit.explicit && !info.byName) warnings.push(at + "引用的块没写 {#id}，那篇文章增删块后编号会变，请给它起个 id");
     const text = info.html ? info.html.replace(/<[^>]+>/g, "") : hit.label;
     const cls = ["xref", "xref--block", info.hanL && /^[A-Za-z0-9]/.test(text) && "xref--gl", info.hanR && /[A-Za-z0-9]$/.test(text) && "xref--gr"].filter(Boolean).join(" ");
     return `<a class="${cls}" href="${hit.url}#${encodeURIComponent(info.id)}" data-xref="ext" data-key="${escapeHtml(key)}">${info.html || escapeHtml(hit.label)}</a>`;

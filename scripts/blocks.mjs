@@ -61,6 +61,16 @@ export function blocksIn(body) {
   return out;
 }
 
+// 查名称时不分大小写、不管空格：「Gauss 和」「gauss和」是同一个（kb.mjs 的 kbKey 也是它）
+export const nameKey = name => String(name).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+// 能按名称引用的块：写了名称的定义、引理、定理（名称里有公式或引用符号的不算）
+//   id 没写时用渲染时的默认锚点（definition-1），编号变了会跟着变，按名称引用不受影响
+const NAMED = new Set(["definition", "lemma", "theorem"]);
+export const isNamed = b => NAMED.has(b.type) && !!b.name && !/[$|#[\]]/.test(b.name);
+// 「工具」里的文章讲写法，块是举例用的，不算（path：content/notes/tools/…）
+export const hasNames = path => !path.startsWith("content/notes/tools/");
+export const namedBlocks = body => blocksIn(body).filter(isNamed).map(b => ({ ...b, id: b.id || `${b.type}-${b.n}` }));
+
 // 给没写 id 的块起一个：thm-2、fig-3；重了就 thm-2-2
 const PREFIX = { definition: "def", lemma: "lem", theorem: "thm", figure: "fig", result: "res", note: "note", proof: "proof" };
 export function newBlockId(blocks, block) {
