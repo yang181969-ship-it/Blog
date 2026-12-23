@@ -73,7 +73,7 @@ export const SNIPPET_GROUPS = [
     ["cancel", "\\cancel{#{}}", "斜线划掉"], ["bcancel", "\\bcancel{#{}}", "反斜线划掉"], ["boxed", "\\boxed{#{}}", "方框"],
   ]],
   ["字体与文字", [
-    ["mathbb", "\\mathbb{#{R}}", "ℝ"], ["mathbf", "\\mathbf{#{}}", "粗体"], ["mathrm", "\\mathrm{#{}}", "正体"],
+    ["mathbb", "\\mathbb{#{R}}", "ℝ"], ["mathbf", "\\mathbf{#{}}", "粗体"], ["boldsymbol", "\\boldsymbol{#{}}", "粗斜体"], ["mathrm", "\\mathrm{#{}}", "正体"],
     ["mathcal", "\\mathcal{#{}}", "花体"], ["mathfrak", "\\mathfrak{#{}}", "哥特体"], ["mathsf", "\\mathsf{#{}}", "无衬线"],
     ["mathscr", "\\mathscr{#{}}", "手写体"], ["mathit", "\\mathit{#{}}", "斜体"], ["text", "\\text{#{}}", "公式里的文字"],
     ["textbf", "\\textbf{#{}}", "粗体文字"], ["operatorname", "\\operatorname{#{}}", "自定义算子"],

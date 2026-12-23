@@ -66,3 +66,9 @@ test("空位里没有花括号；补上的补全不和常用命令重复", () =>
   assert.ok(!extra.some(o => o.label === "\\reals"));
   assert.equal(extra.find(o => o.label === "\\xlongequal").tpl, "\\xlongequal{#{f}}");
 });
+
+// 示例没有写成空位 #{…}，补全时就会变成删不掉的固定内容（\boldsymbol 曾经自带 \beta）
+test("只有一个简单参数的命令，补全时参数是空位", () => {
+  assert.equal(SNIPPETS.find(s => s[0] === "boldsymbol")[1], "\\boldsymbol{#{}}");
+  assert.deepEqual(CATALOG_ITEMS.filter(it => /^\\[A-Za-z]+\{[^{}#]+\}$/.test(it.tpl) && !/^\\Set/.test(it.tpl)).map(it => it.tpl), []);
+});

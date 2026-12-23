@@ -554,7 +554,7 @@ undergroup => \undergroup{#{AB}} // 下弧
 overlinesegment => \overlinesegment{#{AB}} // 上方线段
 underlinesegment => \underlinesegment{#{AB}} // 下方线段
 fbox => \fbox{#{abc}} // 方框，里面是文字
-phase => \phase{-78^\circ} // 相量的相角
+phase => \phase{#{-78^\circ}} // 相量的相角
 angl => \angl{#{n}} // 精算记号
 angln => \angln // 精算记号 n
 @@ 大型运算符
@@ -730,9 +730,9 @@ left\lceil => \left\lceil \tfrac{a}{b} \right\rceil // 上取整
 left. => \left. \tfrac{a}{b} \right|_{#{x=0}} // 只要一边：另一边写点
 bigl( => \bigl( #{x} \bigr) // 大一号的圆括号
 @ Dirac 记号与集合 rare
-bra => \bra{\phi} // 左矢
-ket => \ket{\psi} // 右矢
-braket => \braket{\phi|\psi} // 内积
+bra => \bra{#{\phi}} // 左矢
+ket => \ket{#{\psi}} // 右矢
+braket => \braket{#{\phi|\psi}} // 内积
 Bra => \Bra{\tfrac{a}{b}} // 左矢，自动大小
 Ket => \Ket{\tfrac{a}{b}} // 右矢，自动大小
 Braket => \Braket{\phi | \tfrac{a}{b} | \psi} // 内积，自动大小
@@ -780,7 +780,7 @@ begin{CD} => \begin{CD} #{A} @>#{f}>> #{B} \\ @V#{g}VV @VV#{h}V \\ #{C} @>>#{k}>
 @ 公式字体
 mathbb => \mathbb{#{R}} // 黑板体（大写）
 mathbf => \mathbf{#{A}} // 粗体，直立
-boldsymbol => \boldsymbol{\beta} // 粗体，保持斜体，希腊字母也能用
+boldsymbol => \boldsymbol{#{\beta}} // 粗体，保持斜体，希腊字母也能用
 mathrm => \mathrm{#{Abc}} // 正体
 mathit => \mathit{#{Abc}} // 斜体，按单词排
 mathcal => \mathcal{#{ABF}} // 花体
@@ -803,8 +803,8 @@ fcolorbox => \fcolorbox{#{red}}{#{yellow}}{$#{x}$} // 边框色和底色，里�
 @ 其他字体 rare
 Bbb => \Bbb{#{R}} // 同 \mathbb
 bold => \bold{#{A}} // 同 \mathbf
-bm => \bm{\beta} // 同 \boldsymbol
-pmb => \pmb{\beta} // 重影粗体
+bm => \bm{#{\beta}} // 同 \boldsymbol
+pmb => \pmb{#{\beta}} // 重影粗体
 frak => \frak{#{ABg}} // 同 \mathfrak
 mathnormal => \mathnormal{#{Abc}} // 默认的公式斜体
 mathsfit => \mathsfit{#{Abc}} // 无衬线斜体
