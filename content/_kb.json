@@ -25,6 +25,29 @@
       "body": "对任意实数 $\\alpha, \\beta$，有\n\n$$\n\\begin{aligned}\n  \\sin(\\alpha \\pm \\beta) &= \\sin\\alpha\\cos\\beta \\pm \\cos\\alpha\\sin\\beta, \\\\\n  \\cos(\\alpha \\pm \\beta) &= \\cos\\alpha\\cos\\beta \\mp \\sin\\alpha\\sin\\beta.\n\\end{aligned}\n$$\n\n两式相除，在各个正切都有意义时得到\n\n$$\n\\tan(\\alpha \\pm \\beta) = \\frac{\\tan\\alpha \\pm \\tan\\beta}{1 \\mp \\tan\\alpha\\tan\\beta}.\n$$\n\n::: proof\n在平面直角坐标系中，把向量绕原点逆时针旋转 $\\alpha$。$(1, 0)$ 转到 $(\\cos\\alpha, \\sin\\alpha)$；$(0, 1)$ 由 $(1, 0)$ 逆时针旋转 $90^\\circ$ 得到，所以它转到 $(\\cos\\alpha, \\sin\\alpha)$ 再逆时针旋转 $90^\\circ$ 的位置，即 $(-\\sin\\alpha, \\cos\\alpha)$。\n\n旋转保持向量的加法和数乘，而 $(\\cos\\beta, \\sin\\beta) = \\cos\\beta\\,(1, 0) + \\sin\\beta\\,(0, 1)$，所以它旋转后成为\n\n$$\n\\cos\\beta\\,(\\cos\\alpha, \\sin\\alpha) + \\sin\\beta\\,(-\\sin\\alpha, \\cos\\alpha).\n$$\n\n另一方面，$(\\cos\\beta, \\sin\\beta)$ 旋转 $\\alpha$ 后就是 $(\\cos(\\alpha + \\beta), \\sin(\\alpha + \\beta))$。比较两个坐标，即得 $\\alpha + \\beta$ 的公式。把 $\\beta$ 换成 $-\\beta$，由 $\\cos(-\\beta) = \\cos\\beta$、$\\sin(-\\beta) = -\\sin\\beta$ 得 $\\alpha - \\beta$ 的公式。\n:::\n"
     },
     {
+      "id": "bilinearity",
+      "discipline": "math",
+      "title": "双线性性",
+      "en": "bilinearity",
+      "aliases": [
+        "双线性",
+        "双线性映射"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数"
+      ],
+      "see": [
+        "linear-transformation",
+        "dot-product",
+        "cross-product"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Bilinear_map"
+      ],
+      "body": "设 $B(\\boldsymbol{u}, \\boldsymbol{v})$ 是两个向量的运算，结果是数或向量。如果固定其中任意一个，它对另一个都是线性的，即对任意向量和任意实数 $k, l$ 都有\n\n$$\n\\begin{cases}\n  B(k\\boldsymbol{u}_1 + l\\boldsymbol{u}_2, \\boldsymbol{v}) = kB(\\boldsymbol{u}_1, \\boldsymbol{v}) + lB(\\boldsymbol{u}_2, \\boldsymbol{v}),\\\\[4pt]\n  B(\\boldsymbol{u}, k\\boldsymbol{v}_1 + l\\boldsymbol{v}_2) = kB(\\boldsymbol{u}, \\boldsymbol{v}_1) + lB(\\boldsymbol{u}, \\boldsymbol{v}_2),\n\\end{cases}\n$$\n\n就称 $B$ 具有双线性性。直观地说，就是可以像普通乘法那样展开括号、提出系数。\n\n- [[数量积]] $\\boldsymbol{u} \\cdot \\boldsymbol{v}$、[[矢量积]] $\\boldsymbol{u} \\times \\boldsymbol{v}$ 都具有双线性性，矩阵乘法 $\\boldsymbol{M}\\boldsymbol{N}$ 对 $\\boldsymbol{M}, \\boldsymbol{N}$ 也是如此；\n- 固定 $\\boldsymbol{u}$ 时，$\\boldsymbol{v} \\mapsto B(\\boldsymbol{u}, \\boldsymbol{v})$ 是线性的，所以可以用矩阵表示，见[[线性变换]]；\n- 双线性不是对两个向量一起线性：$B(k\\boldsymbol{u}, k\\boldsymbol{v}) = k^2B(\\boldsymbol{u}, \\boldsymbol{v})$；\n- $B$ 由它在基向量上的值完全确定。\n"
+    },
+    {
       "id": "cardano-s-formula",
       "discipline": "math",
       "title": "Cardano 公式",
@@ -70,6 +93,61 @@
         "https://en.wikipedia.org/wiki/Complex_conjugate"
       ],
       "body": "设 $z = a + bi$（$a, b \\in \\mathbb{R}$），它的共轭是\n\n$$\n\\overline{z} = a - bi,\n$$\n\n即实部不变，虚部变号。在复平面上，$z$ 与 $\\overline{z}$ 关于实轴对称。\n\n对任意复数 $z, w$，有以下性质：\n\n- $\\overline{z \\pm w} = \\overline{z} \\pm \\overline{w}$，$\\overline{zw} = \\overline{z}\\,\\overline{w}$，$\\overline{z / w} = \\overline{z} / \\overline{w}$（$w \\neq 0$）；\n- $\\overline{\\overline{z}} = z$，$z\\overline{z} = |z|^2$；\n- $\\operatorname{Re} z = \\dfrac{z + \\overline{z}}{2}$，$\\operatorname{Im} z = \\dfrac{z - \\overline{z}}{2i}$；\n- $z$ 是实数当且仅当 $\\overline{z} = z$，$z$ 在虚轴上当且仅当 $\\overline{z} = -z$。\n\n当 $x \\in \\mathbb{R}$ 时，由[[Euler 公式]]得 $\\overline{e^{ix}} = e^{-ix}$。\n"
+    },
+    {
+      "id": "cross-product",
+      "discipline": "math",
+      "title": "矢量积",
+      "en": "cross product",
+      "aliases": [
+        "向量的矢量积",
+        "叉乘",
+        "叉积",
+        "向量的叉乘",
+        "向量积",
+        "向量的向量积"
+      ],
+      "kind": "definition",
+      "tags": [
+        "空间几何",
+        "向量"
+      ],
+      "see": [
+        "dot-product",
+        "scalar-triple-product",
+        "right-handed-coordinate-system"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Cross_product"
+      ],
+      "body": "设 $\\boldsymbol{a}, \\boldsymbol{b}$ 是空间中两个不平行的向量，夹角为 $\\theta$。它们的矢量积 $\\boldsymbol{a} \\times \\boldsymbol{b}$ 是满足下面三条的向量：\n\n- 长度为 $|\\boldsymbol{a}||\\boldsymbol{b}|\\sin\\theta$；\n- 与 $\\boldsymbol{a}, \\boldsymbol{b}$ 都垂直；\n- $\\boldsymbol{a}, \\boldsymbol{b}, \\boldsymbol{a} \\times \\boldsymbol{b}$ 依次构成[[空间定向|右手系]]。\n\n$\\boldsymbol{a}, \\boldsymbol{b}$ 平行或其中有零向量时，规定 $\\boldsymbol{a} \\times \\boldsymbol{b} = \\boldsymbol{0}$。\n\n矢量积也叫叉乘、叉积、向量积。\n\n::: figure 矢量积 {#fig-cross-product}\n```figure\nsize 56%\nview -1.2 1.4 -1.05 1.55\nO = (0, 0, 0) {nolabel}\na = (1.2, 0, 0) {hide}\nb = (1.3cos(70deg), 1.3sin(70deg), 0) {hide}\nn = (0, 0, 1.2*1.3*sin(70deg)) {hide}\npolygon(O, a, a + b, b) {faint fill=blue/0.13}\n# 直角符号\nfor v in [0, 1]: Q_v = 0.13*((1 - v) a + v b)/1.25 {hide}\nfor v in [0, 1]: seg(Q_v, Q_v + 0.09n) {thin}\nfor v in [0, 1]: seg(Q_v + 0.09n, 0.09n) {thin}\nseg(O, a) {blue thick arrow}\nseg(O, b) {blue thick arrow}\nseg(O, n) {red thick arrow}\narc(O, 0.38a, b) {arrow}\ntext((0.64cos(35deg), 0.64sin(35deg), 0), \"$\\theta$\")\ntext(0.15a + 0.05n, \"$O$\") {pos=w}\ntext(1.12a, \"$\\boldsymbol{a}$\") {blue}\ntext(1.1b, \"$\\boldsymbol{b}$\") {blue}\ntext(1.09n, \"$\\boldsymbol{a}\\times\\boldsymbol{b}$\") {red}\n```\n$\\boldsymbol{a}\\times\\boldsymbol{b}$ 垂直于 $\\boldsymbol{a}$ 和 $\\boldsymbol{b}$，方向由右手定则确定：四指从 $\\boldsymbol{a}$ 弯向 $\\boldsymbol{b}$，拇指所指就是它的方向。它的长度等于平行四边形的面积 $|\\boldsymbol{a}||\\boldsymbol{b}|\\sin\\theta$。\n:::\n\n在[[右手直角坐标系]]中，设 $\\boldsymbol{a} = (a_1, a_2, a_3)^{\\mathrm{T}}$，$\\boldsymbol{b} = (b_1, b_2, b_3)^{\\mathrm{T}}$，则\n\n$$\n\\boldsymbol{a} \\times \\boldsymbol{b} =\n\\begin{bmatrix}\n  a_2b_3 - a_3b_2\\\\\n  a_3b_1 - a_1b_3\\\\\n  a_1b_2 - a_2b_1\n\\end{bmatrix}.\n$$\n\n- $\\boldsymbol{b} \\times \\boldsymbol{a} = -\\boldsymbol{a} \\times \\boldsymbol{b}$，$(k\\boldsymbol{a}) \\times \\boldsymbol{b} = k(\\boldsymbol{a} \\times \\boldsymbol{b})$，$\\boldsymbol{a} \\times (\\boldsymbol{b} + \\boldsymbol{c}) = \\boldsymbol{a} \\times \\boldsymbol{b} + \\boldsymbol{a} \\times \\boldsymbol{c}$；\n- 不满足结合律，见[[矢量三重积公式]]：$\\boldsymbol{a} \\times (\\boldsymbol{b} \\times \\boldsymbol{c}) = (\\boldsymbol{a} \\cdot \\boldsymbol{c})\\boldsymbol{b} - (\\boldsymbol{a} \\cdot \\boldsymbol{b})\\boldsymbol{c}$；\n- [[Lagrange 恒等式]]：$(\\boldsymbol{a} \\cdot \\boldsymbol{b})^2 + |\\boldsymbol{a} \\times \\boldsymbol{b}|^2 = |\\boldsymbol{a}|^2|\\boldsymbol{b}|^2$；\n- 若 $\\boldsymbol{n}$ 是单位向量且 $\\boldsymbol{n} \\perp \\boldsymbol{v}$，则 $\\boldsymbol{n} \\times \\boldsymbol{v}$ 就是 $\\boldsymbol{v}$ 绕 $\\boldsymbol{n}$ 按右手定则旋转 $90^\\circ$ 得到的向量。\n"
+    },
+    {
+      "id": "dot-product",
+      "discipline": "math",
+      "title": "数量积",
+      "en": "dot product",
+      "aliases": [
+        "向量的数量积",
+        "点乘",
+        "点积",
+        "向量的点乘",
+        "内积"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数",
+        "向量"
+      ],
+      "see": [
+        "cross-product",
+        "orthogonal-projection",
+        "orthonormal-basis"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Dot_product"
+      ],
+      "body": "设 $\\boldsymbol{a} = (a_1, \\ldots, a_n)^{\\mathrm{T}}$，$\\boldsymbol{b} = (b_1, \\ldots, b_n)^{\\mathrm{T}}$，它们的数量积是一个实数：\n\n$$\n\\boldsymbol{a} \\cdot \\boldsymbol{b} = a_1b_1 + a_2b_2 + \\cdots + a_nb_n = \\boldsymbol{a}^{\\mathrm{T}}\\boldsymbol{b}.\n$$\n\n数量积也叫点乘、点积、内积。\n\n几何意义：设两个非零向量 $\\boldsymbol{a}, \\boldsymbol{b}$ 的夹角为 $\\theta$（$0 \\leqslant \\theta \\leqslant \\pi$），则\n\n$$\n\\boldsymbol{a} \\cdot \\boldsymbol{b} = |\\boldsymbol{a}||\\boldsymbol{b}|\\cos\\theta.\n$$\n\n- $\\boldsymbol{a} \\cdot \\boldsymbol{b} = \\boldsymbol{b} \\cdot \\boldsymbol{a}$，$(k\\boldsymbol{a}) \\cdot \\boldsymbol{b} = k(\\boldsymbol{a} \\cdot \\boldsymbol{b})$，$(\\boldsymbol{a} + \\boldsymbol{b}) \\cdot \\boldsymbol{c} = \\boldsymbol{a} \\cdot \\boldsymbol{c} + \\boldsymbol{b} \\cdot \\boldsymbol{c}$；\n- $\\boldsymbol{a} \\cdot \\boldsymbol{a} = |\\boldsymbol{a}|^2$；\n- $\\boldsymbol{a} \\perp \\boldsymbol{b}$ 当且仅当 $\\boldsymbol{a} \\cdot \\boldsymbol{b} = 0$（规定零向量与任何向量垂直）；\n- $\\boldsymbol{a} \\cdot \\boldsymbol{b} = \\dfrac{|\\boldsymbol{a}|^2 + |\\boldsymbol{b}|^2 - |\\boldsymbol{a} - \\boldsymbol{b}|^2}{2}$，即数量积可以只用长度表示。\n\n::: proof\n由前两条性质，$|\\boldsymbol{a} - \\boldsymbol{b}|^2 = (\\boldsymbol{a} - \\boldsymbol{b}) \\cdot (\\boldsymbol{a} - \\boldsymbol{b}) = |\\boldsymbol{a}|^2 + |\\boldsymbol{b}|^2 - 2\\boldsymbol{a} \\cdot \\boldsymbol{b}$，移项就是最后一条。\n\n又由余弦定理，$|\\boldsymbol{a} - \\boldsymbol{b}|^2 = |\\boldsymbol{a}|^2 + |\\boldsymbol{b}|^2 - 2|\\boldsymbol{a}||\\boldsymbol{b}|\\cos\\theta$。两式比较，得 $\\boldsymbol{a} \\cdot \\boldsymbol{b} = |\\boldsymbol{a}||\\boldsymbol{b}|\\cos\\theta$。\n:::\n"
     },
     {
       "id": "eisenstein-s-criterion",
@@ -275,6 +353,77 @@
       "body": "设数列 $\\{t_n\\}$ 的各项都不为零。若相邻两项之比是 $n$ 的有理函数，即存在多项式 $P(n), Q(n)$ 使\n\n$$\n\\frac{t_{n+1}}{t_n} = \\frac{P(n)}{Q(n)},\n$$\n\n则称 $\\{t_n\\}$ 为超几何项。常见的例子：\n\n- 等比数列 $aq^n$，比值为 $q$；\n- 阶乘 $n!$，比值为 $n+1$；\n- 中心二项式系数 $\\dbinom{2n}{n}$，比值为 $\\dfrac{2(2n+1)}{n+1}$；\n- 多项式和有理函数 $R(n)$，如 $n^k$（$n \\geqslant 1$），比值为 $R(n+1)/R(n)$。\n\n调和数 $H_n = 1 + \\dfrac{1}{2} + \\cdots + \\dfrac{1}{n}$ 不是超几何项。两个超几何项的积、商仍是超几何项，和一般不是，例如 $2^n + 1$。\n\n在复数范围内把比值分解成一次因式：\n\n$$\n\\frac{t_{n+1}}{t_n} = c\\,\\frac{(n+a_1)\\cdots(n+a_p)}{(n+b_1)\\cdots(n+b_q)},\n$$\n\n逐项相乘得\n\n$$\nt_n = t_0\\, c^n \\frac{(a_1)_n \\cdots (a_p)_n}{(b_1)_n \\cdots (b_q)_n},\n$$\n\n其中 $(a)_n = a(a+1)\\cdots(a+n-1)$。所以 $\\sum t_n$ 是超几何级数，名称由此而来。超几何项的部分和还是不是超几何项，可以用 Gosper 算法判定。\n"
     },
     {
+      "id": "lagrange-s-identity",
+      "discipline": "math",
+      "title": "Lagrange 恒等式",
+      "en": "Lagrange's identity",
+      "aliases": [
+        "拉格朗日恒等式",
+        "Binet–Cauchy 恒等式"
+      ],
+      "kind": "formula",
+      "tags": [
+        "代数",
+        "向量"
+      ],
+      "see": [
+        "dot-product",
+        "cross-product",
+        "complex-conjugate"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Lagrange%27s_identity"
+      ],
+      "body": "对任意实数 $a_1, \\ldots, a_n$ 与 $b_1, \\ldots, b_n$，有\n\n$$\n\\begin{aligned}\n  &\\Bigl(\\sum_{i=1}^n a_i^2\\Bigr)\\Bigl(\\sum_{i=1}^n b_i^2\\Bigr) - \\Bigl(\\sum_{i=1}^n a_ib_i\\Bigr)^2\\\\\n  &\\qquad = \\sum_{1 \\leqslant i < j \\leqslant n} (a_ib_j - a_jb_i)^2.\n\\end{aligned}\n$$\n\n右边不小于 $0$，由此立即得到 Cauchy 不等式 $\\bigl(\\sum a_ib_i\\bigr)^2 \\leqslant \\sum a_i^2 \\sum b_i^2$。\n\n其他形式：\n\n- $n = 2$ 时，$(a_1^2 + a_2^2)(b_1^2 + b_2^2) = (a_1b_1 + a_2b_2)^2 + (a_1b_2 - a_2b_1)^2$。令 $z = a_1 + a_2i$，$w = b_1 + b_2i$，它就是 $|z|^2|w|^2 = |\\overline{z}w|^2$；\n- $n = 3$ 时，用[[数量积]]与[[矢量积]]写成 $|\\boldsymbol{a}|^2|\\boldsymbol{b}|^2 = (\\boldsymbol{a} \\cdot \\boldsymbol{b})^2 + |\\boldsymbol{a} \\times \\boldsymbol{b}|^2$；\n- $a_i, b_i$ 是复数时，左边改为 $\\sum |a_i|^2 \\sum |b_i|^2 - \\bigl|\\sum a_ib_i\\bigr|^2$，右边改为 $\\sum_{i<j} |a_i\\overline{b_j} - a_j\\overline{b_i}|^2$。\n\n它们都是 Binet–Cauchy 恒等式的特例：对任意实数或复数 $a_i, b_i, c_i, d_i$，有\n\n$$\n\\begin{aligned}\n  &\\sum_{i=1}^n a_ic_i \\sum_{i=1}^n b_id_i - \\sum_{i=1}^n a_id_i \\sum_{i=1}^n b_ic_i\\\\\n  &\\qquad = \\sum_{1 \\leqslant i < j \\leqslant n} (a_ib_j - a_jb_i)(c_id_j - c_jd_i).\n\\end{aligned}\n$$\n\n$n = 3$ 时，它就是 $(\\boldsymbol{a} \\times \\boldsymbol{b}) \\cdot (\\boldsymbol{c} \\times \\boldsymbol{d}) = (\\boldsymbol{a} \\cdot \\boldsymbol{c})(\\boldsymbol{b} \\cdot \\boldsymbol{d}) - (\\boldsymbol{a} \\cdot \\boldsymbol{d})(\\boldsymbol{b} \\cdot \\boldsymbol{c})$。\n\n::: proof\n先证 Binet–Cauchy 恒等式。$(a_ib_j - a_jb_i)(c_id_j - c_jd_i)$ 在 $i = j$ 时为 $0$，对调 $i, j$ 时不变，所以右边等于对所有 $i, j$ 求和的一半：\n\n$$\n\\begin{aligned}\n  &\\frac{1}{2}\\sum_{i=1}^n\\sum_{j=1}^n (a_ib_j - a_jb_i)(c_id_j - c_jd_i)\\\\\n  &= \\frac{1}{2}\\sum_{i=1}^n\\sum_{j=1}^n (a_ic_i \\cdot b_jd_j + a_jc_j \\cdot b_id_i)\\\\\n  &\\quad - \\frac{1}{2}\\sum_{i=1}^n\\sum_{j=1}^n (a_id_i \\cdot b_jc_j + a_jd_j \\cdot b_ic_i).\n\\end{aligned}\n$$\n\n每个括号里的两项只差对调 $i, j$，求和后相等，所以上式就是左边。\n\n其余形式都由它代入得到：\n\n- 取 $c_i = a_i$，$d_i = b_i$，得实数的 Lagrange 恒等式，$n = 2$ 是它的特例；\n- $n = 3$ 时，$a_2b_3 - a_3b_2$、$a_1b_3 - a_3b_1$、$a_1b_2 - a_2b_1$ 依次是 $\\boldsymbol{a} \\times \\boldsymbol{b}$ 的三个分量（第二个差一个负号），$\\boldsymbol{c} \\times \\boldsymbol{d}$ 也是如此，相乘后负号抵消，就得到向量的两种形式；\n- 把 $b_i$ 换成 $\\overline{b_i}$，再取 $c_i = \\overline{a_i}$，$d_i = b_i$，得复数的形式，因为这时右边的两个因式互为[[复数共轭|共轭]]。\n:::\n"
+    },
+    {
+      "id": "linear-independence",
+      "discipline": "math",
+      "title": "线性无关",
+      "en": "linear independence",
+      "aliases": [
+        "线性独立",
+        "线性相关",
+        "向量空间的基"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数",
+        "向量"
+      ],
+      "see": [
+        "standard-basis",
+        "orthonormal-basis",
+        "linear-transformation"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Linear_independence"
+      ],
+      "body": "设 $\\boldsymbol{v}_1, \\boldsymbol{v}_2, \\ldots, \\boldsymbol{v}_m$ 是实向量空间（例如 $\\mathbb{R}^n$）中的 $m$ 个向量。若只有当实数 $c_1, c_2, \\ldots, c_m$ 全为 $0$ 时，才有\n\n$$\nc_1\\boldsymbol{v}_1 + c_2\\boldsymbol{v}_2 + \\cdots + c_m\\boldsymbol{v}_m = \\boldsymbol{0},\n$$\n\n则称这 $m$ 个向量线性无关；否则称它们线性相关。\n\n直观地说，线性无关就是没有多余的向量：当 $m \\geqslant 2$ 时，$\\boldsymbol{v}_1, \\ldots, \\boldsymbol{v}_m$ 线性相关，当且仅当其中某一个可以用其余的向量表示出来。例如：\n\n- 两个向量线性无关，就是它们不平行；空间中三个向量线性无关，就是它们不共面；\n- 把复数看作实向量空间，则 $1$ 与 $i$ 线性无关，因为 $a + bi = 0$（$a, b \\in \\mathbb{R}$）时必有 $a = b = 0$；\n- 含有零向量的一组向量一定线性相关。\n\n**表示唯一**：若 $\\boldsymbol{v}_1, \\ldots, \\boldsymbol{v}_m$ 线性无关，则\n\n$$\na_1\\boldsymbol{v}_1 + \\cdots + a_m\\boldsymbol{v}_m = b_1\\boldsymbol{v}_1 + \\cdots + b_m\\boldsymbol{v}_m\n$$\n\n当且仅当 $a_1 = b_1, \\ldots, a_m = b_m$，即可以逐项比较系数。\n\n**基**：若一组线性无关的向量可以表示出空间中的每一个向量，就称它们为这个空间的一组基。此时每个向量都有唯一的表示，其中的系数就是它在这组基下的坐标。同一个空间的任意两组基所含的向量个数相同，这个个数就是空间的维数。常用的有[[标准基]]和[[规范正交基]]。\n\n在 $\\mathbb{R}^n$ 中，$n$ 个向量线性无关，当且仅当以它们为列的行列式不为 $0$，此时它们就是 $\\mathbb{R}^n$ 的一组基。\n\n::: proof\n只证前面的两个结论。\n\n若 $c_1\\boldsymbol{v}_1 + \\cdots + c_m\\boldsymbol{v}_m = \\boldsymbol{0}$ 且某个 $c_i \\neq 0$，移项后除以 $c_i$，就用其余的向量表示出了 $\\boldsymbol{v}_i$。反过来，若 $\\boldsymbol{v}_i$ 可以用其余的向量表示，移项后就得到一个等式，其中 $\\boldsymbol{v}_i$ 的系数是 $-1$，不为 $0$，所以它们线性相关。\n\n对于表示唯一，将等式两边相减，得到\n\n$$\n(a_1 - b_1)\\boldsymbol{v}_1 + \\cdots + (a_m - b_m)\\boldsymbol{v}_m = \\boldsymbol{0},\n$$\n\n由线性无关可知，各个系数都为 $0$。\n:::\n"
+    },
+    {
+      "id": "linear-transformation",
+      "discipline": "math",
+      "title": "线性变换",
+      "en": "linear transformation",
+      "aliases": [
+        "线性映射"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数"
+      ],
+      "see": [
+        "standard-basis",
+        "orientation",
+        "reflection"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Linear_map"
+      ],
+      "body": "若变换 $T: \\mathbb{R}^n \\to \\mathbb{R}^n$ 对任意向量 $\\boldsymbol{u}, \\boldsymbol{v}$ 和任意实数 $k$ 都满足\n\n$$\n\\begin{cases}\n  T(\\boldsymbol{u} + \\boldsymbol{v}) = T(\\boldsymbol{u}) + T(\\boldsymbol{v}),\\\\[4pt]\n  T(k\\boldsymbol{u}) = kT(\\boldsymbol{u}),\n\\end{cases}\n$$\n\n则称 $T$ 为线性变换。从 $\\mathbb{R}^n$ 到 $\\mathbb{R}^m$ 的映射满足这两条时，称为线性映射。\n\n线性变换由它在一组基上的像完全确定。取[[标准基]]，设 $\\boldsymbol{v} = x_1\\boldsymbol{e}_1 + \\cdots + x_n\\boldsymbol{e}_n$，则\n\n$$\nT(\\boldsymbol{v}) = x_1T(\\boldsymbol{e}_1) + \\cdots + x_nT(\\boldsymbol{e}_n) = \\boldsymbol{A}\\boldsymbol{v},\n$$\n\n其中 $\\boldsymbol{A} = \\begin{bmatrix} T(\\boldsymbol{e}_1) & \\cdots & T(\\boldsymbol{e}_n) \\end{bmatrix}$ 称为 $T$ 的矩阵。反过来，对任意 $n$ 阶矩阵 $\\boldsymbol{A}$，$\\boldsymbol{v} \\mapsto \\boldsymbol{A}\\boldsymbol{v}$ 都是线性变换。\n\n- $T(\\boldsymbol{0}) = \\boldsymbol{0}$。绕原点的旋转、关于过原点的平面的[[镜像变换]]都是线性变换；平移（不为零时）移动了原点，不是线性变换；\n- 先作矩阵为 $\\boldsymbol{A}$ 的变换，再作矩阵为 $\\boldsymbol{B}$ 的变换，合起来的矩阵是 $\\boldsymbol{B}\\boldsymbol{A}$；\n- $n = 3$ 时，$|\\det\\boldsymbol{A}|$ 是体积放大的倍数，$\\det\\boldsymbol{A}$ 的正负表示[[空间定向]]是否改变。\n"
+    },
+    {
       "id": "mod-p-irreducibility-test",
       "discipline": "math",
       "title": "模素数不可约定理",
@@ -320,6 +469,102 @@
         "https://en.wikipedia.org/wiki/Modular_multiplicative_inverse"
       ],
       "body": "设 $n > 1$ 为整数。若整数 $a, b$ 满足\n\n$$\nab \\equiv 1 \\pmod n,\n$$\n\n则称 $b$ 为 $a$ 模 $n$ 的逆元，记作 $a^{-1}$。例如 $3 \\times 6 = 18 \\equiv 1 \\pmod{17}$，所以模 $17$ 时 $3^{-1} \\equiv 6$。\n\n$a$ 模 $n$ 有逆元，当且仅当 $\\gcd(a, n) = 1$，并且逆元在模 $n$ 的意义下唯一。特别地，模素数 $p$ 时，$1, 2, \\ldots, p - 1$ 都有逆元。\n\n逆元起到除法的作用：\n\n- 若 $\\gcd(a, n) = 1$，则 $ax \\equiv b \\pmod n$ 的解是 $x \\equiv a^{-1}b \\pmod n$；\n- 若 $\\gcd(c, n) = 1$，则由 $ac \\equiv bc \\pmod n$ 可以约去 $c$，得 $a \\equiv b \\pmod n$；\n- $a, b$ 都有逆元时，$(ab)^{-1} \\equiv a^{-1}b^{-1} \\pmod n$。\n\n求逆元的方法：\n\n- 辗转相除：求出整数 $x, y$ 使 $ax + ny = 1$，$x$ 就是 $a$ 的逆元。例如由 $17 = 5 \\times 3 + 2$ 和 $3 = 2 + 1$ 倒推，得 $1 = 6 \\times 3 - 17$；\n- 乘方：$a^{-1} \\equiv a^{\\varphi(n) - 1} \\pmod n$，其中 $\\varphi$ 是[[Euler 函数]]。$n$ 为素数 $p$ 时就是 $a^{p-2}$。\n\n::: proof\n若 $\\gcd(a, n) = 1$，由 Bézout 定理，存在整数 $x, y$ 使 $ax + ny = 1$，所以 $ax \\equiv 1 \\pmod n$。反过来，若 $ab \\equiv 1 \\pmod n$，则 $ab - 1$ 是 $n$ 的倍数，$a$ 与 $n$ 的公因数必整除 $1$，所以 $\\gcd(a, n) = 1$。\n\n若 $b, c$ 都是 $a$ 的逆元，则 $b \\equiv b(ac) = (ab)c \\equiv c \\pmod n$，这就是唯一性。\n:::\n"
+    },
+    {
+      "id": "orientation",
+      "discipline": "math",
+      "title": "空间定向",
+      "en": "orientation of space",
+      "aliases": [
+        "定向",
+        "空间的定向"
+      ],
+      "kind": "definition",
+      "tags": [
+        "空间几何",
+        "线性代数"
+      ],
+      "see": [
+        "right-handed-coordinate-system",
+        "reflection",
+        "linear-transformation"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Orientation_(vector_space)"
+      ],
+      "body": "在[[右手直角坐标系]]中，设 $\\boldsymbol{a}_1, \\boldsymbol{a}_2, \\boldsymbol{a}_3$ 是 $\\mathbb{R}^3$ 的一组有顺序的基，则以它们为列的矩阵的行列式\n\n$$\n\\det\n\\begin{bmatrix}\n  \\boldsymbol{a}_1 & \\boldsymbol{a}_2 & \\boldsymbol{a}_3\n\\end{bmatrix}\n$$\n\n不为零。行列式为正时，称这组基为右手系；为负时，称为左手系。所有的基由此分成两类，同一类的基称为定向相同。\n\n::: figure 空间定向 {#fig-orientation}\n```figure\nsize 90%\nview -0.95 3.75 -1.2 1.25\nO = (0, 0, 0) {nolabel}\nseg(O, (1, 0, 0)) {arrow}\nseg(O, (0, 1, 0)) {arrow}\nseg(O, (0, 0, 1)) {red thick arrow}\narc(O, (0.55, 0, 0), (0, 0.55, 0)) {blue thick arrow}\ntext((1.2, 0, 0), \"$\\boldsymbol{e}_1$\")\ntext((0, 1.15, 0), \"$\\boldsymbol{e}_2$\")\ntext((0, 0, 1.15), \"$\\boldsymbol{e}_3$\") {red}\ntext((0, -1.05), \"右手系\")\n# 右边：e_1、e_2 对调。C 是沿纸面向右平移的原点\nC = 2.6*(-sin(30deg), cos(30deg), 0) {nolabel}\nseg(C, C + (0, 0, -0.8)) {red thick arrow}\nseg(C, C + (0, 1, 0)) {arrow}\nseg(C, C + (1, 0, 0)) {arrow}\nseg(C, C + (0, 0, 1)) {arrow}\narc(C, C + (0, 0.55, 0), C + (0.55, 0, 0)) {blue thick arrow}\ntext(C + (0, 1.15, 0), \"$\\boldsymbol{e}_1$\")\ntext(C + (1.2, 0, 0), \"$\\boldsymbol{e}_2$\")\ntext(C + (0, 0, 1.15), \"$\\boldsymbol{e}_3$\")\ntext((2.6, -1.05), \"左手系\")\n```\n右手四指从 $\\boldsymbol{e}_1$ 弯向 $\\boldsymbol{e}_2$（蓝色），看拇指的方向（红色）：和 $\\boldsymbol{e}_3$ 在同一侧的是右手系，在相反一侧的是左手系。\n:::\n\n设可逆[[线性变换]] $T$ 的矩阵为 $\\boldsymbol{A}$，由\n\n$$\n\\det\n\\begin{bmatrix}\n  \\boldsymbol{A}\\boldsymbol{a}_1 & \\boldsymbol{A}\\boldsymbol{a}_2 & \\boldsymbol{A}\\boldsymbol{a}_3\n\\end{bmatrix}\n= \\det\\boldsymbol{A} \\cdot \\det\n\\begin{bmatrix}\n  \\boldsymbol{a}_1 & \\boldsymbol{a}_2 & \\boldsymbol{a}_3\n\\end{bmatrix}\n$$\n\n可知：$\\det\\boldsymbol{A} > 0$ 时，$T$ 把右手系变成右手系，称 $T$ 保持空间定向；$\\det\\boldsymbol{A} < 0$ 时，$T$ 把右手系变成左手系，称 $T$ 改变空间定向。\n\n- 旋转保持空间定向，[[镜像变换]]改变空间定向；\n- 对调两个基向量，或者把一个基向量反向，定向改变；把三个基向量轮换，定向不变。\n"
+    },
+    {
+      "id": "orthogonal-matrix",
+      "discipline": "math",
+      "title": "正交矩阵",
+      "en": "orthogonal matrix",
+      "aliases": [
+        "正交阵"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数"
+      ],
+      "see": [
+        "orthonormal-basis",
+        "dot-product",
+        "orientation"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Orthogonal_matrix"
+      ],
+      "body": "满足下式的 $n$ 阶实矩阵 $\\boldsymbol{Q}$ 称为正交矩阵：\n\n$$\n\\boldsymbol{Q}^{\\mathrm{T}}\\boldsymbol{Q} = \\boldsymbol{I}_n.\n$$\n\n下面几条都与定义等价：\n\n- $\\boldsymbol{Q}$ 可逆，且 $\\boldsymbol{Q}^{-1} = \\boldsymbol{Q}^{\\mathrm{T}}$；\n- $\\boldsymbol{Q}$ 的各列构成一组[[规范正交基]]；\n- $\\boldsymbol{Q}$ 的各行构成一组规范正交基；\n- 对任意向量 $\\boldsymbol{u}, \\boldsymbol{v}$，有 $(\\boldsymbol{Q}\\boldsymbol{u}) \\cdot (\\boldsymbol{Q}\\boldsymbol{v}) = \\boldsymbol{u} \\cdot \\boldsymbol{v}$，即保持[[数量积]]不变，因此也保持长度和夹角不变。\n\n正交矩阵的乘积、逆矩阵仍是正交矩阵，行列式只能是 $1$ 或 $-1$。二阶和三阶时，行列式为 $1$ 的表示绕原点的旋转，保持定向；行列式为 $-1$ 的改变定向，例如[[镜像变换]]。\n\n::: proof\n由 $\\boldsymbol{Q}^{\\mathrm{T}}\\boldsymbol{Q} = \\boldsymbol{I}_n$ 知 $\\boldsymbol{Q}$ 可逆，逆矩阵就是 $\\boldsymbol{Q}^{\\mathrm{T}}$，于是也有 $\\boldsymbol{Q}\\boldsymbol{Q}^{\\mathrm{T}} = \\boldsymbol{I}_n$。这两个乘积的第 $i$ 行第 $j$ 列，分别是 $\\boldsymbol{Q}$ 的第 $i, j$ 两列、第 $i, j$ 两行的数量积，这就得到前三条。\n\n又 $(\\boldsymbol{Q}\\boldsymbol{u}) \\cdot (\\boldsymbol{Q}\\boldsymbol{v}) = \\boldsymbol{u}^{\\mathrm{T}}\\boldsymbol{Q}^{\\mathrm{T}}\\boldsymbol{Q}\\boldsymbol{v} = \\boldsymbol{u} \\cdot \\boldsymbol{v}$。反过来，在第四条中取 $\\boldsymbol{u}, \\boldsymbol{v}$ 为[[标准基]]中的 $\\boldsymbol{e}_i, \\boldsymbol{e}_j$，就得到第二条。\n\n两边取行列式，得 $(\\det\\boldsymbol{Q})^2 = 1$，所以 $\\det\\boldsymbol{Q} = \\pm 1$。\n:::\n"
+    },
+    {
+      "id": "orthogonal-projection",
+      "discipline": "math",
+      "title": "正交投影",
+      "en": "orthogonal projection",
+      "aliases": [
+        "正投影",
+        "投影向量",
+        "向量的投影"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数",
+        "向量"
+      ],
+      "see": [
+        "dot-product",
+        "orthonormal-basis"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Vector_projection"
+      ],
+      "body": "设 $\\boldsymbol{n}$ 是非零向量。把向量 $\\boldsymbol{v}$ 分解为平行于 $\\boldsymbol{n}$ 与垂直于 $\\boldsymbol{n}$ 的两部分\n\n$$\n\\boldsymbol{v} = \\boldsymbol{v}_{\\parallel} + \\boldsymbol{v}_{\\perp},\n$$\n\n这样的分解是唯一的，其中 $\\boldsymbol{v}_{\\parallel}$ 称为 $\\boldsymbol{v}$ 在 $\\boldsymbol{n}$ 上的正交投影。用[[数量积]]表示，就是\n\n$$\n\\boldsymbol{v}_{\\parallel} = \\frac{\\boldsymbol{v} \\cdot \\boldsymbol{n}}{|\\boldsymbol{n}|^2}\\,\\boldsymbol{n}.\n$$\n\n- $\\boldsymbol{n}$ 是单位向量时，$\\boldsymbol{v}_{\\parallel} = (\\boldsymbol{v} \\cdot \\boldsymbol{n})\\boldsymbol{n}$；\n- $\\boldsymbol{v}_{\\perp} = \\boldsymbol{v} - \\boldsymbol{v}_{\\parallel}$ 是 $\\boldsymbol{v}$ 在垂直于 $\\boldsymbol{n}$ 的平面上的正交投影；\n- 设 $\\boldsymbol{v}$ 从原点出发，则 $\\boldsymbol{v}_{\\parallel}$ 的终点是 $\\boldsymbol{v}$ 的终点到 $\\boldsymbol{n}$ 所在直线的垂足，也是这条直线上离它最近的点。\n\n::: proof\n设 $\\boldsymbol{v}_{\\parallel} = k\\boldsymbol{n}$，则 $\\boldsymbol{v} - k\\boldsymbol{n}$ 垂直于 $\\boldsymbol{n}$，即 $(\\boldsymbol{v} - k\\boldsymbol{n}) \\cdot \\boldsymbol{n} = 0$，解得唯一的 $k = \\dfrac{\\boldsymbol{v} \\cdot \\boldsymbol{n}}{|\\boldsymbol{n}|^2}$。\n:::\n"
+    },
+    {
+      "id": "orthonormal-basis",
+      "discipline": "math",
+      "title": "规范正交基",
+      "en": "orthonormal basis",
+      "aliases": [
+        "标准正交基",
+        "单位正交基"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数",
+        "向量"
+      ],
+      "see": [
+        "standard-basis",
+        "linear-independence",
+        "dot-product",
+        "orthogonal-projection",
+        "orthogonal-matrix"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Orthonormal_basis"
+      ],
+      "body": "$\\mathbb{R}^n$ 中 $n$ 个两两垂直的单位向量 $\\boldsymbol{u}_1, \\ldots, \\boldsymbol{u}_n$ 称为 $\\mathbb{R}^n$ 的一组规范正交基。用[[数量积]]表示，就是\n\n$$\n\\boldsymbol{u}_i \\cdot \\boldsymbol{u}_j =\n\\begin{cases}\n  1, & i = j,\\\\[4pt]\n  0, & i \\neq j.\n\\end{cases}\n$$\n\n例如[[标准基]]；又如平面上的 $(\\cos\\theta, \\sin\\theta)^{\\mathrm{T}}$ 与 $(-\\sin\\theta, \\cos\\theta)^{\\mathrm{T}}$。\n\n- 坐标可以用数量积求出：$\\boldsymbol{v} = (\\boldsymbol{v} \\cdot \\boldsymbol{u}_1)\\boldsymbol{u}_1 + \\cdots + (\\boldsymbol{v} \\cdot \\boldsymbol{u}_n)\\boldsymbol{u}_n$；\n- 长度可以用坐标求出：$|\\boldsymbol{v}|^2 = (\\boldsymbol{v} \\cdot \\boldsymbol{u}_1)^2 + \\cdots + (\\boldsymbol{v} \\cdot \\boldsymbol{u}_n)^2$；\n- 以它们为列的矩阵 $\\boldsymbol{P}$ 满足 $\\boldsymbol{P}^{\\mathrm{T}}\\boldsymbol{P} = \\boldsymbol{I}_n$，即 $\\boldsymbol{P}$ 是[[正交矩阵]]，$\\boldsymbol{P}^{-1} = \\boldsymbol{P}^{\\mathrm{T}}$。\n\n::: proof\n若 $c_1\\boldsymbol{u}_1 + \\cdots + c_n\\boldsymbol{u}_n = \\boldsymbol{0}$，两边与 $\\boldsymbol{u}_i$ 作数量积，得 $c_i = 0$，所以这 $n$ 个向量[[线性无关]]，确实是一组基。\n\n设 $\\boldsymbol{v} = c_1\\boldsymbol{u}_1 + \\cdots + c_n\\boldsymbol{u}_n$，同样与 $\\boldsymbol{u}_i$ 作数量积，得 $c_i = \\boldsymbol{v} \\cdot \\boldsymbol{u}_i$，这就是第一条。展开 $\\boldsymbol{v} \\cdot \\boldsymbol{v}$ 得第二条。$\\boldsymbol{P}^{\\mathrm{T}}\\boldsymbol{P}$ 的第 $i$ 行第 $j$ 列是 $\\boldsymbol{u}_i \\cdot \\boldsymbol{u}_j$，这就是第三条。\n:::\n"
     },
     {
       "id": "polynomial-long-division",
@@ -478,6 +723,55 @@
       "body": "对任意实数 $\\alpha$ 和整数 $k$，有\n\n$$\n\\def\\arraystretch{1.35}\n\\begin{array}{ll}\n  \\sin(2k\\pi + \\alpha) = \\sin\\alpha, & \\cos(2k\\pi + \\alpha) = \\cos\\alpha, \\\\\n  \\sin(-\\alpha) = -\\sin\\alpha, & \\cos(-\\alpha) = \\cos\\alpha, \\\\\n  \\sin(\\pi + \\alpha) = -\\sin\\alpha, & \\cos(\\pi + \\alpha) = -\\cos\\alpha, \\\\\n  \\sin(\\pi - \\alpha) = \\sin\\alpha, & \\cos(\\pi - \\alpha) = -\\cos\\alpha, \\\\\n  \\sin(\\frac{\\pi}{2} + \\alpha) = \\cos\\alpha, & \\cos(\\frac{\\pi}{2} + \\alpha) = -\\sin\\alpha, \\\\\n  \\sin(\\frac{\\pi}{2} - \\alpha) = \\cos\\alpha, & \\cos(\\frac{\\pi}{2} - \\alpha) = \\sin\\alpha.\n\\end{array}\n$$\n\n口诀是「奇变偶不变，符号看象限」：对 $\\frac{n\\pi}{2} \\pm \\alpha$（$n \\in \\mathbb{Z}$），$n$ 为奇数时正弦、余弦互换，$n$ 为偶数时不变；符号取把 $\\alpha$ 看作锐角时原来的函数值的符号。\n\n::: proof\n前两行由三角函数在单位圆上的定义直接得到。其余各式是[[和角公式]]的推论，把 $\\pi$ 或 $\\frac{\\pi}{2}$ 的函数值代入展开即可，例如\n\n$$\n\\begin{aligned}\n  \\sin(\\pi - \\alpha) &= \\sin\\pi\\cos\\alpha - \\cos\\pi\\sin\\alpha \\\\\n  &= \\sin\\alpha, \\\\\n  \\cos(\\pi - \\alpha) &= \\cos\\pi\\cos\\alpha + \\sin\\pi\\sin\\alpha \\\\\n  &= -\\cos\\alpha.\n\\end{aligned}\n$$\n:::\n"
     },
     {
+      "id": "reflection",
+      "discipline": "math",
+      "title": "镜像变换",
+      "en": "reflection",
+      "aliases": [
+        "镜面反射",
+        "反射变换",
+        "镜像"
+      ],
+      "kind": "definition",
+      "tags": [
+        "空间几何",
+        "线性代数"
+      ],
+      "see": [
+        "orientation",
+        "orthogonal-projection",
+        "linear-transformation"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Reflection_(mathematics)"
+      ],
+      "body": "把空间中每一点变为它关于一个固定平面的对称点，这样的变换称为镜像变换，这个平面称为镜面。\n\n设镜面过原点，$\\boldsymbol{n}$ 是它的单位法向量，则\n\n$$\nS(\\boldsymbol{v}) = \\boldsymbol{v} - 2(\\boldsymbol{v} \\cdot \\boldsymbol{n})\\boldsymbol{n}.\n$$\n\n::: figure 镜像变换 {#fig-reflection}\n```figure\nsize 78%\nview -2.1 1.85 -1.25 1.45\nA = (0, -1.5, 0) {nolabel}\nB = (0, 1.5, 0) {nolabel}\nseg(A, A + (0.9, 0, 0)) {arrow}\nseg(A, A + (0, 0.9, 0)) {arrow}\nseg(A, A + (0, 0, 0.9)) {red thick arrow}\narc(A, A + (0.5, 0, 0), A + (0, 0.5, 0)) {blue thick arrow}\ntext(A + (1.09, 0, 0), \"$\\boldsymbol{e}_1$\")\ntext(A + (0, 0.72, 0.22), \"$\\boldsymbol{e}_2$\")\ntext(A + (0, 0, 1.05), \"$\\boldsymbol{e}_3$\") {red}\nseg(A + (0, 0.9, 0), (0, 0, 0)) {dashed faint}\npolygon((0.85, 0, -0.65), (-0.85, 0, -0.65), (-0.85, 0, 1), (0.85, 0, 1)) {faint fill=gray/0.16}\nseg((0, 0, 0), B - (0, 0.9, 0)) {dashed faint}\ntext((0, 0, 0.62), \"镜面\")\nseg(B, B - (0, 0, 0.75)) {red thick arrow}\nseg(B, B + (0.9, 0, 0)) {arrow}\nseg(B, B - (0, 0.9, 0)) {arrow}\nseg(B, B + (0, 0, 0.9)) {arrow}\narc(B, B + (0.5, 0, 0), B - (0, 0.5, 0)) {blue thick arrow}\ntext(B + (1.09, 0, 0), \"$\\boldsymbol{e}_1'$\")\ntext(B + (0, -0.72, 0.25), \"$\\boldsymbol{e}_2'$\")\ntext(B + (0, 0, 1.05), \"$\\boldsymbol{e}_3'$\")\n```\n左边的右手系关于镜面反射，得到右边的左手系：垂直于镜面的 $\\boldsymbol{e}_2$ 反向，另外两个方向不变，拇指（红色）便和 $\\boldsymbol{e}_3'$ 相反。\n:::\n\n例如，关于 $xOz$ 平面的镜像把 $(x, y, z)$ 变为 $(x, -y, z)$。\n\n- 镜像变换保持任意两点之间的距离，镜面上的点不动；\n- 镜像变换改变[[空间定向]]，矩阵的行列式为 $-1$，所以它不是旋转；\n- 关于同一镜面作两次镜像，回到原处；依次关于两个夹角为 $\\varphi$ 的镜面作镜像，合起来是绕它们的交线旋转 $2\\varphi$。\n\n::: proof\n$(\\boldsymbol{v} \\cdot \\boldsymbol{n})\\boldsymbol{n}$ 是 $\\boldsymbol{v}$ 在法线上的[[正交投影]]，余下的 $\\boldsymbol{v} - (\\boldsymbol{v} \\cdot \\boldsymbol{n})\\boldsymbol{n}$ 平行于镜面。镜像使前者反向、后者不变，相加就得到公式。\n\n取一组[[规范正交基]]，使第一个向量是 $\\boldsymbol{n}$，另外两个平行于镜面。$S$ 在这组基下的矩阵是对角矩阵，对角线上依次是 $-1, 1, 1$，所以行列式为 $-1$。\n:::\n"
+    },
+    {
+      "id": "right-handed-coordinate-system",
+      "discipline": "math",
+      "title": "右手直角坐标系",
+      "en": "right-handed coordinate system",
+      "aliases": [
+        "右手坐标系",
+        "右手系",
+        "右手定则"
+      ],
+      "kind": "definition",
+      "tags": [
+        "空间几何",
+        "向量"
+      ],
+      "see": [
+        "orientation",
+        "cross-product"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Right-hand_rule"
+      ],
+      "body": "在空间直角坐标系 $Oxyz$ 中，右手四指从 $x$ 轴正方向转过 $90^\\circ$ 弯向 $y$ 轴正方向，如果拇指指向 $z$ 轴正方向，就称它为右手直角坐标系；如果拇指指向 $z$ 轴负方向，就是左手直角坐标系。\n\n::: figure 右手直角坐标系 {#fig-right-handed}\n```figure\nsize 56%\nview -1.25 1.65 -0.85 1.45\nO = (0, 0, 0) {pos=nw}\nseg(O, (1.6, 0, 0)) {arrow}\nseg(O, (0, 1.5, 0)) {arrow}\nseg(O, (0, 0, 1.3)) {red thick arrow}\ntext((1.78, 0, 0), \"$x$\")\ntext((0, 1.65, 0), \"$y$\")\ntext((0, 0, 1.44), \"$z$\") {red}\narc(O, (0.8, 0, 0), (0, 0.8, 0)) {blue thick arrow}\n```\n右手四指从 $x$ 轴正方向弯向 $y$ 轴正方向（蓝色箭头），拇指所指的就是 $z$ 轴正方向。\n:::\n\n设三条坐标轴正方向上的单位向量依次为 $\\boldsymbol{e}_1, \\boldsymbol{e}_2, \\boldsymbol{e}_3$，右手系就是满足下式的直角坐标系（$\\times$ 是[[矢量积]]）：\n\n$$\n\\boldsymbol{e}_1 \\times \\boldsymbol{e}_2 = \\boldsymbol{e}_3.\n$$\n\n- 把三条轴轮换（$x \\to y \\to z \\to x$），仍是右手系；对调其中两条，或者把一条反向，就变成左手系；\n- 旋转角的正方向也用右手定则规定：拇指指向旋转轴的正方向，四指弯曲的方向为正，也就是迎着旋转轴看是逆时针。因此绕 $x, y, z$ 轴正向旋转 $90^\\circ$，依次把 $y$ 轴转到 $z$ 轴、$z$ 轴转到 $x$ 轴、$x$ 轴转到 $y$ 轴。\n"
+    },
+    {
       "id": "right-triangle-altitude",
       "discipline": "math",
       "title": "射影定理",
@@ -521,6 +815,153 @@
         "https://en.wikipedia.org/wiki/Root_of_unity"
       ],
       "body": "满足 $z^n = 1$ 的复数 $z$ 称为 $n$ 次单位根（$n \\in \\mathbb{N}_{>0}$）。记 $\\omega = e^{i\\frac{2\\pi}{n}}$，则 $n$ 次单位根恰有 $n$ 个：\n\n$$\n\\omega^k = e^{i\\frac{2k\\pi}{n}} = \\cos\\frac{2k\\pi}{n} + i\\sin\\frac{2k\\pi}{n}, \\quad k = 0, 1, \\ldots, n - 1.\n$$\n\n若 $z^n = 1$，且对任意 $1 \\leqslant m < n$ 都有 $z^m \\neq 1$，则称 $z$ 为 $n$ 次本原单位根。$\\omega^k$ 是本原单位根当且仅当 $\\gcd(k, n) = 1$。\n\n$n \\geqslant 2$ 时，全体 $n$ 次单位根之和为零：\n\n$$\n\\sum_{k=0}^{n-1} \\omega^k = \\frac{\\omega^n - 1}{\\omega - 1} = 0.\n$$\n"
+    },
+    {
+      "id": "scalar-triple-product",
+      "discipline": "math",
+      "title": "混合积",
+      "en": "scalar triple product",
+      "aliases": [
+        "向量的混合积",
+        "标量三重积",
+        "数量三重积",
+        "三重积"
+      ],
+      "kind": "definition",
+      "tags": [
+        "空间几何",
+        "向量"
+      ],
+      "see": [
+        "cross-product",
+        "dot-product",
+        "vector-triple-product",
+        "orientation"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Triple_product"
+      ],
+      "body": "空间中三个向量 $\\boldsymbol{a}, \\boldsymbol{b}, \\boldsymbol{c}$ 的混合积是实数\n\n$$\n(\\boldsymbol{a} \\times \\boldsymbol{b}) \\cdot \\boldsymbol{c},\n$$\n\n即先作[[矢量积]]，再作[[数量积]]。在[[右手直角坐标系]]中，它等于以这三个向量为列的行列式：\n\n$$\n(\\boldsymbol{a} \\times \\boldsymbol{b}) \\cdot \\boldsymbol{c} =\n\\det\n\\begin{bmatrix}\n  \\boldsymbol{a} & \\boldsymbol{b} & \\boldsymbol{c}\n\\end{bmatrix}\n=\n\\begin{vmatrix}\n  a_1 & b_1 & c_1\\\\\n  a_2 & b_2 & c_2\\\\\n  a_3 & b_3 & c_3\n\\end{vmatrix}.\n$$\n\n::: figure 混合积的几何意义 {#fig-scalar-triple-product}\n```figure\nsize 60%\nview -1.25 1.75 -1.0 1.65\nO = (0, 0, 0) {nolabel}\na = (1.2, 0, 0) {hide}\nb = (1.3cos(70deg), 1.3sin(70deg), 0) {hide}\nc = (0.15, 0.45, 1.0) {hide}\nn = (0, 0, 1.2*1.3*sin(70deg)) {hide}\nH = (0, 0, 1.0) {nolabel}\npolygon(O, a, a + b, b) {faint fill=blue/0.13}\nseg(a, a + c) {thin}\nseg(b, b + c) {thin}\nseg(a + b, a + b + c) {thin}\nseg(c, a + c) {thin}\nseg(c, b + c) {thin}\nseg(a + c, a + b + c) {thin}\nseg(b + c, a + b + c) {thin}\nseg(H, c) {dashed}\nseg(O, a) {blue thick arrow}\nseg(O, b) {blue thick arrow}\nseg(O, c) {green thick arrow}\nseg(O, n) {red thick arrow}\ntext(1.12a, \"$\\boldsymbol{a}$\") {blue}\ntext(1.1b, \"$\\boldsymbol{b}$\") {blue}\ntext(0.6c + (0, 0.14, 0), \"$\\boldsymbol{c}$\") {green}\ntext(1.09n, \"$\\boldsymbol{a}\\times\\boldsymbol{b}$\") {red}\n```\n底面积是 $|\\boldsymbol{a} \\times \\boldsymbol{b}|$，高是 $\\boldsymbol{c}$ 在 $\\boldsymbol{a} \\times \\boldsymbol{b}$ 方向上的投影长度，所以混合积的绝对值就是平行六面体的体积。\n:::\n\n- 几何意义：$|(\\boldsymbol{a} \\times \\boldsymbol{b}) \\cdot \\boldsymbol{c}|$ 是以 $\\boldsymbol{a}, \\boldsymbol{b}, \\boldsymbol{c}$ 为棱的平行六面体的体积；$\\boldsymbol{a}, \\boldsymbol{b}, \\boldsymbol{c}$ 构成[[空间定向|右手系]]时混合积为正，构成左手系时为负；\n- 轮换不变：$(\\boldsymbol{a} \\times \\boldsymbol{b}) \\cdot \\boldsymbol{c} = (\\boldsymbol{b} \\times \\boldsymbol{c}) \\cdot \\boldsymbol{a} = (\\boldsymbol{c} \\times \\boldsymbol{a}) \\cdot \\boldsymbol{b}$，而对调其中两个向量，混合积变号；\n- 两种乘号可以互换：$(\\boldsymbol{a} \\times \\boldsymbol{b}) \\cdot \\boldsymbol{c} = \\boldsymbol{a} \\cdot (\\boldsymbol{b} \\times \\boldsymbol{c})$；\n- 混合积为 $0$，当且仅当三个向量共面，即它们[[线性无关|线性相关]]。\n\n::: proof\n由矢量积的坐标公式，\n\n$$\n(\\boldsymbol{a} \\times \\boldsymbol{b}) \\cdot \\boldsymbol{c} =\n(a_2b_3 - a_3b_2)c_1 + (a_3b_1 - a_1b_3)c_2 + (a_1b_2 - a_2b_1)c_3,\n$$\n\n这正是行列式按第三列展开的结果。\n\n对调行列式的两列，行列式变号；轮换三列相当于对调两次，行列式不变，这就是第二条。再由数量积的交换律，$(\\boldsymbol{b} \\times \\boldsymbol{c}) \\cdot \\boldsymbol{a} = \\boldsymbol{a} \\cdot (\\boldsymbol{b} \\times \\boldsymbol{c})$，结合第二条就得到第三条。\n\n行列式为 $0$ 当且仅当它的三列线性相关，这就是第四条。\n:::\n"
+    },
+    {
+      "id": "skew-symmetric-matrix",
+      "discipline": "math",
+      "title": "反对称矩阵",
+      "en": "skew-symmetric matrix",
+      "aliases": [
+        "反对称阵",
+        "斜对称矩阵",
+        "叉积矩阵"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数"
+      ],
+      "see": [
+        "cross-product",
+        "orthogonal-matrix"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Skew-symmetric_matrix"
+      ],
+      "body": "满足下式的方阵 $\\boldsymbol{A}$ 称为反对称矩阵：\n\n$$\n\\boldsymbol{A}^{\\mathrm{T}} = -\\boldsymbol{A},\n$$\n\n即 $a_{ij} = -a_{ji}$。以下设 $\\boldsymbol{A}$ 是实矩阵。\n\n- 对角线上的元素都是 $0$；\n- 对任意向量 $\\boldsymbol{x}$，有 $\\boldsymbol{x}^{\\mathrm{T}}\\boldsymbol{A}\\boldsymbol{x} = 0$，即 $\\boldsymbol{A}\\boldsymbol{x} \\perp \\boldsymbol{x}$；\n- 奇数阶反对称矩阵的行列式为 $0$；\n- 任一方阵都可以唯一地写成对称矩阵与反对称矩阵之和：$\\boldsymbol{M} = \\dfrac{\\boldsymbol{M} + \\boldsymbol{M}^{\\mathrm{T}}}{2} + \\dfrac{\\boldsymbol{M} - \\boldsymbol{M}^{\\mathrm{T}}}{2}$。\n\n三阶反对称矩阵只有三个独立的元素，与空间向量 $\\boldsymbol{a} = (a_1, a_2, a_3)^{\\mathrm{T}}$ 一一对应：\n\n$$\n[\\boldsymbol{a}]_\\times =\n\\begin{bmatrix}\n  0 & -a_3 & a_2\\\\\n  a_3 & 0 & -a_1\\\\\n  -a_2 & a_1 & 0\n\\end{bmatrix}.\n$$\n\n它称为 $\\boldsymbol{a}$ 的叉积矩阵，满足 $[\\boldsymbol{a}]_\\times\\boldsymbol{x} = \\boldsymbol{a} \\times \\boldsymbol{x}$，把[[矢量积]]变成了矩阵乘法。\n\n::: proof\n在 $a_{ij} = -a_{ji}$ 中取 $i = j$，得第一条。\n\n$\\boldsymbol{x}^{\\mathrm{T}}\\boldsymbol{A}\\boldsymbol{x}$ 是一个数，等于自己的转置 $\\boldsymbol{x}^{\\mathrm{T}}\\boldsymbol{A}^{\\mathrm{T}}\\boldsymbol{x} = -\\boldsymbol{x}^{\\mathrm{T}}\\boldsymbol{A}\\boldsymbol{x}$，所以是 $0$。\n\n$n$ 为奇数时，$\\det\\boldsymbol{A} = \\det\\boldsymbol{A}^{\\mathrm{T}} = \\det(-\\boldsymbol{A}) = (-1)^n\\det\\boldsymbol{A} = -\\det\\boldsymbol{A}$，所以 $\\det\\boldsymbol{A} = 0$。\n\n若 $\\boldsymbol{M} = \\boldsymbol{S} + \\boldsymbol{K}$，其中 $\\boldsymbol{S}$ 对称、$\\boldsymbol{K}$ 反对称，则 $\\boldsymbol{M}^{\\mathrm{T}} = \\boldsymbol{S} - \\boldsymbol{K}$，两式相加、相减就解出唯一的 $\\boldsymbol{S}, \\boldsymbol{K}$。\n:::\n"
+    },
+    {
+      "id": "spherical-coordinates",
+      "discipline": "math",
+      "title": "球面坐标",
+      "en": "spherical coordinates",
+      "aliases": [
+        "球坐标",
+        "球面坐标系",
+        "球坐标系"
+      ],
+      "kind": "definition",
+      "tags": [
+        "空间几何"
+      ],
+      "see": [
+        "right-handed-coordinate-system"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Spherical_coordinate_system"
+      ],
+      "body": "设 $P$ 是空间中异于原点的一点。记 $r = |OP|$，$\\theta$ 为 $OP$ 与 $z$ 轴正方向的夹角，$\\varphi$ 为从 $x$ 轴正方向逆时针转到 $OP$ 在 $xOy$ 平面上的投影所转过的角。$(r, \\theta, \\varphi)$ 称为 $P$ 的球面坐标，其中 $r > 0$，$0 \\leqslant \\theta \\leqslant \\pi$，$0 \\leqslant \\varphi < 2\\pi$。\n\n::: figure 球面坐标 {#fig-spherical}\n```figure\nsize 72%\nview -1.3 1.7 -1.2 1.6\nt = 48deg\nf = 75deg\nO = (0, 0, 0) {pos=nw}\ncircle((0, 0), 1) {faint}\nE_0 = (cos(-60deg), sin(-60deg), 0) {hide}\nE_1 = (cos(30deg), sin(30deg), 0) {hide}\narc(O, E_0, E_1) {faint}\narc(O, E_1, -E_0) {faint}\narc(O, -E_0, -E_1) {faint dashed}\narc(O, -E_1, E_0) {faint dashed}\nseg(O, (1.5, 0, 0)) {arrow}\nseg(O, (0, 1.5, 0)) {arrow}\nseg(O, (0, 0, 1.45)) {arrow}\ntext((1.68, 0, 0), \"$x$\")\ntext((0, 1.64, 0), \"$y$\")\ntext((0, 0, 1.59), \"$z$\")\nP = (sin(t)cos(f), sin(t)sin(f), cos(t)) {red pos=ne}\nq = (sin(t)cos(f), sin(t)sin(f), 0) {hide}\nseg(O, q) {dashed}\nseg(P, q) {dashed}\nseg(O, P) {red thick}\narc(O, (0.45, 0, 0), q) {blue thick arrow}\narc(O, (0, 0, 0.5), P) {blue thick arrow}\ntext((0.6cos(f/2), 0.6sin(f/2), 0), \"$\\varphi$\") {blue}\ntext((0.64sin(t/2)cos(f), 0.64sin(t/2)sin(f), 0.64cos(t/2)), \"$\\theta$\") {blue}\ntext((0.36, 0.09), \"$r$\") {red}\n```\n$r$ 是 $P$ 到原点的距离，$\\theta$ 从 $z$ 轴正方向量起，$\\varphi$ 从 $x$ 轴正方向量起。\n:::\n\n它与直角坐标的关系是\n\n$$\n\\begin{cases}\n  x = r\\sin\\theta\\cos\\varphi,\\\\[4pt]\n  y = r\\sin\\theta\\sin\\varphi,\\\\[4pt]\n  z = r\\cos\\theta.\n\\end{cases}\n$$\n\n- 不在 $z$ 轴上的点，球面坐标是唯一的；在 $z$ 轴上时，$\\varphi$ 可以任取；\n- 取 $r = 1$，就得到单位球面上的所有点，所以空间中的方向可以用两个角表示；\n- 也可以改用从 $xOy$ 平面量起的角，例如向上量的纬度 $\\delta = \\frac{\\pi}{2} - \\theta$，这时 $z = r\\sin\\delta$。各书的取法和字母不同，有的把 $\\theta$ 与 $\\varphi$ 对调，使用前要看清约定。\n"
+    },
+    {
+      "id": "standard-basis",
+      "discipline": "math",
+      "title": "标准基",
+      "en": "standard basis",
+      "aliases": [
+        "自然基"
+      ],
+      "kind": "definition",
+      "tags": [
+        "线性代数",
+        "向量"
+      ],
+      "see": [
+        "orthonormal-basis",
+        "linear-independence",
+        "linear-transformation"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Standard_basis"
+      ],
+      "body": "在 $\\mathbb{R}^n$ 中，第 $i$ 个分量为 $1$、其余分量都为 $0$ 的向量记为 $\\boldsymbol{e}_i$。$\\boldsymbol{e}_1, \\boldsymbol{e}_2, \\ldots, \\boldsymbol{e}_n$ 称为 $\\mathbb{R}^n$ 的标准基。例如 $n = 3$ 时，\n\n$$\n\\boldsymbol{e}_1 =\n\\begin{bmatrix}\n  1\\\\0\\\\0\n\\end{bmatrix},\\quad\n\\boldsymbol{e}_2 =\n\\begin{bmatrix}\n  0\\\\1\\\\0\n\\end{bmatrix},\\quad\n\\boldsymbol{e}_3 =\n\\begin{bmatrix}\n  0\\\\0\\\\1\n\\end{bmatrix}.\n$$\n\n- 向量在标准基下的坐标就是它的各个分量：$(x_1, \\ldots, x_n)^{\\mathrm{T}} = x_1\\boldsymbol{e}_1 + \\cdots + x_n\\boldsymbol{e}_n$；\n- 标准基是一组[[规范正交基]]；\n- 对 $n$ 列的矩阵 $\\boldsymbol{A}$，$\\boldsymbol{A}\\boldsymbol{e}_i$ 就是 $\\boldsymbol{A}$ 的第 $i$ 列。\n"
+    },
+    {
+      "id": "taylor-series",
+      "discipline": "math",
+      "title": "Taylor 展开式",
+      "en": "Taylor series",
+      "aliases": [
+        "泰勒展开式",
+        "Taylor 展开",
+        "泰勒展开",
+        "Taylor 级数",
+        "泰勒级数"
+      ],
+      "kind": "definition",
+      "tags": [
+        "微积分",
+        "级数"
+      ],
+      "see": [
+        "euler-s-formula"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Taylor_series"
+      ],
+      "body": "设函数 $f(x)$ 在 $x = a$ 处有任意阶导数，幂级数\n\n$$\n\\sum_{n=0}^{\\infty} \\frac{f^{(n)}(a)}{n!}(x - a)^n\n$$\n\n称为 $f(x)$ 在 $x = a$ 处的 Taylor 级数。如果在 $a$ 附近它收敛到 $f(x)$，就说 $f(x)$ 在 $a$ 处可以展开成 Taylor 级数，这个等式称为 Taylor 展开式。最常用的是 $a = 0$ 的情形。\n\n下面三个展开式对任意实数 $x$ 都成立：\n\n$$\n\\begin{aligned}\n  e^x &= \\sum_{n=0}^{\\infty} \\frac{x^n}{n!} = 1 + x + \\frac{x^2}{2!} + \\cdots,\\\\\n  \\sin x &= \\sum_{n=0}^{\\infty} \\frac{(-1)^nx^{2n+1}}{(2n+1)!} = x - \\frac{x^3}{3!} + \\cdots,\\\\\n  \\cos x &= \\sum_{n=0}^{\\infty} \\frac{(-1)^nx^{2n}}{(2n)!} = 1 - \\frac{x^2}{2!} + \\cdots.\n\\end{aligned}\n$$\n\n- 有的展开式只在一定范围内成立，例如 $\\dfrac{1}{1 - x} = 1 + x + x^2 + \\cdots$ 只在 $|x| < 1$ 时成立；\n- Taylor 级数收敛时，也不一定等于原来的函数。例如 $f(x) = e^{-1/x^2}$（$x \\neq 0$），$f(0) = 0$，它在 $0$ 处的各阶导数都是 $0$，级数恒为 $0$；\n- 把 $e^x$ 的展开式中的 $x$ 换成 $ix$，再分开实部与虚部，就得到[[Euler 公式]]。\n\n::: proof {status=sketch}\n由带 Lagrange 余项的 Taylor 公式，$f(x)$ 与级数的前 $n + 1$ 项之和相差 $\\dfrac{f^{(n+1)}(\\xi)}{(n+1)!}x^{n+1}$，其中 $\\xi$ 在 $0$ 与 $x$ 之间。对 $\\sin x, \\cos x$，有 $|f^{(n+1)}(\\xi)| \\leqslant 1$；对 $e^x$，有 $|f^{(n+1)}(\\xi)| \\leqslant e^{|x|}$。固定 $x$，当 $n \\to \\infty$ 时 $\\dfrac{|x|^{n+1}}{(n+1)!} \\to 0$，所以余项趋于 $0$。\n:::\n"
+    },
+    {
+      "id": "vector-triple-product",
+      "discipline": "math",
+      "title": "矢量三重积公式",
+      "en": "vector triple product",
+      "aliases": [
+        "向量三重积公式",
+        "矢量三重积",
+        "向量三重积",
+        "二重叉乘"
+      ],
+      "kind": "formula",
+      "tags": [
+        "空间几何",
+        "向量"
+      ],
+      "see": [
+        "cross-product",
+        "dot-product",
+        "scalar-triple-product",
+        "orthogonal-projection"
+      ],
+      "links": [
+        "https://en.wikipedia.org/wiki/Triple_product"
+      ],
+      "body": "对空间中任意三个向量 $\\boldsymbol{a}, \\boldsymbol{b}, \\boldsymbol{c}$，有\n\n$$\n\\boldsymbol{a} \\times (\\boldsymbol{b} \\times \\boldsymbol{c}) = (\\boldsymbol{a} \\cdot \\boldsymbol{c})\\boldsymbol{b} - (\\boldsymbol{a} \\cdot \\boldsymbol{b})\\boldsymbol{c}.\n$$\n\n$\\boldsymbol{b} \\times \\boldsymbol{c}$ 垂直于 $\\boldsymbol{b}, \\boldsymbol{c}$，再与 $\\boldsymbol{a}$ 作[[矢量积]]，又回到 $\\boldsymbol{b}, \\boldsymbol{c}$ 所在的平面，所以结果是 $\\boldsymbol{b}, \\boldsymbol{c}$ 的组合。\n\n- 括号在前面时，$(\\boldsymbol{a} \\times \\boldsymbol{b}) \\times \\boldsymbol{c} = (\\boldsymbol{a} \\cdot \\boldsymbol{c})\\boldsymbol{b} - (\\boldsymbol{b} \\cdot \\boldsymbol{c})\\boldsymbol{a}$，两者一般不相等，所以矢量积不满足结合律；\n- 若 $\\boldsymbol{n}$ 是单位向量，则 $\\boldsymbol{n} \\times (\\boldsymbol{n} \\times \\boldsymbol{v}) = (\\boldsymbol{n} \\cdot \\boldsymbol{v})\\boldsymbol{n} - \\boldsymbol{v}$，即 $\\boldsymbol{v}$ 垂直于 $\\boldsymbol{n}$ 的部分反向，见[[正交投影]]；\n- Jacobi 恒等式：$\\boldsymbol{a} \\times (\\boldsymbol{b} \\times \\boldsymbol{c}) + \\boldsymbol{b} \\times (\\boldsymbol{c} \\times \\boldsymbol{a}) + \\boldsymbol{c} \\times (\\boldsymbol{a} \\times \\boldsymbol{b}) = \\boldsymbol{0}$。\n\n::: proof\n$\\boldsymbol{b} = \\boldsymbol{0}$ 时两边都是 $\\boldsymbol{0}$。设 $\\boldsymbol{b} \\neq \\boldsymbol{0}$，取右手直角坐标系，使 $\\boldsymbol{e}_1$ 与 $\\boldsymbol{b}$ 同向，$\\boldsymbol{c}$ 在 $\\boldsymbol{e}_1, \\boldsymbol{e}_2$ 所在的平面内，即\n\n$$\n\\begin{cases}\n  \\boldsymbol{a} = a_1\\boldsymbol{e}_1 + a_2\\boldsymbol{e}_2 + a_3\\boldsymbol{e}_3,\\\\[4pt]\n  \\boldsymbol{b} = b_1\\boldsymbol{e}_1,\\\\[4pt]\n  \\boldsymbol{c} = c_1\\boldsymbol{e}_1 + c_2\\boldsymbol{e}_2.\n\\end{cases}\n$$\n\n左边：$\\boldsymbol{b} \\times \\boldsymbol{c} = b_1c_2\\boldsymbol{e}_3$，所以 $\\boldsymbol{a} \\times (\\boldsymbol{b} \\times \\boldsymbol{c}) = b_1c_2(a_2\\boldsymbol{e}_1 - a_1\\boldsymbol{e}_2)$。\n\n右边：$(a_1c_1 + a_2c_2)b_1\\boldsymbol{e}_1 - a_1b_1(c_1\\boldsymbol{e}_1 + c_2\\boldsymbol{e}_2) = a_2b_1c_2\\boldsymbol{e}_1 - a_1b_1c_2\\boldsymbol{e}_2$，与左边相等。\n:::\n"
     },
     {
       "id": "vieta-formulas",
