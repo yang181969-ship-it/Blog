@@ -296,7 +296,7 @@ function bracketSizes(s, display, inText) {
         i++;
         continue;
       }
-      const name = /^\\(?:[A-Za-z]+|.)/.exec(s.slice(i))[0];
+      const name = /^\\(?:[A-Za-z]+|[^]|$)/.exec(s.slice(i))[0];   // 反斜杠后面可能是换行，也可能什么都没有
       i += name.length - 1;
       continue;
     }
@@ -564,7 +564,7 @@ export function checkWriting(text, tree, prefs) {
             if (e < 0) ok = false;
             else { out += s.slice(p, e); p = e; }
           } else if (c === "\\") {
-            const t = /^\\(?:[A-Za-z]+|.)/.exec(s.slice(p))[0];
+            const t = /^\\(?:[A-Za-z]+|[^]|$)/.exec(s.slice(p))[0];
             out += "{" + t + "}"; p += t.length; wrapped = true;
           } else if (c && !/[}&^_$\s]/.test(c)) {
             const ch = String.fromCodePoint(s.codePointAt(p));

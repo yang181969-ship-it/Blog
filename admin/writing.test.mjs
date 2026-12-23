@@ -304,6 +304,12 @@ test("Tab 跳出括号", () => {
   }
 });
 
+// 「\」加换行也是空格命令；检查时不能崩溃，否则后台存不了
+test("反斜杠后面直接换行，检查不出错", () => {
+  for (const tex of ["(a,\\\nb)", "x^\\\n2", "a_\\\nb", "\\frac\\\n12", "\\sum_\\\n1", "\\left(a,\\\nb\\right)", "\\mathrm\\\nx"])
+    for (const src of [`$$\n${tex}\n$$`, `$${tex}$`]) assert.doesNotThrow(() => check(src), JSON.stringify(src));
+});
+
 // 漏改的全角括号、标点：渲染时当半角，\text{…} 里的不动
 test("渲染：公式里的全角括号当半角", () => {
   assert.equal(halfWidthTex("x\\in（0，1]"), "x\\in(0,1]");
