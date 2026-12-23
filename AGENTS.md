@@ -61,6 +61,7 @@ src/js/                           prefs.js（阅读设置，构建时内联进 <
 src/assets/  src/static/          图片 / 原样复制到根目录的文件
 scripts/build.mjs  scripts/dev.mjs
 scripts/figure.mjs                插图：```figure 代码 → SVG（构建时；测试 scripts/figure.test.mjs）
+scripts/word-count.mjs            字数（网页、后台、meta.json 共用）：数渲染后的文字，公式只数个数，插图里的字不算；后台另外显示源码字符数
 scripts/music.mjs                 从主站复制音乐播放器（npm run music:sync）
 scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admin，只在本机运行）
 ```

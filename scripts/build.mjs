@@ -42,6 +42,7 @@ import { TEXT_COLORS, styleAt, styleClass } from "./text-style.mjs";
 import { renderFigure } from "./figure.mjs";
 import { gluePunct, noBreakMath } from "./no-break.mjs";
 import { halfWidthTex } from "./tex-chars.mjs";
+import { countHtml } from "./word-count.mjs";
 import { listSource, leadOf, leadText, hideMath, problemNo, splitStatement } from "./problem.mjs";
 import { parseRevisions } from "./revisions.mjs";
 import { musicChanges, PLAYLIST } from "./music.mjs";
@@ -627,7 +628,7 @@ function semanticBlocks(md) {
 
 const md = createMarkdown();
 
-// 纯文字（给摘要、搜索、字数统计用）：去掉公式、代码、语义块的 ::: 行和 Markdown 符号
+// 纯文字（给摘要、搜索用；字数在 word-count.mjs，数的是渲染后的网页）：去掉公式、代码、语义块的 ::: 行和 Markdown 符号
 //   simpleMath（搜索索引用）：只有数字、字母和简单符号的行内公式留下来，「在 $1796$ 年」才搜得到 1796；
 //   带命令、上下标的照样去掉。app.js 的 textOf 对网页里的公式用同样的判断
 const SIMPLE_MATH = /^[A-Za-z0-9 .,+=()/:!'%]+$/;
@@ -649,13 +650,6 @@ export function plainText(markdown, { simpleMath = false } = {}) {
     .replace(/[*_`>|#-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-// 字数：中文按字，英文按词
-function countWords(text) {
-  const cjk = (text.match(/[一-龥]/g) || []).length;
-  const latin = (text.replace(/[一-龥]/g, " ").match(/[A-Za-z0-9]+/g) || []).length;
-  return cjk + latin;
 }
 
 // 摘要：文件头写了 summary 就用它，否则取正文第一段（保留行内公式），到紧跟着的下一个 ## 标题为止
@@ -744,7 +738,6 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
   const isProblem = kind === "problem";
   const summarySource = data.summary || (isProblem ? listSource(body) : firstParagraph(body));
   const lead = isProblem ? leadText(body) : "";
-  const text = plainText(body);
   env.warnings.forEach(w => warnings.push(`${where}：${w}`));
   const revisions = parseRevisions(data.revisions);
   revisions.warnings.forEach(w => warnings.push(`${where}：${w}`));
@@ -785,7 +778,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     summaryHtml: isProblem ? md.render(summarySource, { headings: [], warnings: [], errors: [], blocks: [] }) : md.renderInline(summarySource, { warnings: [] }),
     summaryText: plainText(isProblem ? hideMath(summarySource) : summarySource),
     searchText: plainText(body, { simpleMath: true }),
-    words: countWords(text),
+    ...countHtml(html),   // words 字数、formulas 公式个数
     where,
   };
 }
@@ -1226,7 +1219,8 @@ export function postPage(post, ctx) {
     ? `<button type="button" class="xref xref--rev" data-xref="rev" title="查看修订记录">${text}</button><template id="rev-tpl">${post.revHtml}</template>` : text
   )(`修订于 <time datetime="${post.updated}">${formatDate(post.updated)}</time>`);
   const dateLine = `发布于 <time datetime="${post.date}">${formatDate(post.date)}</time>` +
-    (updated ? ` · ${updated}` : "");
+    (updated ? ` · ${updated}` : "") +
+    ` · <span${post.formulas ? ` title="不含公式，另有 ${post.formulas} 个公式"` : ""}>${post.words.toLocaleString("en-US")} 字</span>`;
   // 标签：点了回到对应索引并按这个标签筛选
   const tagBase = isProblem ? "/problems/" : "/";
   const tagLine = post.tags.length

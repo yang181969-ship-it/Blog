@@ -33,6 +33,7 @@ import { backup } from "./file-guard.mjs";
 import katex from "katex";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
 import { leadOf, leadText, problemNo } from "./problem.mjs";
+import { countHtml } from "./word-count.mjs";
 import { blocksIn, newBlockId } from "./blocks.mjs";
 import { SAMPLE_TEX } from "../admin/toolbar-items.js";
 import { figureSheetPage } from "./admin-figsheet.mjs";
@@ -224,6 +225,7 @@ function renderPreview(input) {
   return {
     html,
     words: post.words,
+    formulas: post.formulas,
     blocks: post.blocks,
     errors: post.mathErrors.filter(e => {
       const key = `${e.line}:${e.message}`;
@@ -372,7 +374,7 @@ function renderEntryPreview({ id, data, body }) {
   const seen = new Set();
   return {
     html: kbPreviewPage({ title: data.title, kind: KB_KINDS[data.kind] || "条目", panel }, ctx),
-    words: 0,
+    ...countHtml(html),
     blocks: env.blocks,
     errors: env.errors.filter(e => { const key = `${e.line}:${e.message}`; return seen.has(key) ? false : seen.add(key); }),
     warnings: [...env.warnings, ...warnings].filter(w => !/(公式|插图)有误/.test(w)),

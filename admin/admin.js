@@ -19,6 +19,7 @@ import { refItems, matchRefs } from "./xref-complete.js";
 import { jumpOutTarget } from "./jump-out.js";
 import { lineDiff } from "./line-diff.js";
 import { linkLabel } from "../scripts/link-label.mjs";
+import { countSource } from "../scripts/word-count.mjs";
 import { initToolbar } from "./toolbar.js";
 import { attachPicker, splitList as listOf } from "./picker.js";
 import { placeFigure } from "./board-core.js";
@@ -1186,7 +1187,10 @@ function showIssues(out) {
     ? `<div class="kb-line"><span>被引用：</span>${out.backlinks.map(b => `<button type="button" class="btn small ghost" data-open="${esc(b.path)}" data-line="${b.lines[0]}">${esc(b.title)}${b.type === "entry" ? "（条目）" : b.draft ? "（草稿）" : ""}</button>`).join("")}</div>`
     : `<div class="kb-line"><span>还没有文章引用这个条目（不会出现在网站上）</span></div>`;
   const figErrors = out.errors.filter(e => e.kind === "figure").length, mathErrors = out.errors.length - figErrors;
-  box.innerHTML = (doc.kind === "entry" ? `<div class="sum">` : `<div class="sum"><span>${out.words} 字</span>`) +
+  const num = n => n.toLocaleString("en-US");
+  box.innerHTML = `<div class="sum">` +
+    `<span title="网页上看到的文字：中文按字，英文和数字按词；标点、公式和插图里的字不算">网页 ${num(out.words)} 字${out.formulas ? `，${num(out.formulas)} 个公式` : ""}</span>` +
+    `<span title="编辑器里的正文：公式代码、插图代码都算，空格和换行不算">源码 ${num(countSource(body()))} 字符</span>` +
     (mathErrors ? `<span class="bad">${mathErrors} 处公式错误</span>` : `<span class="ok">公式渲染正常</span>`) +
     (figErrors ? `<span class="bad">${figErrors} 处插图错误</span>` : "") +
     (out.warnings.length ? `<span>${out.warnings.length} 条提示</span>` : "") + `</div>` +
