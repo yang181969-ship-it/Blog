@@ -180,6 +180,7 @@ a.btn { color: inherit; text-decoration: none; }
   border: 0; background: none; outline: none;
   font: 600 24px/1.3 var(--f-title);
 }
+.diary-day small { margin-left: 14px; font: 400 13px/1.3 var(--f-ui); color: var(--muted); }
 .f-title::placeholder { color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .row label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -388,11 +389,14 @@ dialog::backdrop { background: rgb(0 0 0 / .18); }
 .drawer-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 18px 10px; }
 .drawer-head .spacer { flex: 1; }
 .drawer-head select { height: 28px; font-size: 12.5px; }
-/* 两页：文章 / 知识库，由 .drawer 的 data-tab 决定显示哪一页 */
+/* 三页：文章 / 知识库 / 日记，由 .drawer 的 data-tab 决定显示哪一页 */
 .drawer-tabs { display: flex; gap: 18px; padding: 16px 18px 8px; }
 .drawer-tabs button { padding: 2px 0 4px; border: 0; border-bottom: 2px solid transparent; background: none; font: 600 17px/1.2 var(--f-title); color: var(--muted); }
 .drawer-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
-.drawer[data-tab="posts"] [data-pane="kb"], .drawer[data-tab="kb"] [data-pane="posts"] { display: none; }
+.drawer[data-tab="posts"] [data-pane]:not([data-pane="posts"]),
+.drawer[data-tab="kb"] [data-pane]:not([data-pane="kb"]),
+.drawer[data-tab="diary"] [data-pane]:not([data-pane="diary"]) { display: none; }
+.drawer-head input[type="date"] { height: 28px; font-size: 12.5px; }
 .posts .empty { padding: 4px 10px; color: var(--muted); font-size: 13px; }
 .filter {
   margin: 0 18px 8px; height: 34px; padding: 0 10px;

@@ -2,7 +2,7 @@
 
 ## 1. 这是什么
 
-blog.yang181969.com 的源码：Ethan Xu 的博客站「Notes & Essays」（博客 + 日记）。手写 HTML、SCSS、JS，
+blog.yang181969.com 的源码：Ethan Xu 的博客站「Notes & Essays」。手写 HTML、SCSS、JS，
 加一个自己写的构建脚本 `scripts/build.mjs`（Markdown → 静态网页，公式由 KaTeX 在构建时渲染）。
 不使用任何静态站点生成器框架，也不要引入。
 
@@ -16,7 +16,7 @@ yang181969.com 正在拆成一组「数字人生」网站，全部署名 **Ethan
 | 网站 | 状态 | 说明 |
 | --- | --- | --- |
 | yang181969.com | 计划中 | 主站入口：一个大的动态视觉 + 各站入口卡片；全家族的关于、统计、更新日志；日历、音乐 |
-| blog.yang181969.com | 本仓库 | 博客、日记。「数字纸张」风格：棉纸 / 坐标纸，明亮 / 黑暗 |
+| blog.yang181969.com | 本仓库 | 博客、杂题。「数字纸张」风格：棉纸 / 坐标纸，明亮 / 黑暗 |
 | ledger.yang181969.com | 已上线（独立仓库） | 记账，私人，需要登录。主站只放链接，不读任何数据 |
 | 收藏 / 图鉴 | 暂缓 | |
 | 健康、生活 | 以后 | |
@@ -54,7 +54,6 @@ content/problems/0001.md          杂题，文件名是 4 位编号（就是网�
                                   详情页（`postPage`）：顶部小字是状态和日期；题目写成「5.解方程……」（`splitStatement`，「题目」两个字不显示、
                                   不进目录，锚点还在）；下面一行是难度、用时、来源（写「杂题 3」自动变链接）、成文；再是解答等；最后「用到的知识」=
                                   文中引用过的条目 + tags，自动生成。都直接放在 #prose 里，不要加包裹层（后台预览只比较它的子元素）；不用横线
-content/diary/*.md                日记（同样的文件头；_示例.md 是模板）；一篇都没有时网站上不显示这个栏目，/diary/ 转到首页
 src/templates/                    页面模板：{{ x }} 转义、{{{ x }}} 原样、{{> partial }}
 src/scss/                         样式，入口 main.scss
 src/js/                           prefs.js（阅读设置，构建时内联进 <head>）、app.js（浮层、筛选、目录、搜索）
@@ -70,6 +69,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   否则预览和线上会不一致。`createMarkdown({ lines: true })` 只给预览加 data-line，正式构建的 HTML 不能变。
 - 后台所有地址从 `ADMIN_BASE`（默认 `/`）出发，以后可能挂到 `admin.yang181969.com/blog/`；
   读写文件和 git 只放在 `admin-store.mjs` 里。发布只提交 `content/` 和 `src/assets/`。
+  日记是私人的（2026-12-24 起不公开）：只存在本机、Blog 旁边的 `日记/` 文件夹（`DIARY_DIR` 可以换），一天一个文件，读写只在
+  `scripts/admin-diary.mjs`。不进任何仓库，网站不读；粘贴的图片存 `日记/图片/`，不能进 `src/assets/`。没有备份，删除找不回来。
+  AI 不主动打开日记的内容；测试用临时文件夹。
 - 文件头 `draft: true` = 草稿：正式构建跳过。
 - 写作偏好（首选符号、检查开关）存在 `content/_writing.json`，随发布提交；缩写在 `admin/snippets.json`。
   写作检查的规则在 `admin/writing.js`，改了以后跑 `npm run test:writing`（`admin/writing.test.mjs`：修复结果、只提示、不误报、幂等）。
@@ -120,11 +122,11 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 分类：一级是学科（文件夹），二级是类型（文件头 type），用到的知识写成标签（tags）。
   学科和类型只在 `_taxonomy.json` 里登记一次，写作后台可以新增；没有文章的学科、类型不在前台显示。
   杂题是独立的档案，不属于博客的学科 / 类型；一道题整理成文章后，杂题写 `article`，两边互相显示链接。
-- 网址：`/`、`/notes/`、`/notes/<slug>/`、`/category/<学科>/`、`/problems/`、`/problems/<编号>/`、`/archive/`、`/diary/`、`/diary/<slug>/`。
+- 网址：`/`、`/notes/`、`/notes/<slug>/`、`/category/<学科>/`、`/problems/`、`/problems/<编号>/`、`/archive/`。
   `/`、`/notes/`、`/archive/` 是同一个文章索引（canonical 指向 `/`）；类型、标签、排序写在地址里
   （`/category/math/?type=topic&tags=数论,高斯和&sort=old`，多个标签是「同时包含」；杂题用 `?status=`）。
   旧的二级分类地址在 `src/static/_redirects` 里 301 到学科页。
-- 写作后台换学科只挪文件夹，网址不变，已发布的也可以；已发布的不能改 slug，也不能在博客和日记之间转换。
+- 写作后台换学科只挪文件夹，网址不变，已发布的也可以；已发布的不能改 slug。
 - 正文的颜色和字号：`[文字]{red}`、`[文字]{large}`、`[文字]{red large}`，名字和 LaTeX 一样（颜色 7 种、字号 5 种，见 `scripts/text-style.mjs`），
   别的 `[…]{…}` 原样显示。公式里的 `\textcolor{red}` 也换成网站的颜色（`--tx-red` 等，深色模式跟着换）。
 - 语义块（定义、引理、定理、证明、图、结论、补充），写在正文里，可选：

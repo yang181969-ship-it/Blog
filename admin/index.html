@@ -17,7 +17,7 @@
   <header class="bar">
     <div class="bar-half">
       <button type="button" class="btn ghost" id="btn-list" aria-haspopup="dialog" title="文章列表（Ctrl O）">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>文章 · 知识库
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>文章 · 知识库 · 日记
       </button>
       <div class="spacer"></div>
       <div class="seg" id="seg-width" role="group" aria-label="预览宽度">
@@ -35,10 +35,10 @@
       <span class="state" id="save-state" aria-live="polite"></span>
       <div class="spacer"></div>
       <button type="button" class="btn ghost" id="btn-refresh" title="重新载入后台和预览，改过网站代码、样式后用（F5）">刷新</button>
-      <button type="button" class="btn ghost" id="btn-export" data-only="blog diary problem" aria-haspopup="dialog" title="把现在写的这篇导出成 PDF 或 Markdown">导出</button>
+      <button type="button" class="btn ghost" id="btn-export" data-only="blog problem" aria-haspopup="dialog" title="把现在写的这篇导出成 PDF 或 Markdown">导出</button>
       <button type="button" class="btn ghost danger" id="btn-delete">删除</button>
       <button type="button" class="btn" id="btn-save" title="保存（Ctrl S）">保存</button>
-      <button type="button" class="btn primary" id="btn-publish">发布</button>
+      <button type="button" class="btn primary" id="btn-publish" data-only="blog problem entry">发布</button>
     </div>
   </header>
 
@@ -56,20 +56,22 @@
       </button>
       <form class="meta" id="meta" autocomplete="off" spellcheck="false">
         <button type="button" class="btn ghost small meta-fold" id="meta-fold" aria-controls="meta" aria-expanded="true" title="收起文件头，让编辑区更大">收起</button>
-        <input class="f-title" name="title" placeholder="标题" aria-label="标题">
-        <!-- data-only：只在某几种文章里显示（blog 博客 / diary 日记 / problem 杂题），由 #meta 的 data-kind 决定 -->
-        <div class="row">
+        <input class="f-title" name="title" placeholder="标题" aria-label="标题" data-only="blog problem entry">
+        <!-- 日记：没有别的字段，只写是哪一天 -->
+        <div class="f-title diary-day" data-only="diary"><span id="diary-day"></span><small>只存在这台电脑上，不会发布</small></div>
+        <!-- data-only：只在某几种文章里显示（blog 博客 / problem 杂题 / entry 条目 / diary 日记），由 #meta 的 data-kind 决定 -->
+        <div class="row" data-only="blog problem entry">
           <label>学科<select name="discipline"></select></label>
           <label data-only="blog">类型<select name="type"></select></label>
           <label data-only="problem">状态<select name="status"></select></label>
           <label data-only="entry">类型<select name="kbkind"></select></label>
           <button type="button" class="btn ghost small" id="add-taxonomy" aria-haspopup="dialog" title="新增学科或类型">＋</button>
-          <label class="grow" data-only="blog diary problem">网址<span class="slug-wrap"><span class="slug-prefix" id="slug-prefix">/notes/</span><input name="slug" placeholder="英文短网址，如 gosper-algorithm"></span></label>
+          <label class="grow" data-only="blog problem">网址<span class="slug-wrap"><span class="slug-prefix" id="slug-prefix">/notes/</span><input name="slug" placeholder="英文短网址，如 gosper-algorithm"></span></label>
           <label class="grow" data-only="entry" title="文件名，引用时也可以写 [[id]]；小写英文和连字符，保存后改了会同时改掉所有 [[旧 id]]">条目 id<input name="kbid" placeholder="如 gauss-sum，不写就按英文名生成"></label>
-          <label data-only="blog diary problem"><span id="date-label">日期</span><input name="date" type="date"></label>
-          <label class="check" data-only="blog diary problem"><input type="checkbox" name="draft">草稿</label>
-          <button type="button" class="btn ghost small" id="btn-revise" data-only="blog diary problem" title="记下这次改了什么，读者点「修订于」能看到">＋ 修订说明</button>
-          <button type="button" class="btn ghost small" id="btn-more" aria-expanded="false" data-only="blog diary problem">更多</button>
+          <label data-only="blog problem"><span id="date-label">日期</span><input name="date" type="date"></label>
+          <label class="check" data-only="blog problem"><input type="checkbox" name="draft">草稿</label>
+          <button type="button" class="btn ghost small" id="btn-revise" data-only="blog problem" title="记下这次改了什么，读者点「修订于」能看到">＋ 修订说明</button>
+          <button type="button" class="btn ghost small" id="btn-more" aria-expanded="false" data-only="blog problem">更多</button>
         </div>
         <div class="row" data-only="entry">
           <label class="grow">英文名<input name="en" placeholder="quadratic Gauss sum"></label>
@@ -156,16 +158,16 @@
       </div>
     </form>
   </dialog>
-  <!-- 文章列表 / 知识库 -->
-  <dialog class="drawer" id="drawer" aria-label="文章与知识库" data-tab="posts">
+  <!-- 文章列表 / 知识库 / 日记 -->
+  <dialog class="drawer" id="drawer" aria-label="文章、知识库、日记" data-tab="posts">
     <div class="drawer-tabs" role="tablist">
       <button type="button" role="tab" data-tab="posts">文章</button>
       <button type="button" role="tab" data-tab="kb">知识库</button>
+      <button type="button" role="tab" data-tab="diary">日记</button>
     </div>
     <div class="drawer-head" data-pane="posts">
       <button type="button" class="btn small" data-new="blog">新建博客</button>
       <button type="button" class="btn small" data-new="problem">新建杂题</button>
-      <button type="button" class="btn small" data-new="diary">新建日记</button>
       <span class="spacer"></span>
       <button type="button" class="btn ghost small" id="btn-cleanup" title="找出没有被任何文章用到的图片">清理图片</button>
     </div>
@@ -176,9 +178,16 @@
       <span class="spacer"></span>
       <button type="button" class="btn ghost small" id="btn-kb-sync" title="只提交、推送知识库仓库（备份），不动网站">同步</button>
     </div>
+    <div class="drawer-head" data-pane="diary">
+      <button type="button" class="btn small" data-day="today">写今天的</button>
+      <span class="spacer"></span>
+      <input type="date" id="diary-date" aria-label="补写或打开哪一天">
+      <button type="button" class="btn ghost small" data-day="pick" title="没写过的日子也能打开，用来补写">打开这天</button>
+    </div>
     <input class="filter" id="filter" type="search" placeholder="筛选标题" aria-label="筛选">
     <div class="posts" id="posts" data-pane="posts"></div>
     <div class="posts" id="kb-list" data-pane="kb"></div>
+    <div class="posts" id="diary-list" data-pane="diary"></div>
   </dialog>
 
   <!-- 删除确认 -->

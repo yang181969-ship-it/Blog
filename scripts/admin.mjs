@@ -4,7 +4,7 @@
 //   右边写 Markdown + 公式，左边是真实的文章页面（同一个 parsePost / postPage、同一套样式），
 //   保存写进 content/，发布 = 构建检查 + git commit + push（之后 Cloudflare 自动上线）
 //
-// 只监听本机（127.0.0.1），不需要登录。读写文件和 git 都在 admin-store.mjs 里。
+// 只监听本机（127.0.0.1），不需要登录。读写文件和 git 都在 admin-store.mjs 里；日记只存在本机，另有 admin-diary.mjs。
 //
 // 启动参数（桌面快捷方式 scripts/admin-launch.vbs 用的就是这两个）：
 //   --open        启动后用 Chrome / Edge 的「应用窗口」打开后台；已经在运行时只打开窗口，不重复启动
@@ -29,6 +29,7 @@ import {
 import { KB_KINDS, kbKey, loadKnowledge } from "./kb.mjs";
 import * as store from "./admin-store.mjs";
 import * as kbStore from "./admin-kb.mjs";
+import * as diary from "./admin-diary.mjs";
 import { backup } from "./file-guard.mjs";
 import katex from "katex";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
@@ -165,13 +166,11 @@ const readMd = file => {
 const readHead = file => readMd(file)?.data || null;
 function slugIndex() {
   const map = new Map();
-  for (const [kind, dir] of [["blog", "notes"], ["diary", "diary"]]) {
-    for (const file of walkMd(path.join(ROOT, "content", dir))) {
-      const data = readHead(file);
-      if (!data) continue;
-      const slug = data.slug || path.basename(file, ".md");
-      map.set(slug, { slug, title: data.title || slug, url: kind === "diary" ? `/diary/${slug}/` : `/notes/${slug}/` });
-    }
+  for (const file of walkMd(path.join(ROOT, "content", "notes"))) {
+    const data = readHead(file);
+    if (!data) continue;
+    const slug = data.slug || path.basename(file, ".md");
+    map.set(slug, { slug, title: data.title || slug, url: `/notes/${slug}/` });
   }
   return map;
 }
@@ -203,9 +202,12 @@ function preparePost({ path: rel, kind, folder, data, body }, markdown) {
     // 新杂题还没有文件：用保存时会分到的编号预览
     postRel = rel ? path.posix.basename(rel) : `${store.nextProblemNumber()}.md`;
     fields.discipline = folder;
+  } else if (kind === "diary") {
+    fields.title = diary.dayTitle(fields.date);   // 日记没有标题，用日期
+    fields.slug = fields.date;
+    postRel = `${fields.date}.md`;
   } else {
-    const name = rel ? path.posix.basename(rel) : "preview.md";
-    postRel = kind === "diary" ? name : `${folder}/${name}`;
+    postRel = `${folder}/${rel ? path.posix.basename(rel) : "preview.md"}`;
   }
   const { kb, ext } = freshKnowledge(warnings);
   const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown, kb });
@@ -220,7 +222,7 @@ function renderPreview(input) {
   const { post, ctx, kb, ext, warnings } = preparePost(input, previewMd);
   const html = postPage(post, ctx);
   // 构建警告以「content/…/xxx.md：」开头，后台里去掉文件名
-  const clean = w => w.replace(/^content\/[^：]*：/, "");
+  const clean = w => w.replace(/^(?:content|日记)\/[^：]*：/, "");
   const seen = new Set();
   return {
     html,
@@ -302,7 +304,7 @@ function freshKnowledge(warnings) {
 
 // 引用补全要用的文章和杂题，连同里面的块（直接读源文件，刚保存的也在；草稿不算）
 function postTargets() {
-  return Object.entries({ blog: "notes", diary: "diary", problem: "problems" }).flatMap(([kind, dir]) => walkMd(path.join(ROOT, "content", dir)).map(file => {
+  return Object.entries({ blog: "notes", problem: "problems" }).flatMap(([kind, dir]) => walkMd(path.join(ROOT, "content", dir)).map(file => {
     const post = readMd(file);
     if (!post || isDraft(post.data)) return null;
     const name = path.basename(file, ".md"), isProblem = kind === "problem";
@@ -318,12 +320,12 @@ const leadOfProblem = slug => { const post = readMd(path.join(ROOT, "content", "
 
 // 一篇文章存过以后，重新读它的块：别的文章里的 [[slug#id]] 马上认得（不用等下一次完整构建）
 function refreshExt(rel) {
-  const m = /^content\/(notes|diary|problems)\/(.+)$/.exec(rel);
+  const m = /^content\/(notes|problems)\/(.+)$/.exec(rel);
   const post = m && base.ext && readMd(path.join(ROOT, rel));
   if (!post) return;
   try {
     const { kb } = freshKnowledge([]);
-    const kind = { notes: "blog", diary: "diary", problems: "problem" }[m[1]];
+    const kind = { notes: "blog", problems: "problem" }[m[1]];
     const p = parsePost({ ...post, kind, rel: m[2], taxonomy: loadTaxonomy(), warnings: [], kb });
     for (const key of [...base.ext.keys()]) if (key.startsWith(p.slug + "#")) base.ext.delete(key);
     if (isDraft(post.data)) return;
@@ -432,7 +434,7 @@ const API = {
       latestPreview = out.html;
       return { ...out, ok: true };
     } catch (err) {
-      return { ok: false, error: err.message.replace(/^content\/[^：]*：/, "") };
+      return { ok: false, error: err.message.replace(/^(?:content|日记)\/[^：]*：/, "") };
     }
   },
   "POST save": async body => {
@@ -441,7 +443,14 @@ const API = {
     return out;
   },
   // 保存冲突时作者选了用别处的版本：他自己的这一份先留个底
-  "POST backup": body => ({ path: backup(String(body.path || "未命名"), String(body.text || "")) }),
+  "POST backup": body => diary.isDiary(body.path) ? diary.keep(body.path, String(body.text || ""))
+    : { path: backup(String(body.path || "未命名"), String(body.text || "")) },
+  // 日记：只读写本机的日记文件夹，和发布、Git 无关；预览也走 POST render
+  "GET diary": () => diary.listDays(),
+  "GET diary/entry": (_body, url) => diary.readDay(url.searchParams.get("path") || ""),
+  "POST diary/save": body => diary.saveDay(body),
+  "POST diary/delete": body => diary.deleteDay(body),
+  "POST diary/upload": async (_body, url, req) => diary.saveImage({ bytes: await readRaw(req, 21 * 1024 * 1024), type: url.searchParams.get("type") || "" }),
   "POST delete": async body => {
     const out = await store.deletePost(body);
     refreshIndexes();
@@ -631,6 +640,11 @@ const server = http.createServer(async (req, res) => {
         ? latestPreview.replace("</body>", `<script src="${BASE}preview.js"></script>\n</body>`)
         : PLACEHOLDER;
       return send(res, 200, TYPES[".html"], html);
+    }
+    // 日记里的图片写的是相对地址「图片/…」，相对预览页就是 preview/图片/…
+    if (pathname.startsWith(`${BASE}preview/图片/`)) {
+      const file = diary.imageFile(pathname.slice(`${BASE}preview/图片/`.length));
+      if (file && sendFile(res, file)) return;
     }
     if (pathname === `${BASE}fonts.css`) return send(res, 200, TYPES[".css"], fonts.css);
     if (pathname.startsWith(`${BASE}fonts/`)) {

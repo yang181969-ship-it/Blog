@@ -6,7 +6,8 @@
 // 页面和编辑器都不用动。
 //
 // 路径约定：对外一律用相对仓库根目录的 posix 路径，例如 content/notes/math/Gosper 算法.md
-//   博客 content/notes/<学科>/*.md（文件夹就是学科）；日记 content/diary/*.md；杂题 content/problems/0001.md（学科写在文件头）
+//   博客 content/notes/<学科>/*.md（文件夹就是学科）；杂题 content/problems/0001.md（学科写在文件头）
+//   日记不在这里：只存在本机的另一个文件夹，见 admin-diary.mjs
 // ============================================================
 
 import fs from "node:fs";
@@ -196,21 +197,20 @@ export function sourceOf({ path: rel, data, body }) {
 
 function describe(rel, source) {
   const { data, body } = looseParse(source, rel);
-  const kind = rel.startsWith("content/diary/") ? "diary" : rel.startsWith("content/problems/") ? "problem" : "blog";
-  // folder：博客是学科文件夹；杂题是文件头里的学科；日记固定 diary
-  const folder = kind === "diary" ? "diary" : kind === "problem" ? data.discipline || "" : path.posix.dirname(rel.slice("content/notes/".length));
+  const kind = rel.startsWith("content/problems/") ? "problem" : "blog";
+  // folder：博客是学科文件夹；杂题是文件头里的学科
+  const folder = kind === "problem" ? data.discipline || "" : path.posix.dirname(rel.slice("content/notes/".length));
   // 文件头后面的空行不放进编辑器（保存时 serialize 会补回一个空行）
   return { path: rel, kind, folder, data, body: body.replace(/^\n+/, "") };
 }
 
 // ------------------------------------------------------------
-// 已发布：远端 main 上存在、而且不是草稿的文章。已发布的文章锁住 slug，也不能在博客和日记之间转换
-// （网址会变）；换学科可以：只是挪文件夹，网址 /notes/<slug>/ 不变
+// 已发布：远端 main 上存在、而且不是草稿的文章。已发布的文章锁住 slug（网址会变）；换学科可以：只是挪文件夹，网址 /notes/<slug>/ 不变
 // ------------------------------------------------------------
 //   判断依据有两个：文件路径在远端存在，或者同一种文章里有同一个网址（slug / 杂题编号）已经发布。
 //   第二条是为了文件挪过位置（比如换了学科文件夹）还没推送时，仍然认得出它已经发布
 const urlKey = (rel, data) => {
-  const kind = rel.startsWith("content/diary/") ? "diary" : rel.startsWith("content/problems/") ? "problem" : "blog";
+  const kind = rel.startsWith("content/problems/") ? "problem" : "blog";
   return `${kind}:${kind === "problem" ? path.posix.basename(rel, ".md") : data.slug || path.posix.basename(rel, ".md")}`;
 };
 async function publishedIndex() {
@@ -248,7 +248,7 @@ async function changedFiles() {
 // 对外接口
 // ------------------------------------------------------------
 
-// 文章列表：博客 + 日记 + 杂题（不含 _ 开头的模板），带上草稿 / 已发布 / 有未发布改动的标记
+// 文章列表：博客 + 杂题（不含 _ 开头的模板），带上草稿 / 已发布 / 有未发布改动的标记
 export async function listPosts() {
   const [published, changed] = await Promise.all([publishedIndex(), changedFiles().catch(() => [])]);
   const changedSet = new Set(changed.map(c => c.path));
@@ -266,7 +266,7 @@ export async function listPosts() {
         number: kind === "problem" ? problemNo(path.posix.basename(rel, ".md")) : "",
         type: data.type || "",
         status: data.status || "",
-        tags: kind === "diary" ? [] : parseTags(data.tags),
+        tags: parseTags(data.tags),
         date: data.date || "",
         draft: isDraft(data),
         published: published.has(rel, data),
@@ -291,7 +291,7 @@ async function isTracked(rel) {
   try { return (await git(["ls-files", "--", rel])).trim() !== ""; } catch { return false; }
 }
 
-// 删掉一篇文章后，它所在的学科文件夹空了就一起删掉（content/notes、content/diary、content/problems 本身保留）
+// 删掉一篇文章后，它所在的学科文件夹空了就一起删掉（content/notes、content/problems 本身保留）
 function removeFile(rel) {
   const file = resolvePost(rel);
   fs.rmSync(file);
@@ -309,13 +309,13 @@ export async function deletePost({ path: rel }) {
 //   rev、overwrite：检查文件有没有被别处改过（file-guard.mjs），改过就不写，返回 { conflict }
 // 保存：新博客放进学科文件夹，文件名用标题；新杂题取下一个编号；博客换了学科就移动文件
 export async function savePost({ path: rel, kind, folder, data, body, rev, overwrite }) {
-  if (!["blog", "diary", "problem"].includes(kind)) throw new Error("kind 只能是 blog、diary 或 problem");
-  if (kind !== "diary" && !Object.hasOwn(loadTaxonomy().disciplines, folder)) throw new Error(`没有这个学科：${folder || "（未选）"}`);
+  if (!["blog", "problem"].includes(kind)) throw new Error("kind 只能是 blog 或 problem");
+  if (!Object.hasOwn(loadTaxonomy().disciplines, folder)) throw new Error(`没有这个学科：${folder || "（未选）"}`);
   if (kind === "problem") {
     data = { ...data, discipline: folder };   // 杂题的学科写在文件头，编号就是文件名，不写 slug
     delete data.slug;
   }
-  const dir = kind === "diary" ? "content/diary" : kind === "problem" ? "content/problems" : `content/notes/${folder}`;
+  const dir = kind === "problem" ? "content/problems" : `content/notes/${folder}`;
   const source = serialize(data, body);
 
   let target;
@@ -323,12 +323,10 @@ export async function savePost({ path: rel, kind, folder, data, body, rev, overw
     const file = resolvePost(rel);
     const current = describe(rel, fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
     if ((current.kind === "problem") !== (kind === "problem")) throw new Error("杂题和文章之间不能互相转换");
-    const kindChanged = current.kind !== kind;
     if ((await publishedIndex()).has(rel, current.data)) {
-      if (kindChanged) throw new Error("已发布的文章不能在博客和日记之间转换（网址会变）");
       if (kind !== "problem" && (data.slug || "") !== (current.data.slug || "")) throw new Error("已发布的文章不能改网址（slug）");
     }
-    const moved = kindChanged || (kind === "blog" && current.folder !== folder);
+    const moved = kind === "blog" && current.folder !== folder;
     target = moved ? uniquePath(dir, path.posix.basename(rel, ".md")) : rel;
     resolvePost(target);
     const conflict = checkRev(file, rev, source, overwrite);   // 紧挨着写文件，中间不能有 await
@@ -379,15 +377,19 @@ const IMAGE_TYPES = {
 };
 const MAX_IMAGE = 20 * 1024 * 1024;
 
-export async function saveImage({ bytes, type, name = "" }) {
+export function checkImage({ bytes, type }) {
   const kind = IMAGE_TYPES[type];
   if (!kind) throw new Error(`不支持的图片格式：${type || "未知"}（支持 png、jpg、gif、webp、svg）`);
   if (!bytes.length || bytes.length > MAX_IMAGE) throw new Error("图片是空的，或者超过了 20 MB");
   if (!kind.magic(bytes)) throw new Error("文件内容和图片格式对不上");
+  return kind.ext;
+}
+export async function saveImage({ bytes, type, name = "" }) {
+  const ext = checkImage({ bytes, type });
   const digest = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 8);
   // 原文件名保留可读的部分；截图粘贴进来的叫 image.png 之类，只用指纹
   const base = name.replace(/\.[^.]*$/, "").normalize("NFC").replace(/[^\w一-龥-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  const file = `${base && !/^(image|img|screenshot|clipboard|untitled)$/i.test(base) ? base + "-" : ""}${digest}.${kind.ext}`;
+  const file = `${base && !/^(image|img|screenshot|clipboard|untitled)$/i.test(base) ? base + "-" : ""}${digest}.${ext}`;
   const rel = `${IMAGES}/${new Date().getFullYear()}/${file}`;
   const full = path.join(ROOT, rel);
   if (!fs.existsSync(full)) {

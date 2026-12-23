@@ -199,7 +199,7 @@
     var ref;
     try { ref = new URL(document.referrer); } catch (err) { return; }
     if (ref.origin !== location.origin || history.length < 2) return;
-    if (!/^\/($|notes\/$|archive\/$|diary\/$|problems\/$|category\/)/.test(ref.pathname)) return;
+    if (!/^\/($|notes\/$|archive\/$|problems\/$|category\/)/.test(ref.pathname)) return;
     e.preventDefault();
     history.back();
   }
@@ -207,7 +207,7 @@
 
   // ============================================================
   // 文章索引
-  //   状态 { cat, type, tags, sort }：cat = "" 全部博客 / 学科键 / "problems" 杂题 / "diary" 日记
+  //   状态 { cat, type, tags, sort }：cat = "" 全部博客 / 学科键 / "problems" 杂题
   //   type：博客是类型（?type=），杂题是状态（?status=）
   // ============================================================
   var data = null, state = null;
@@ -215,27 +215,26 @@
   function defaultSort(cat) { return cat === "problems" ? "num" : "new"; }
   function sortHidden(key, cat) { return key === (cat === "problems" ? "title" : "num"); }   // 「按编号」只给杂题，杂题没有「按标题」
   function typeParam(cat) { return cat === "problems" ? "status" : "type"; }
-  function typeTable(cat) { return cat === "problems" ? data.statuses : cat === "diary" ? {} : data.types; }
-  // 「区」：博客（全部 + 各学科）、杂题、日记。标签只在同一区里切换时保留
-  function area(cat) { return cat === "problems" || cat === "diary" ? cat : "blog"; }
+  function typeTable(cat) { return cat === "problems" ? data.statuses : data.types; }
+  // 「区」：博客（全部 + 各学科）、杂题。标签只在同一区里切换时保留
+  function area(cat) { return cat === "problems" ? cat : "blog"; }
 
   function readIndexState() {
     var p = location.pathname, cat = "", q = new URLSearchParams(location.search);
     var m = p.match(/^\/category\/([^/]+)\/?$/);
     if (m) cat = decodeURIComponent(m[1]);
-    else if (/^\/diary\/?$/.test(p)) cat = "diary";
     else if (/^\/problems\/?$/.test(p)) cat = "problems";
-    if (cat && cat !== "diary" && cat !== "problems" && !has(data.cats, cat)) cat = "";
+    if (cat && cat !== "problems" && !has(data.cats, cat)) cat = "";
     var type = q.get(typeParam(cat)) || "";
     if (!has(typeTable(cat), type)) type = "";
-    var tags = cat === "diary" ? [] : (q.get("tags") || "").split(",").map(function (t) { return t.trim(); }).filter(Boolean);
+    var tags = (q.get("tags") || "").split(",").map(function (t) { return t.trim(); }).filter(Boolean);
     var sort = q.get("sort");
     if (!sort || !has(data.sorts, sort) || sortHidden(sort, cat)) sort = defaultSort(cat);
     return { cat: cat, type: type, tags: tags, sort: sort };
   }
 
   function indexUrl(s) {
-    var path = s.cat === "" ? "/" : s.cat === "diary" ? "/diary/" : s.cat === "problems" ? "/problems/" : "/category/" + s.cat + "/";
+    var path = s.cat === "" ? "/" : s.cat === "problems" ? "/problems/" : "/category/" + s.cat + "/";
     var q = [];
     if (s.type) q.push(typeParam(s.cat) + "=" + encodeURIComponent(s.type));
     if (s.tags.length) q.push("tags=" + s.tags.map(encodeURIComponent).join(","));
@@ -273,7 +272,6 @@
   }
 
   function inCat(post, cat) {
-    if (cat === "diary") return post.k === "diary";
     if (cat === "problems") return post.k === "problem";
     return post.k === "blog" && (!cat || post.f === cat);
   }
@@ -284,10 +282,9 @@
     return data.posts.filter(function (p) { return inCat(p, s.cat) && (!s.type || p.ty === s.type) && hasTags(p, s.tags); });
   }
 
-  function catName(cat) { return cat === "diary" ? "日记" : cat === "problems" ? "杂题" : data.cats[cat] || ""; }
+  function catName(cat) { return cat === "problems" ? "杂题" : data.cats[cat] || ""; }
 
   function itemLabel(p, s) {
-    if (p.k === "diary") return "";
     if (p.k === "problem") return [s.type ? "" : data.statuses[p.ty] || "", data.cats[p.f] || ""].filter(Boolean).join(" · ");
     if (s.type) return s.cat ? "" : data.cats[p.f] || "";
     return s.cat ? data.types[p.ty] || "" : (data.cats[p.f] || "") + " · " + (data.types[p.ty] || "");
@@ -330,7 +327,7 @@
     var html = "", years = [];
     if (!list.length) {
       html = '<p class="empty">' + (s.tags.length || s.type ? "没有符合筛选条件的" + (s.cat === "problems" ? "杂题" : "文章") + "。"
-        : s.cat === "diary" ? "日记还没有文章。" : s.cat === "problems" ? "还没有杂题。" : "这个分类还没有文章。") + "</p>";
+        : s.cat === "problems" ? "还没有杂题。" : "这个分类还没有文章。") + "</p>";
     } else if (grouped) {
       var groups = [];
       list.forEach(function (p) {
