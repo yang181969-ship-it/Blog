@@ -9,7 +9,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, postIndex, findPost, problemRef } from "./build.mjs";
-import { loadKnowledge, kbDir, snapshotFile, KB_KINDS, kbKey } from "./kb.mjs";
+import { loadKnowledge, parseEntry, kbDir, snapshotFile, KB_KINDS, kbKey } from "./kb.mjs";
 import { checkDelete, checkRev, revOf, fileRev } from "./file-guard.mjs";
 import { problemNo } from "./problem.mjs";
 import { namedBlocks } from "./blocks.mjs";
@@ -203,6 +203,19 @@ function renameRefs(oldId, newId) {
   return files;
 }
 
+// 新建、改 id、换学科前：硬盘上（任何学科里）已经有这个 id 的文件就报错，不盖掉它
+//   写坏的条目 loadKnowledge 会跳过，列表里看不到，所以要看文件，不能只看读进来的条目
+function assertFreeId(id, except) {
+  for (const e of fs.readdirSync(entriesDir(), { withFileTypes: true })) {
+    const rel = `${e.name}/${id}.md`, file = path.join(entriesDir(), rel);
+    if (!e.isDirectory() || `entries/${rel}` === except || !fs.existsSync(file)) continue;
+    let title;
+    try { ({ title } = parseEntry(fs.readFileSync(file, "utf8"), rel, parseFrontMatter)); }
+    catch (err) { throw new Error(`entries/${rel} 已经有了，只是写坏了、没有列出来。请换一个 id，或先改好那个文件（${err.message}）`); }
+    throw new Error(`条目 id「${id}」已经有了（${title}，entries/${rel}）`);
+  }
+}
+
 // 保存：新条目、改学科（挪文件夹）、改 id（同时改掉所有 [[旧 id]]）；rev、overwrite 见 file-guard.mjs
 export async function saveEntry({ path: rel, id, discipline, data, body, rev, overwrite }) {
   if (!available()) throw new Error(`找不到知识库仓库：${dir()}`);
@@ -211,9 +224,8 @@ export async function saveEntry({ path: rel, id, discipline, data, body, rev, ov
   if (!String(data.title || "").trim()) throw new Error("条目要有名称");
   if (!KB_KINDS[data.kind]) throw new Error("请选条目类型");
   const target = `entries/${discipline}/${id}.md`;
-  const kb = load();
-  const old = rel ? readEntryId(rel) : null;
-  if (kb.entries.has(id) && id !== old) throw new Error(`条目 id「${id}」已经有了（${kb.entries.get(id).title}）`);
+  const from = rel ? toPosix(rel) : null, old = rel ? readEntryId(rel) : null;
+  if (target !== from) assertFreeId(id, from);
   const clean = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? "").trim()]));
   resolveEntry(target);
   const source = serialize(clean, body);
@@ -224,7 +236,7 @@ export async function saveEntry({ path: rel, id, discipline, data, body, rev, ov
   fs.mkdirSync(path.dirname(path.join(dir(), target)), { recursive: true });
   fs.writeFileSync(path.join(dir(), target), source);
   let rewritten = 0;
-  if (rel && toPosix(rel) !== target) {
+  if (rel && from !== target) {
     fs.rmSync(resolveEntry(rel), { force: true });
     const folder = path.dirname(resolveEntry(rel));
     if (fs.existsSync(folder) && !fs.readdirSync(folder).length) fs.rmdirSync(folder);

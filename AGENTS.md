@@ -77,6 +77,7 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 删除文章、条目、日记前用 `file-guard.mjs` 的 `checkDelete` 比对版本：打开以后被别处改过就不删，页面列出差别，再点「仍然删除」才删。
   删图片前先查清谁还在用，冲突备份（`.admin/conflicts/`、`日记/冲突备份/`）也算。测试 `scripts/admin-delete.test.mjs`（test:kb）和 `test:switch`；
   要读写文件的测试用 `scripts/test-site.mjs` 在临时目录里放一份网站。
+- 条目新建、改 id、换学科前看硬盘上有没有同 id 的文件（`admin-kb.mjs` 的 `assertFreeId`）：写坏的条目不在列表里，但文件还在，不能盖掉。测试 `scripts/admin-kb-save.test.mjs`（test:kb）。
 - 后台和本地预览的请求地址都用 `scripts/request-url.mjs` 解析，写坏的（`/%`、`//`）回 400：在请求处理里抛错会让整个服务器退出，别的网页一张图片就能触发。
   改了服务器入口跑 `npm run test:server`（在临时目录里真的启动两个服务器）。
 - 文件头 `draft: true` = 草稿：正式构建跳过。
