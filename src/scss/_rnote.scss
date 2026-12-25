@@ -31,7 +31,7 @@ button.xref--kb { font: inherit; color: rgb(var(--grid)); padding: 0; }
   text-decoration-color: var(--line);
 }
 // 补充（::: note）的入口：单独一行，和条目同一种颜色；内容收起来，点开在侧栏看
-//   没有 JS、打印时内容直接显示在入口下面；写作后台的预览里（.is-preview）也展开，方便边写边看
+//   没有 JS、app.js 没跑起来（prefs.js 会去掉 .js）、打印时内容直接显示在入口下面；写作后台的预览里（.is-preview）也展开，方便边写边看
 .prose .sb.sb-note:not(.sb-proof) { margin: .9em 0 1.2em; padding: 0; background: none; border: 0; }
 .prose .sb-note-entry { margin: 0; text-indent: 0; line-height: 1.6; }
 .prose .sb-note-body { margin-top: .7em; padding-left: 1.1em; border-left: 1px dashed var(--line-strong); font-size: .96em; }
@@ -253,11 +253,28 @@ body.with-margin-toc .aside { transition: width .38s var(--ease), opacity .2s ea
   &.is-on { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
   &:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
 }
-.rn-node { width: 22px; height: 22px; margin: 10px 0; font: 500 11px/1 var(--f-ui); font-variant-numeric: tabular-nums; }
-.rn-dot { width: 7px; height: 7px; margin: 5px 0; }
+// 看起来还是小点，点得到的范围是 24 × 24（圆点四周放宽，小点画在按钮中间），互相不重叠
+.rn-node {
+  width: 22px; height: 22px; margin: 10px 0; font: 500 11px/1 var(--f-ui); font-variant-numeric: tabular-nums;
+  &::after { content: ""; position: absolute; inset: -6px; }
+}
+.rn-dot {
+  width: 24px; height: 24px; background: none; border: 0;
+  &::before {
+    content: ""; box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--canvas); border: 1px solid var(--line-strong);
+    transition: background-color .2s, border-color .2s;
+  }
+  &.is-on { background: none; }
+  &:hover::before { border-color: var(--ink); }
+  &.is-passed::before { border-color: color-mix(in srgb, var(--ink) 55%, transparent); }
+  &.is-on::before { background: var(--ink); border-color: var(--ink); }
+}
+// 窗口放不下整条：只留正在读的那几章的小点
+.rn-rail.is-tight .rn-dot:not(.is-near) { display: none; }
 // 悬停才出现的标题
 .rn-tip {
-  position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
+  position: absolute; left: calc(50% + 23px); top: 50%; transform: translateY(-50%);
   white-space: nowrap; pointer-events: none;
   padding: 5px 9px; border-radius: 4px;
   font: 400 12.5px/1.3 var(--f-ui); color: var(--ink);

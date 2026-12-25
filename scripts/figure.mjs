@@ -26,6 +26,7 @@ import {
 } from "./figure-curves.mjs";
 import { noBreakParts } from "./no-break.mjs";
 import { halfWidthTex } from "./tex-chars.mjs";
+import { texToHtml } from "./tex-html.mjs";
 
 const W = 640;                       // SVG 宽度（用户单位）；线宽由页面脚本按实际显示宽度换算成屏幕像素
 
@@ -742,7 +743,7 @@ function autoLabel(name) {
 // 标签和步骤说明的文字：$…$ 里交给 KaTeX，其余原样
 const texParts = s => String(s).split(/(\$[^$]+\$)/);   // [文字, 公式, 文字…]
 function texPart(part, katex) {
-  try { return katex.renderToString(halfWidthTex(part.slice(1, -1)), { throwOnError: false, output: "html" }); }
+  try { return texToHtml(katex, halfWidthTex(part.slice(1, -1)), { throwOnError: false }); }
   catch { return esc(part); }
 }
 const texHtml = (s, katex) => texParts(s).map((part, i) => i % 2 ? texPart(part, katex) : esc(part)).join("");
@@ -750,7 +751,8 @@ const texHtml = (s, katex) => texParts(s).map((part, i) => i % 2 ? texPart(part,
 const captionHtml = (s, katex) => noBreakParts(texParts(s), part => texPart(part, katex), esc);
 
 // line：代码第一行在正文里的行号（从 0 数）；attrs：加在最外层的属性（后台的 data-line）
-export function renderFigure(src, { katex, editable = false, line = 0, attrs = "", fixedView = null } = {}) {
+// label：读屏软件把整张图当成一幅画，念这个名字（「图 1：单位圆」），不会把图上的字母一个个念出来
+export function renderFigure(src, { katex, editable = false, line = 0, attrs = "", fixedView = null, label = "插图" } = {}) {
   let ev;
   try { ev = evaluate(src); }
   catch (e) { return { html: `<div class="fig-err">${esc(e.message)}</div>`, errors: [{ line: 0, message: e.message }] }; }
@@ -786,7 +788,7 @@ export function renderFigure(src, { katex, editable = false, line = 0, attrs = "
   const stages = drawn.map((d, i) => {
     const c = scenes[i];
     const sc = scenes.length > 1 ? ` fig-scene" data-from="${c.from}" data-to="${c.to}" data-view="${viewAttr(c.view)}"${i < scenes.length - 1 ? " hidden" : ""}` : `"`;
-    return `<div class="fig-stage${sc} style="aspect-ratio:${W}/${d.H}">${d.svg}<div class="fig-labels">${d.labels}</div></div>`;
+    return `<div class="fig-stage${sc} role="img" aria-label="${esc(label)}" style="aspect-ratio:${W}/${d.H}">${d.svg}<div class="fig-labels">${d.labels}</div></div>`;
   }).join("");
   const body = scenes.length > 1 ? `<div class="fig-scenes">${stages}</div>` : stages;
   const html = `<div class="fig${N ? " fig-anim" : ""}"${attrs}${size ? ` style="--fig-w:${size}%;--fig-s:${size / 100}"` : ""} ${data}${edit} data-steps="${N}">` +

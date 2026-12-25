@@ -7,7 +7,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => document.querySelector(s);
 
 // ----- 假的服务器：files 是「磁盘」，saves 记下每次写了什么 -----
-let files, saves, wait, conflictOn, failOpen, revs = 0, refLoads = 0;
+let files, saves, wait, conflictOn, failOpen, preview, atPublish, revs = 0, refLoads = 0;
 const A = "content/notes/math/A.md", B = "content/notes/math/B.md", K = "entries/math/kk.md", D = "日记/2026-01-05.md";
 function reset() {
   files = {
@@ -18,6 +18,8 @@ function reset() {
   wait = {};           // 接口名 → 要等多久
   conflictOn = "";     // 保存这个文件时报「在别处改过」
   failOpen = "";
+  preview = false;     // 预览接口平时不回结果
+  atPublish = null;    // 点发布以后开始检查改动时，磁盘上的甲
 }
 const put = (path, title, b) => {
   if (path === conflictOn) return { conflict: true, theirs: "别处的\n", mine: b.body, rev: "x" };
@@ -48,6 +50,8 @@ const API = {
   diary: () => ({ entries: [] }),
   "xref-targets": () => { refLoads++; return { entries: [], posts: [], blocks: [] }; },
   writing: () => ({ prefs: {}, stored: true }),
+  status: () => { atPublish ??= files[A].body; return { branch: "main", expectedBranch: "main", publish: [], ahead: [], other: [], kb: { available: true, changed: [], ahead: [] } }; },
+  render: () => preview ? { ok: true, html: "", words: 1, formulas: 0, errors: [], warnings: [], blocks: [], xrefs: [], targets: [] } : { ok: false, error: "" },
   ping: () => ({ app: "blog-admin", boot: "1" }),
 };
 window.fetch = async (url, init) => {
@@ -203,6 +207,43 @@ const CASES = {
     same(!!files[A], false, "文件还在");
     same($("#delete").open, false, "删除窗口还开着");
   },
+  "正存着时又写了几个字，再点保存：等存完再存一次": async () => {
+    open(A); await sleep(100);
+    wait.save = 600; type("一"); saveKey(); await sleep(100);
+    type("二"); saveKey(); await sleep(1500);
+    same(files[A].body.replace(/\s/g, ""), "甲的正文一二", "后来写的字");
+    same(saves.length, 2, "存了几次");
+    same(state(), "已保存", "状态栏");
+  },
+  "正存着时点发布：等全部存完才检查改动": async () => {
+    open(A); await sleep(100);
+    wait.save = 600; type("一"); saveKey(); await sleep(100);
+    type("二"); $("#btn-publish").click(); await sleep(1800);
+    same(atPublish?.replace(/\s/g, ""), "甲的正文一二", "检查改动时文件里的内容");
+  },
+  "正存着时新建条目：写的字都存了，条目能回到原来的文章": async () => {
+    open(A); await sleep(100);
+    wait.save = 600; type("一"); saveKey(); await sleep(100);
+    type("二");
+    const n = document.createElement("button"); n.dataset.newEntry = "新词"; $("#issues").append(n); n.click(); n.remove(); await sleep(1800);
+    same(files[A].body.replace(/\s/g, ""), "甲的正文一二", "离开前写的字");
+    same($("#meta").elements.title.value, "新词", "打开了新条目");
+  },
+  "等着再存一次时换走：不替后一篇保存": async () => {
+    open(A); await sleep(100);
+    wait.save = 600; type("一"); saveKey(); await sleep(100);
+    type("二"); saveKey(); open(B); await sleep(1500);
+    same(saves.join(), A, "存过的文件");
+    same(text(), "乙的正文\n", "编辑器里是乙");
+  },
+  "预览下面的字符数：和这次预览是同一份内容": async () => {
+    open(A); await sleep(1000);
+    preview = true; wait.render = 500; type("改"); await sleep(600);
+    type("又写了"); await sleep(80);
+    same(/源码 (\d+) 字符/.exec($("#issues").textContent)?.[1], "5", "先回来的那次");
+    await sleep(1200);
+    same(/源码 (\d+) 字符/.exec($("#issues").textContent)?.[1], "8", "后回来的那次");
+  },
   "没有切换：照常保存，后面接着写也存得下": async () => {
     open(A); await sleep(100);
     type("一"); saveKey(); await sleep(200);
@@ -222,8 +263,8 @@ try {
   for (const [name, run] of Object.entries(CASES)) {
     reset(); fails.length = 0; answer = true;
     try { await run(); } catch (err) { fails.push(String(err.stack || err)); }
-    await sleep(2000);   // 等这一项的请求都结束，再换下一项
-    for (const id of ["#conflict", "#delete", "#drawer"]) if ($(id).open) $(id).close();
+    await sleep(fails.length ? 7000 : 2000);   // 等这一项的请求都结束，再换下一项；没通过的可能还留着一次自动保存，多等一会
+    for (const id of ["#conflict", "#delete", "#drawer", "#publish"]) if ($(id).open) $(id).close();
     results.push({ name, ok: !fails.length, fails: [...fails] });
   }
 } catch (err) { results.push({ name: "后台没能启动", ok: false, fails: [String(err.stack || err)] }); }

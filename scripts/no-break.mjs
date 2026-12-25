@@ -8,20 +8,27 @@
 export const CLOSERS = /^[，。、；：？！）」』】〕》〉”’…,.;:?!)\]%]+/;
 export const OPENERS = /[（「『【〔《〈“‘(\[]+$/;
 
+//   给读屏软件的 MathML 只有一份，放在第一段；后面几段加 tex-more，数公式时不重复算
 const BASE = '<span class="katex-base">';
-const HEAD = '<span class="katex"><span class="katex-html" aria-hidden="true">', TAIL = "</span></span>";
+const SHAPE = /^<span class="katex">(<span class="katex-mathml">[\s\S]*?<\/math><\/span>)?<span class="katex-html" aria-hidden="true">(<span class="katex-base">[\s\S]*)<\/span><\/span>$/;
 const nb = s => `<span class="nb">${s}</span>`;
 
 // html：KaTeX 输出的一个行内公式；before、after：已经转义好的标点
 export function gluePunct(html, before, after) {
   if (!before && !after) return html;
-  const bases = html.startsWith(HEAD + BASE) && html.endsWith(TAIL)
-    ? html.slice(HEAD.length, -TAIL.length).split(BASE).slice(1).map(s => BASE + s) : [];
+  const [, mathml = "", inner = ""] = SHAPE.exec(html) || [];
+  const bases = inner.split(BASE).slice(1).map(s => BASE + s);
   if (bases.length < 2) return nb(before + html + after);   // 只有一段，或者是报错的公式
-  const tex = list => list.length ? HEAD + list.join("") + TAIL : "";
+  let started = false;
+  const tex = list => {
+    if (!list.length) return "";
+    const head = started ? '<span class="katex tex-more">' : `<span class="katex">${mathml}`;
+    started = true;
+    return `${head}<span class="katex-html" aria-hidden="true">${list.join("")}</span></span>`;
+  };
   const first = before ? nb(before + tex([bases.shift()])) : "";
-  const last = after ? nb(tex([bases.pop()]) + after) : "";
-  return first + tex(bases) + last;
+  const end = after ? bases.pop() : "";
+  return first + tex(bases) + (after ? nb(tex([end]) + after) : "");
 }
 
 // Markdown：标点从旁边的文字移到公式的 meta 里，渲染公式时一起输出。

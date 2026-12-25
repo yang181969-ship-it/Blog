@@ -50,7 +50,7 @@ content/problems/0001.md          杂题，文件名是 4 位编号（就是网�
                                   / tags / source / sourceVerified: false（待核实）/ difficulty（1–5）/ time / article（成文的 slug）
                                   正文从「## 题目」开始（新建时只带这一个），后面的小标题自己定。
                                   列表不显示标题，直接显示编号和「## 题目」的内容（最多约四行，再长渐隐）；没写标题时，
-                                  搜索、浏览器标签用「杂题 1：」加题目第一句（scripts/problem.mjs）。
+                                  搜索、浏览器标签用「杂题 1：」加题目第一句（scripts/problem.mjs；公式能写成一行文字才写出来，scripts/tex-text.mjs）。
                                   页面上的编号不补零（`problemNo`：0004 显示 4），文件名、网址、`[[0004#id]]` 仍是四位
                                   详情页（`postPage`）：顶部小字是状态和日期；题目写成「5.解方程……」（`splitStatement`，「题目」两个字不显示、
                                   不进目录，锚点还在）；下面一行是难度、用时、来源（写「杂题 3」自动变链接）、成文；再是解答等；最后「用到的知识」=
@@ -62,12 +62,15 @@ src/assets/  src/static/          图片 / 原样复制到根目录的文件
 scripts/build.mjs  scripts/dev.mjs
 scripts/figure.mjs                插图：```figure 代码 → SVG（构建时；测试 scripts/figure.test.mjs）
 scripts/word-count.mjs            字数（网页、后台、meta.json 共用）：数渲染后的文字，公式只数个数，插图里的字不算；后台另外显示源码字符数
+scripts/search-text.mjs           搜索用的文字（search-index.json 的 blocks：[[小标题序号, 一段文字], …]）和摘要的纯文字
+scripts/html-tree.mjs  scripts/tex-html.mjs  scripts/dates.mjs   共用：读渲染后的 HTML、公式渲染、日期是否真实存在
 scripts/music.mjs                 从主站复制音乐播放器（npm run music:sync）
 scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admin，只在本机运行）
 ```
 
-- 写作后台的预览必须复用 build.mjs 导出的 `parsePost` / `postPage` / `createMarkdown`，不要另写一套渲染，
+- 写作后台的预览必须复用 build.mjs 导出的 `parsePost` / `finalizePost` / `postPage` / `createMarkdown`，不要另写一套渲染，
   否则预览和线上会不一致。`createMarkdown({ lines: true })` 只给预览加 data-line，正式构建的 HTML 不能变。
+  字数、摘要、搜索文字都在 `finalizePost` 里算（引用解析完以后才知道显示出来是什么字），`parsePost` 不给这些。
 - 后台所有地址从 `ADMIN_BASE`（默认 `/`）出发，以后可能挂到 `admin.yang181969.com/blog/`；
   读写文件和 git 只放在 `admin-store.mjs` 里。发布只提交 `content/` 和 `src/assets/`。
   日记是私人的（2026-12-24 起不公开）：只存在本机、Blog 旁边的 `日记/` 文件夹（`DIARY_DIR` 可以换），一天一个文件，读写只在
@@ -244,6 +247,10 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 外观：纸张（棉纸 / 坐标纸）、明暗（默认跟随系统）、字号、阅读宽度，保存在 localStorage「blog-prefs」。不再有主题色。
 - 写了 `\tag` 的公式外层是 `.formula.numbered`：两边留出编号的位置；差一点放不下时 `fitFormula` 缩小（最多 15%），再长就横向滚动。
 - 行内公式和紧贴的标点不分行（`scripts/no-break.mjs`）：公式的最后一段和标点包成 `.nb`，长公式中间照常换行；依赖 KaTeX 的 `.katex-base` 类名，升级 KaTeX 后跑 `npm run test:kb`。
+- 公式一律用 `tex-html.mjs` 的 `texToHtml` 渲染：带看不见的 MathML，读屏软件和搜索都从它取文字（`app.js` 的 `mathText` 和 `search-text.mjs` 规则一样，两边一起改）。
+  长公式拆成几段时只有第一段带 MathML，后几段是 `.tex-more`。挑字体前用 `withoutMathml` 去掉，不然会多打包字。
+- 补充、修订记录要点开看，靠 `app.js`：它准备好了会给 `<html>` 加 `.notes-ready`，没加上（没下载到、出错）时 `prefs.js` 去掉 `.js`，内容直接显示。
+- 改了 `app.js`、`prefs.js`、浮层、搜索、侧栏、插图播放器，跑 `npm run test:ui`（假文章临时构建一次，在无头浏览器里真的点、按键盘、看焦点）。
 - 音乐：播放器和主站共用一份，**以主站为准**：`src/js/music-player.js`、`_music-player.scss`、`_music-trigger.scss`、`src/static/data/playlist.json`
   不要在这里改，去 `../Home` 改完运行 `npm run music:sync`，复制过来的文件一起提交（不一致时本机构建会警告）。本站自己的只有 `_music-skin.scss`。
   音频只放在主站，歌单里是完整网址。入口是 `[data-music-open]`（右下角图标，手机「⋯」菜单里的文字），`app.js` 在第一次点开或刚才正在听时才加载它。

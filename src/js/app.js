@@ -5,6 +5,7 @@
     前进后退可用；列表由页内 JSON 重新渲染。标签多选是「同时包含」（AND）
      正文：目录高亮、阅读进度（画在目录左边的线上）、手机顶栏、按来源返回
      搜索：Ctrl / ⌘ K；全站（/search-index.json）或本文（直接搜正文段落，点击定位并高亮）
+     键盘和读屏：重画、关闭以后焦点有去处（focusAt）；输入法拼字时的回车、方向键不接管（composing）
    没有 JS 时页面照常可读：列表、分类页、目录都是构建时生成的真实链接。 */
 (function () {
   "use strict";
@@ -12,6 +13,8 @@
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var body = document.body;
   var isPost = body.classList.contains("page-post");
+  // 大小变了就重算。旧浏览器没有 ResizeObserver：只跟着窗口变，别让后面的初始化跟着中断
+  function onSize(el, fn) { if (window.ResizeObserver) new ResizeObserver(fn).observe(el); }
   if (isPost && body.classList.contains("has-aside")) {
     var paper = $(".paper");
     // 按纸张居中时的位置算（右侧栏打开时纸会左移，不能拿移动后的位置判断）
@@ -19,13 +22,20 @@
       body.classList.toggle("with-margin-toc", (document.documentElement.clientWidth - paper.offsetWidth) / 2 >= 190);
     };
     syncMarginToc();
-    new ResizeObserver(syncMarginToc).observe(paper);
+    onSize(paper, syncMarginToc);
     window.addEventListener("resize", syncMarginToc);
   }
   var isIndex = body.classList.contains("page-index");
   var phone = function () { return window.innerWidth < 700; };
   var motion = function () { return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"; };
   var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+  // 把键盘焦点放到正文的某一处（标题、段落本来不能停留焦点）；不滚动，也不画焦点框
+  function focusAt(el) {
+    if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+    el.focus({ preventScroll: true });
+  }
+  // 输入法正在拼字：回车、方向键、Esc 都是给输入法的。Safari 确认拼音的那次回车 isComposing 已经是 false，要看 229
+  var composing = function (e) { return e.isComposing || e.keyCode === 229; };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
   // ============================================================
@@ -84,8 +94,13 @@
 
   scrim.addEventListener("click", function () { closePanel(); });
 
+  // 里面按 Tab 停得到的东西，按先后
+  function tabStops(box) {
+    return $$('a[href], button:not([disabled]), input, summary, [tabindex="0"]', box).filter(function (el) { return el.tabIndex >= 0 && el.offsetParent !== null; });
+  }
   // 焦点留在浮层里（Tab 到头回到开头）
   document.addEventListener("keydown", function (e) {
+    if (composing(e)) return;
     if (e.key === "Escape" && current) { e.preventDefault(); closePanel(); return; }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
@@ -94,7 +109,7 @@
       return;
     }
     if (e.key === "Tab" && current) {
-      var f = $$('a[href], button:not([disabled]), input', current.panel).filter(function (el) { return el.offsetParent !== null; });
+      var f = tabStops(current.panel);
       if (!f.length) return;
       if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
@@ -190,8 +205,7 @@
     if (current) closePanel(true);
     target.scrollIntoView({ behavior: motion() });
     history.replaceState(history.state, "", "#" + encodeURIComponent(id));
-    target.setAttribute("tabindex", "-1");
-    target.focus({ preventScroll: true });
+    focusAt(target);
   }
 
   // 返回：从本站的索引页点进来的，就退回去（保留筛选和滚动位置）；否则走链接本身
@@ -359,11 +373,14 @@
     // 当前筛选：「数学 · 专题 · 数论、高斯和 · 3 篇 ×」
     var unit = s.cat === "problems" ? "题" : "篇";
     var parts = [catName(s.cat), s.type ? typeTable(s.cat)[s.type] : "", s.tags.join("、")].filter(Boolean);
+    var clearing = $("#filter").contains(document.activeElement);
     $("#filter").hidden = !parts.length;
+    if (clearing && !parts.length) focusAt($("#list"));   // 按 × 以后它自己也没了，焦点交给列表
     $("#filter-name").textContent = parts.join(" · ");
     $("#filter-n").textContent = list.length;
     $("#filter-unit").textContent = unit;
-    $("#count").textContent = "共 " + list.length + " " + unit;
+    var count = "共 " + list.length + " " + unit;
+    if ($("#count").textContent !== count) $("#count").textContent = count;   // aria-live：数目变了才念
     var random = $(".random");
     if (random) random.hidden = !(s.cat === "problems" && list.length > 1);
 
@@ -397,7 +414,10 @@
       return '<button type="button" class="tag" data-tag="' + esc(t) + '" aria-pressed="' + (s.tags.indexOf(t) >= 0) + '">' +
         esc(t) + '<span class="n">' + (counts[t] || 0) + "</span></button>";
     }).join("");
+    // 按钮全部重画：焦点原来在哪个标签上，画完还给它
+    var active = document.activeElement, from = active && active.closest("[data-tags]"), tag = from && active.dataset.tag;
     $$("[data-tags]").forEach(function (box) { box.innerHTML = html; });
+    if (from) focusAt($$("[data-tag]", from).filter(function (b) { return b.dataset.tag === tag; })[0] || $("#list"));
     $$("[data-tags-group]").forEach(function (g) { g.hidden = !tags.length; });
   }
 
@@ -446,7 +466,7 @@
     tocFill.setAttribute("aria-hidden", "true");
     tocList.appendChild(tocFill);
     tocAside.addEventListener("scroll", fadeToc, { passive: true });
-    new ResizeObserver(function () { syncTocFill(window.scrollY); }).observe(tocAside);   // 窗口、字体变了，或者目录刚显示出来
+    onSize(tocAside, function () { syncTocFill(window.scrollY); });   // 窗口、字体变了，或者目录刚显示出来
   }
   function fadeToc() {
     var rest = tocAside.scrollHeight - tocAside.clientHeight - tocAside.scrollTop;
@@ -508,7 +528,9 @@
   //   让位（shift）：侧栏放在纸张右边的空白里；空白不够时整张纸左移，只移需要的那么多，正文宽度不变；
   //     左边放不下完整目录时，目录收成竖线：一级标题 = 带序号的圆点，二级 = 小点，悬停显示标题
   //   窗口放不下「纸 + 最窄的侧栏」时改成从右边滑出的抽屉（drawer）；手机是底部卡片（sheet）
-  //   侧栏里的引用可以接着点（查阅路径）；「在正文中定位」之后出现「返回阅读位置」
+  //   侧栏里的引用可以接着点（查阅路径）；「在正文中定位」之后出现「返回阅读位置」（按 Esc 也行）
+  //   键盘和读屏：打开、点进下一层以后焦点在侧栏上，关闭后回到入口。抽屉和底部卡片盖着正文，焦点留在里面；
+  //     让位时正文照样能用，入口上按 Tab 进侧栏，侧栏走到头接着往后是入口后面的正文
   // ============================================================
   var RN = { MIN: 360, MAX: 460, GAP: 24, RAIL: 64 };
   var root = document.documentElement;
@@ -545,6 +567,9 @@
     root.style.setProperty("--rn-rail-x", g.railX + "px");
     root.classList.toggle("rn-open", open);
     root.classList.toggle("rn-railed", open && g.mode === "shift" && g.rail && !!rail);
+    fitRail();
+    if (open && g.mode !== "shift") { rnote.setAttribute("role", "dialog"); rnote.setAttribute("aria-modal", "true"); }
+    else { rnote.removeAttribute("role"); rnote.removeAttribute("aria-modal"); }
   }
 
   function buildRnote() {
@@ -577,13 +602,14 @@
   }
 
   // 竖线目录：节点来自左栏目录（一级 → 带序号的圆点，二级 → 小点，更深的不显示）
+  //   窗口放不下时只显示正在读的那几章的小点（fitRail 加的 is-tight、syncRail 加的 is-near）
   function buildRail() {
     var links = $$(".aside [data-toc]");
     if (links.length < 2) return;
     rail = document.createElement("nav");
     rail.className = "rn-rail";
     rail.setAttribute("aria-label", "目录（简略）");
-    var n = 0;
+    var n = 0, chapter = "";
     links.forEach(function (a) {
       var level = Number((a.parentElement.className.match(/lv(\d)/) || [0, 9])[1]);
       if (level > 2) return;
@@ -591,7 +617,9 @@
       b.type = "button";
       b.className = level === 1 ? "rn-node" : "rn-dot";
       b.dataset.id = a.dataset.toc;
-      b.setAttribute("aria-label", a.textContent.trim());
+      if (level === 1) chapter = a.dataset.toc;
+      b.dataset.chapter = chapter;
+      b.setAttribute("aria-label", shownText(a));
       b.innerHTML = (level === 1 ? String(++n) : "") + '<span class="rn-tip" aria-hidden="true">' + a.firstElementChild.innerHTML + "</span>";
       rail.appendChild(b);
       railNodes.push(b);
@@ -603,6 +631,12 @@
     });
   }
 
+  function fitRail() {
+    if (!rail) return;
+    rail.classList.remove("is-tight");
+    rail.classList.toggle("is-tight", rail.offsetTop + rail.offsetHeight > window.innerHeight - 16);
+  }
+
   function syncRail(ids) {
     if (!railNodes.length) return;
     var first = -1;
@@ -610,13 +644,20 @@
     railNodes.forEach(function (b, i) {
       b.classList.toggle("is-on", ids.indexOf(b.dataset.id) !== -1);
       b.classList.toggle("is-passed", first !== -1 && i < first);
+      b.classList.toggle("is-near", ids.indexOf(b.dataset.chapter) !== -1);
     });
   }
 
+  // 看得见的文字：公式里给读屏软件的那一份不算，不然同一个公式出现两遍
+  function shownText(el) {
+    var c = el.cloneNode(true);
+    $$(".katex-mathml", c).forEach(function (m) { m.parentNode.removeChild(m); });
+    return c.textContent.trim();
+  }
   // 补充块（::: note）→ 侧栏里的一项；标题就是入口上的名称
   function noteItem(section) {
     var name = $(".sb-note-name", section);
-    return { kind: "note", id: section.id, title: name ? name.textContent.trim() : "补充" };
+    return { kind: "note", id: section.id, title: name ? shownText(name) : "补充" };
   }
   // 一个引用 → 侧栏里的一项 { kind, id, key, name, title }
   function refItem(el) {
@@ -624,7 +665,7 @@
     if (kind === "missing") return { kind: kind, name: el.dataset.name, title: el.dataset.name.replace(/^#/, "") };
     if (kind === "kb") {
       var entry = rnData.kb[el.dataset.kb];
-      var name = el.textContent.trim();
+      var name = shownText(el);
       return entry ? { kind: kind, key: el.dataset.kb, title: entry.title } : { kind: "missing", name: name, title: name };
     }
     if (kind === "rev") return { kind: kind, title: "修订记录" };
@@ -642,7 +683,7 @@
     if (!target) return null;
     if (target.classList.contains("sb-note")) return noteItem(target);
     var label = kind === "block" ? $(".sb-label", target) : null;
-    return { kind: kind, id: id, title: label ? label.textContent : textOf(target).trim() };
+    return { kind: kind, id: id, title: label ? label.textContent : textOf(target).trim() || shownText(target) };
   }
   function sameItem(a, b) { return a && b && a.kind === b.kind && a.id === b.id && a.key === b.key && a.name === b.name; }
 
@@ -705,9 +746,16 @@
         if (next) box.appendChild(cloneForPanel(next));
       }
     }
+    rnote.setAttribute("aria-label", "注解与引用：" + item.title);
     initFigures(rnBody);
     initFit(rnBody);
     rnBody.scrollTop = 0;
+  }
+
+  // 入口的状态：哪一个引用正开着
+  function markOrigin(el) {
+    $$(".xref.is-viewing").forEach(function (x) { x.classList.remove("is-viewing"); x.setAttribute("aria-expanded", "false"); });
+    if (el) { el.classList.add("is-viewing"); el.setAttribute("aria-expanded", "true"); }
   }
 
   function rnOpen(item, origin) {
@@ -715,8 +763,7 @@
     if (origin) {
       if (rnote.classList.contains("is-open") && rn.origin === origin && rn.stack.length === 1) { rnClose(); return; }
       rn.stack = [item];
-      $$(".xref.is-viewing").forEach(function (x) { x.classList.remove("is-viewing"); });
-      origin.classList.add("is-viewing");
+      markOrigin(origin);
       rn.origin = origin;
     } else {
       var at = -1;
@@ -732,10 +779,11 @@
 
   function rnClose(keepFocus) {
     if (!rnote || !rnote.classList.contains("is-open")) return;
+    var inside = rnote.contains(document.activeElement);
     rnote.classList.remove("is-open");
     rnLayout();
-    $$(".xref.is-viewing").forEach(function (x) { x.classList.remove("is-viewing"); });
-    if (!keepFocus && rnote.contains(document.activeElement) && rn.origin) rn.origin.focus({ preventScroll: true });
+    markOrigin(null);
+    if (!keepFocus && inside && rn.origin) rn.origin.focus({ preventScroll: true });
   }
 
   function rnLocate(el) {
@@ -746,6 +794,27 @@
     el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
     setTimeout(function () { el.classList.remove("flash"); }, 1700);
     rnReturn.hidden = false;
+    focusAt(el);
+  }
+  function rnGoBack() {
+    window.scrollTo({ top: rn.saved, behavior: motion() });
+    if (rn.origin) {
+      rn.origin.classList.remove("flash"); void rn.origin.offsetWidth; rn.origin.classList.add("flash");
+      rn.origin.focus({ preventScroll: true });
+    }
+    rnReturn.hidden = true;
+  }
+
+  // Tab：盖着正文时在侧栏里打转；让位时入口 → 侧栏 → 入口后面的正文，倒着走也一样
+  function rnTab(e) {
+    var at = document.activeElement, stops = tabStops(rnote), first = stops[0], last = stops[stops.length - 1];
+    var inside = rnote.contains(at), leaving = e.shiftKey ? at === rnote || at === first : at === last;
+    if (root.dataset.rnMode !== "shift") {
+      if (!inside || leaving) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    } else if (inside && leaving) {
+      rn.origin.focus({ preventScroll: true });   // 往后走时浏览器接着从入口移到下一个
+      if (e.shiftKey) e.preventDefault();
+    } else if (!inside && !e.shiftKey && at === rn.origin) { e.preventDefault(); rnote.focus({ preventScroll: true }); }
   }
 
   if (isPost && prose && ($("[data-xref]", prose) || $("#rev-tpl"))) {
@@ -753,6 +822,11 @@
     buildRail();
     rnLayout();
     onScroll();
+    $$("[data-xref]").forEach(function (x) {
+      if (rnote.contains(x) || !refItem(x)) return;   // 没有数据的当普通链接
+      x.setAttribute("aria-controls", "rnote");
+      x.setAttribute("aria-expanded", "false");
+    });
 
     document.addEventListener("click", function (e) {
       var plain = !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button);
@@ -763,42 +837,48 @@
         e.preventDefault();
         var fromPanel = rnote.contains(ref);
         rnOpen(item, fromPanel ? null : ref);
-        if (e.detail === 0) rnote.focus({ preventScroll: true });   // 键盘打开：焦点移到侧栏
+        // 焦点移到侧栏。让位时用鼠标点开的留在入口上：空格、PageDown 还是翻正文，按 Tab 就进侧栏（rnTab）
+        if (rnote.classList.contains("is-open") && (fromPanel || e.detail === 0 || root.dataset.rnMode !== "shift")) rnote.focus({ preventScroll: true });
         return;
       }
       var go = e.target.closest("[data-rev-go]");   // 修订记录里写到的章节：直接跳过去
       if (go && plain) { e.preventDefault(); rnLocate(document.getElementById(decodeURIComponent(go.getAttribute("href").slice(1)))); return; }
       if (e.target.closest(".rnote-close")) { rnClose(); return; }
       var crumb = e.target.closest("[data-crumb]");
-      if (crumb) { rn.stack = rn.stack.slice(0, Number(crumb.dataset.crumb) + 1); rn.notice = ""; rnRender(); return; }
+      if (crumb) { rn.stack = rn.stack.slice(0, Number(crumb.dataset.crumb) + 1); rn.notice = ""; rnRender(); rnote.focus({ preventScroll: true }); return; }
       if (e.target.closest("[data-locate]")) { rnLocate(document.getElementById(rn.stack[rn.stack.length - 1].id)); return; }
-      if (e.target.closest(".rn-return")) {
-        window.scrollTo({ top: rn.saved, behavior: motion() });
-        if (rn.origin) { rn.origin.classList.remove("flash"); void rn.origin.offsetWidth; rn.origin.classList.add("flash"); }
-        rnReturn.hidden = true;
-        return;
-      }
+      if (e.target.closest(".rn-return")) { rnGoBack(); return; }
       // 抽屉、底部卡片：点外面关闭（让位时侧栏是固定的一栏，不因为点正文关闭）
       if (root.dataset.rnMode !== "shift" && rnote.classList.contains("is-open") && !rnote.contains(e.target) && !e.target.closest(".utils, .panel, .scrim")) rnClose();
     });
     // 没写的条目是 <span role="button">：回车、空格也能打开
     document.addEventListener("keydown", function (e) {
       if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("span[data-xref]")) { e.preventDefault(); e.target.click(); }
-      if (e.key === "Escape" && !current && rnote.classList.contains("is-open")) { e.preventDefault(); rnClose(); }
+      if (current || e.defaultPrevented || composing(e)) return;   // 浮层开着：按键是给浮层的
+      var open = rnote.classList.contains("is-open");
+      if (e.key === "Tab" && open) rnTab(e);
+      else if (e.key === "Escape" && open) { e.preventDefault(); rnClose(); }
+      else if (e.key === "Escape" && !rnReturn.hidden) { e.preventDefault(); rnGoBack(); }
     });
-    new ResizeObserver(rnLayout).observe(paperEl);
+    onSize(paperEl, rnLayout);
     window.addEventListener("resize", rnLayout);
   }
+  // 补充的内容从这里开始才收起来：脚本没加载成、中途出错时一直显示在正文里（prefs.js、_rnote.scss）
+  root.classList.add("notes-ready");
 
   onScroll();
 
   // ============================================================
   // 搜索
+  //   比对前把两边的写法统一（norm）：全角半角、大小写、中文和西文之间有没有空格都一样，「Euler公式」=「Euler 公式」
+  //   排序：标题里有整个短语 → 小标题、段落里有 → 所有的词在同一段里 → 标题和标签凑齐 → 分散在各处
+  //   本文搜索在网页上取文字，全站搜索用构建时取好的（scripts/search-text.mjs），取法一样，两边要一起改
   // ============================================================
-  var input = $("#search-input"), results = $("#search-results"), note = $("#search-note");
+  var input = $("#search-input"), results = $("#search-results"), note = $("#search-note"), statusBox = $("#search-status"), more = $("#search-more");
   var scopeBox = $("#search-scope");
   var scope = isPost ? "post" : "site";
   var siteIndex = null, siteLoading = null, selected = -1, blocks = null;
+  var PAGE = { post: 40, site: 30 }, found = [], limit = 0, query = null;
 
   if (isPost && scopeBox) scopeBox.hidden = false;
   function setScope(s) {
@@ -818,42 +898,98 @@
   function loadSite() {
     if (siteIndex || siteLoading) return siteLoading;
     siteLoading = fetch("/search-index.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (j) { siteIndex = j; runSearch(); })
-      .catch(function () { siteLoading = null; note.textContent = "搜索索引加载失败，请检查网络后重试。"; });
+      .then(function (j) {
+        siteIndex = j.map(function (p) {
+          var tags = p.tags || [];
+          // 小标题和段落一起比，按出现的先后
+          var units = p.headings.map(function (h, i) { return { text: h.text, n: norm(h.text), head: i, isHead: true }; })
+            .concat(p.blocks.map(function (b) { return { text: b[1], n: norm(b[1]), head: b[0] }; }));
+          return { p: p, title: norm(p.title), tags: tags.map(function (t) { return norm(t).s; }), units: units,
+            all: [norm(p.title).s, norm(tags.join("、")).s].concat(units.map(function (u) { return u.n.s; })).join("\n") };
+        });
+        runSearch();
+      })
+      .catch(function () { siteLoading = null; if (scope === "site") say("搜索索引加载失败，请检查网络后重试。"); });
     return siteLoading;
   }
 
-  var terms = function (q) { return q.toLowerCase().split(/\s+/).filter(Boolean); };
+  // 统一写法，同时记着每个字在原文的哪里（标出命中、截摘录都在原文上做，原文不改）
+  var HAN = /[\u3400-\u9fff\uf900-\ufaff]/, WORD = /[0-9a-z\u00c0-\u024f\u0370-\u03ff]/, SIGN = /[=+\-\u2212<>\u2264\u2265]/;
+  function norm(text) {
+    var s = "", at = [], gap = -1;
+    for (var i = 0; i < text.length; i++) {
+      if (/\s/.test(text[i])) { if (s && gap < 0) gap = i; continue; }
+      var c = (text[i].normalize ? text[i].normalize("NFKC") : text[i]).toLowerCase();
+      if (gap >= 0) {
+        // 中文和西文之间、等号加号两边的空格去掉；别处的空格留一个，英文单词才分得开
+        var l = s[s.length - 1], r = c[0];
+        if (!(HAN.test(l) && WORD.test(r)) && !(WORD.test(l) && HAN.test(r)) && !SIGN.test(l) && !SIGN.test(r)) { s += " "; at.push(gap); }
+        gap = -1;
+      }
+      for (var j = 0; j < c.length; j++) { s += c[j]; at.push(i); }
+    }
+    return { s: s, at: at };
+  }
+  // 搜的话 → 整个短语 + 拆开的词（空格处、中文和西文相接处断开；只有标点的不算词）
+  function parseQuery(q) {
+    var phrase = norm(q).s, pieces = phrase.match(/[\u3400-\u9fff\uf900-\ufaff]+|[^\s\u3400-\u9fff\uf900-\ufaff]+/g) || [];
+    var ts = pieces.filter(function (t) { return /[0-9a-z]|[^\x00-\x7f\u3000-\u303f]/.test(t); });
+    if (!ts.length) ts = pieces;
+    return { phrase: phrase, terms: ts.filter(function (t, i) { return ts.indexOf(t) === i; }) };
+  }
+  function count(s, q) { return q.terms.filter(function (t) { return s.indexOf(t) !== -1; }).length; }
+  // 3 有整个短语，2 所有的词都有，不到 1 只有一部分，0 没有
+  function rate(s, q) {
+    if (s.indexOf(q.phrase) !== -1) return 3;
+    var n = count(s, q);
+    return n === q.terms.length ? 2 : n / q.terms.length;
+  }
 
-  // 高亮：先在原文上标出命中位置，再整体转义，避免把 &amp; 这类转义符拆开
-  function mark(text, ts) {
-    var out = text;
-    ts.forEach(function (t) {
-      var re = new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-      out = out.replace(re, function (m) { return "\u0001" + m + "\u0002"; });
+  // 命中的位置（原文里的 [起, 止]）：有整个短语就只标短语，不然标各个词
+  function hits(n, q) {
+    var list = [];
+    (n.s.indexOf(q.phrase) !== -1 ? [q.phrase] : q.terms).forEach(function (t) {
+      for (var i = n.s.indexOf(t); i !== -1; i = n.s.indexOf(t, i + t.length)) list.push([n.at[i], n.at[i + t.length - 1] + 1, t]);
     });
-    return esc(out).replace(/\u0001/g, "<mark>").replace(/\u0002/g, "</mark>");
+    return list.sort(function (a, b) { return a[0] - b[0] || b[1] - a[1]; });
+  }
+  // 高亮。from、to：只取原文的这一段
+  function mark(text, list, from, to) {
+    var html = "", pos = from || 0, end = to == null ? text.length : to;
+    list.forEach(function (h) {
+      var a = Math.max(pos, h[0]), b = Math.min(end, h[1]);
+      if (b <= a) return;
+      html += esc(text.slice(pos, a)) + "<mark>" + esc(text.slice(a, b)) + "</mark>";
+      pos = b;
+    });
+    return html + esc(text.slice(pos, end));
+  }
+  // 摘录：截命中的词最齐的那一段
+  function snippet(text, n, q) {
+    var list = hits(n, q), at = 0, best = 0;
+    list.forEach(function (h, i) {
+      var seen = {}, k = 0;
+      for (var j = i; j < list.length && list[j][0] < h[0] + 70; j++) if (!has(seen, list[j][2])) { seen[list[j][2]] = 1; k++; }
+      if (k > best) { best = k; at = h[0]; }
+    });
+    var from = Math.max(0, at - 30), to = Math.min(text.length, Math.max(at + 70, 80));
+    return (from > 0 ? "…" : "") + mark(text, list, from, to) + (to < text.length ? "…" : "");
   }
 
-  function snippet(text, ts) {
-    var low = text.toLowerCase(), at = -1;
-    ts.forEach(function (t) { var i = low.indexOf(t); if (i !== -1 && (at === -1 || i < at)) at = i; });
-    if (at === -1) return text.slice(0, 80) + (text.length > 80 ? "…" : "");
-    var start = Math.max(0, at - 30), end = Math.min(text.length, at + 70);
-    return (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
-  }
-
-  // 正文里的可搜索段落：跳过代码和公式；只有数字、字母和简单符号的公式（年份、n = 17）留下，判断和 build.mjs 的 SIMPLE_MATH 一样
-  function simpleMath(el) {
-    var s = el.querySelector(".vlist") ? "" : el.textContent.replace(/[\u200b\u00a0]/g, "");   // .vlist：有上下标、分数、根号
+  // 正文里的可搜索段落：跳过代码、插图和公式；只有数字、字母和简单符号的公式（年份、n = 17）留下
+  function mathText(el) {
+    var m = $("math", el);   // 被标点拆开的公式只有第一段有，不会取两遍
+    if (!m || $("msup, msub, msubsup, mfrac, msqrt, mroot, mover, munder, munderover, mtable, menclose", m)) return "";
+    var s = m.textContent.replace(/[\u2061\u200b\u00a0]/g, "");
     return /^[A-Za-z0-9 .,+=()/:!'%]+$/.test(s) ? s : "";
   }
   function textOf(el) {
     var s = "";
     el.childNodes.forEach(function (n) {
       if (n.nodeType === 3) s += n.nodeValue;
-      else if (n.nodeType === 1 && n.matches(".katex")) s += simpleMath(n);
-      else if (n.nodeType === 1 && !n.matches(".katex, ul, ol, pre, .formula, p")) s += textOf(n);
+      else if (n.nodeType !== 1) return;
+      else if (n.matches(".katex, .katex-error")) s += mathText(n);
+      else if (!n.matches("ul, ol, pre, .formula, p, .fig, .fig-err")) s += textOf(n) + (n.matches(".sb-head") ? " " : "");
     });
     return s;
   }
@@ -863,53 +999,87 @@
     blocks = [];
     $$("#prose h1, #prose h2, #prose h3, #prose h4, #prose p, #prose li, #prose td, #prose th").forEach(function (el) {
       if (el.closest(".fig")) return;   // 插图里的步骤说明不算正文
-      var text = textOf(el).replace(/\s+/g, " ").trim();
-      if (/^H\d$/.test(el.tagName)) section = text;
-      if (text) blocks.push({ el: el, text: text, section: /^H\d$/.test(el.tagName) ? "" : section });
+      var isHead = /^H[1-3]$/.test(el.tagName), text = textOf(el).replace(/\s+/g, " ").trim();
+      if (isHead) section = text;
+      if (text) blocks.push({ el: el, text: text, n: norm(text), section: isHead ? "" : section });
     });
     return blocks;
   }
 
-  function runSearch() {
-    var q = input.value.trim(), ts = terms(q);
-    selected = -1;
-    if (!ts.length) { results.innerHTML = ""; note.textContent = ""; return; }
-    var has = function (s) { s = s.toLowerCase(); return ts.every(function (t) { return s.indexOf(t) !== -1; }); };
-    var html = [];
+  function searchPost(q) {
+    // 有整个短语的在前，其余按正文的先后
+    var list = [[], []];
+    postBlocks().forEach(function (b, i) {
+      var r = rate(b.n.s, q);
+      if (r >= 2) list[r === 3 ? 0 : 1].push({ block: i });
+    });
+    return list[0].concat(list[1]);
+  }
+  function searchSite(q) {
+    return siteIndex.map(function (x) {
+      if (count(x.all, q) < q.terms.length) return null;
+      var title = rate(x.title.s, q), tag = x.tags.indexOf(q.phrase) !== -1, near = rate(x.title.s + "\n" + x.tags.join("\n"), q);
+      var best = null, value = 0, many = 0;
+      x.units.forEach(function (u) {
+        var r = rate(u.n.s, q);
+        if (r >= 2) many++;
+        if (r > value) { value = r; best = u; }
+      });
+      var tier = title === 3 ? 6 : value === 3 ? 5 : title === 2 || value === 2 ? 4 : near >= 2 ? 3 : 1;
+      var bonus = (tag ? .4 : 0) + (value >= 2 && best.isHead ? .3 : 0) + Math.min(many, 29) / 100;
+      return { x: x, best: best, value: value, inTitle: title >= 2, tier: tier, score: tier + bonus };
+    }).filter(Boolean).sort(function (a, b) { return b.score - a.score || b.x.p.date.localeCompare(a.x.p.date); });
+  }
 
-    if (scope === "post") {
-      postBlocks().forEach(function (b, i) {
-        if (has(b.text) && html.length < 40) {
-          html.push('<li role="none"><a href="#" role="option" data-block="' + i + '"><span class="r-snip">' + mark(snippet(b.text, ts), ts) + "</span>" +
-            (b.section ? '<span class="r-meta">' + esc(b.section) + "</span>" : "") + "</a></li>");
-        }
-      });
-    } else {
-      if (!siteIndex) { note.textContent = "正在加载索引…"; results.innerHTML = ""; loadSite(); return; }
-      siteIndex.map(function (p) {
-        var tags = (p.tags || []).join("、");
-        var hit = has(p.title + " " + tags + " " + p.headings.map(function (h) { return h.text; }).join(" ") + " " + p.text);
-        if (!hit) return null;
-        var found = function (s) { s = s.toLowerCase(); return ts.some(function (t) { return s.indexOf(t) !== -1; }); };
-        var score = 0, low = p.title.toLowerCase();
-        ts.forEach(function (t) { if (low.indexOf(t) !== -1) score += 10; });
-        var head = null;
-        p.headings.forEach(function (h) { if (!head && ts.some(function (t) { return h.text.toLowerCase().indexOf(t) !== -1; })) head = h; });
-        if (head) score += 5;
-        if (found(tags)) score += 5;
-        // 标题、章节、正文里都没有，只是标签对上了：摘录处显示标签
-        return { p: p, score: score, head: head, tags: !head && !found(p.title) && !found(p.text) ? tags : "" };
-      }).filter(Boolean).sort(function (a, b) { return b.score - a.score || b.p.date.localeCompare(a.p.date); }).slice(0, 30).forEach(function (r) {
-        var p = r.p;
-        var inTitle = ts.some(function (t) { return p.title.toLowerCase().indexOf(t) !== -1; });
-        var snip = r.tags ? "标签：" + r.tags : r.head && !inTitle ? "§ " + r.head.text : snippet(p.text || p.summary, ts);
-        html.push('<li role="none"><a href="' + p.url + (r.head && !inTitle ? "#" + encodeURIComponent(r.head.id) : "") + '" role="option">' +
-          '<span class="r-title">' + mark(p.title, ts) + '<span class="r-meta">' + esc(p.category) + " · " + p.date.replace(/-/g, ".") + "</span></span>" +
-          '<span class="r-snip">' + mark(snip, ts) + "</span></a></li>");
-      });
+  function postRow(r) {
+    var b = blocks[r.block];
+    return 'href="#" data-block="' + r.block + '"><span class="r-snip">' + snippet(b.text, b.n, query) + "</span>" +
+      (b.section ? '<span class="r-meta">' + esc(b.section) + "</span>" : "");
+  }
+  function siteRow(r) {
+    var p = r.x.p, u = r.best, tags = (p.tags || []).join("、");
+    // 命中在正文里：链到那一节。标题就对上了、或者词分散在各处：链到开头，不跳到不相干的小标题
+    var head = !r.inTitle && r.value >= 2 && u.head >= 0 ? p.headings[u.head] : null;
+    var snip = u && r.value >= 2 ? (u.isHead ? "§ " : "") + snippet(u.text, u.n, query)
+      : r.tier === 3 && !r.inTitle ? "标签：" + mark(tags, hits(norm(tags), query))
+      : u && !r.inTitle ? snippet(u.text, u.n, query) : esc(p.summary.slice(0, 80)) + (p.summary.length > 80 ? "…" : "");
+    return 'href="' + esc(p.url + (head ? "#" + encodeURIComponent(head.id) : "")) + '">' +
+      '<span class="r-title">' + mark(p.title, hits(r.x.title, query)) + '<span class="r-meta">' + esc(p.category) + " · " + p.date.replace(/-/g, ".") + "</span></span>" +
+      '<span class="r-snip">' + snip + "</span>";
+  }
+
+  // 一句话：看得见的写在结果上面；读屏软件听的在 #search-status（aria-live）
+  function say(text, heard) { note.textContent = text; statusBox.textContent = heard || text; }
+  function select(i) {
+    selected = i;
+    $$("a", results).forEach(function (a, k) { a.setAttribute("aria-selected", String(k === i)); });
+    var a = i < 0 ? null : $("#sr-" + i);
+    if (a) { input.setAttribute("aria-activedescendant", a.id); a.scrollIntoView({ block: "nearest" }); }
+    else input.removeAttribute("aria-activedescendant");
+  }
+  function renderResults() {
+    var shown = found.slice(0, limit), row = scope === "post" ? postRow : siteRow, unit = scope === "post" ? " 处" : " 篇", rest = found.length - shown.length;
+    // 焦点一直在输入框里，用方向键选；结果不占 Tab
+    results.innerHTML = shown.map(function (r, i) { return '<li role="none"><a role="option" id="sr-' + i + '" tabindex="-1" aria-selected="false" ' + row(r) + "</a></li>"; }).join("");
+    input.setAttribute("aria-expanded", String(!!shown.length));
+    more.hidden = rest <= 0;
+    if (rest > 0) {
+      $("span", more).textContent = "共 " + found.length + unit + "，先显示 " + shown.length + unit;
+      $("button", more).textContent = "再显示 " + Math.min(rest, PAGE[scope]) + unit;
     }
-    results.innerHTML = html.join("");
-    note.textContent = html.length ? "" : "没有找到「" + q + "」" + (scope === "post" ? "，试试搜全站。" : "。");
+    select(-1);
+    say("", found.length ? "共 " + found.length + unit + (rest > 0 ? "，先显示 " + shown.length + unit : "") : "");
+  }
+  function runSearch() {
+    var q = input.value.trim();
+    query = parseQuery(q);
+    found = [];
+    limit = PAGE[scope];
+    if (query.terms.length && scope === "site" && !siteIndex) { renderResults(); say("正在加载索引…"); loadSite(); return; }
+    if (query.terms.length) found = scope === "post" ? searchPost(query) : searchSite(query);
+    renderResults();
+    results.scrollTop = 0;
+    if (query.terms.length && !found.length) say("没有找到「" + q + "」" + (scope === "post" ? "，试试搜全站。" : "。"));
   }
 
   function choose(a) {
@@ -928,21 +1098,23 @@
       void el.offsetWidth;
       el.classList.add("flash");
       setTimeout(function () { el.classList.remove("flash"); }, 1700);
+      focusAt(entry && rnote && root.dataset.rnMode !== "shift" ? rnote : el);
     } else {
       location.href = a.href;
     }
   }
 
   if (input) {
-    input.addEventListener("input", runSearch);
+    // 拼音还没选字时不搜，选好了再搜
+    input.addEventListener("input", function (e) { if (!e.isComposing) runSearch(); });
+    input.addEventListener("compositionend", runSearch);
     input.addEventListener("keydown", function (e) {
+      if (composing(e)) return;
       var items = $$("a", results);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         if (!items.length) return;
-        selected = (selected + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-        items.forEach(function (a, i) { a.setAttribute("aria-selected", String(i === selected)); });
-        items[selected].scrollIntoView({ block: "nearest" });
+        select(e.key === "ArrowDown" ? (selected + 1) % items.length : (selected <= 0 ? items.length : selected) - 1);
       } else if (e.key === "Enter") {
         e.preventDefault();
         choose(items[selected] || items[0]);
@@ -953,6 +1125,14 @@
       if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
       choose(a);
+    });
+    $("button", more).addEventListener("click", function () {
+      var next = limit, top = results.scrollTop;
+      limit += PAGE[scope];
+      renderResults();
+      results.scrollTop = top;
+      input.focus({ preventScroll: true });
+      select(next);   // 接着从新出来的第一条往下选
     });
   }
 
@@ -1021,7 +1201,7 @@
       '<button type="button" data-a="prev" aria-label="上一步" title="上一步">' + FIG_ICON.prev + "</button>" +
       '<button type="button" data-a="play" class="fig-play" aria-label="播放" title="播放">' + FIG_ICON.play + "</button>" +
       '<button type="button" data-a="next" aria-label="下一步" title="下一步">' + FIG_ICON.next + "</button>" +
-      '<div class="fig-dots">' + dotsHtml + "</div>";
+      '<div class="fig-dots" role="group" aria-label="步骤">' + dotsHtml + "</div>";
     var cap = document.createElement("div");
     cap.className = "fig-cap";
     cap.setAttribute("aria-live", "polite");
@@ -1078,7 +1258,10 @@
         if (zoom) zoomScenes(curScene, sc);
         curScene = sc;
       }
-      dots.forEach(function (d, k) { d.classList.toggle("on", k < i); d.classList.toggle("cur", k === i - 1); });
+      dots.forEach(function (d, k) {
+        d.classList.toggle("on", k < i); d.classList.toggle("cur", k === i - 1);
+        if (k === i - 1) d.setAttribute("aria-current", "step"); else d.removeAttribute("aria-current");
+      });
       btn("prev").disabled = i === 0;
       btn("next").disabled = i === N;
       cap.innerHTML = i === 0 ? '<span class="n">共 ' + N + " 步</span>点 ▶ 开始作图"
@@ -1116,6 +1299,7 @@
     function playFrom(i) {
       setPlaying(true);
       (function run(k) {
+        if (!fig.isConnected) return;   // 侧栏换了内容，这张图已经不在页面上
         var dur = show(k, true);
         if (k >= N) { timer = setTimeout(function () { setPlaying(false); }, dur); return; }
         timer = setTimeout(function () { run(k + 1); }, dur + 900);

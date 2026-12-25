@@ -2,6 +2,7 @@
 //   在临时目录里放一份网站，真的启动，再发坏地址。用空闲端口、一篇假文章；日记、知识库、冲突备份都指到临时目录
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import http from "node:http";
@@ -40,6 +41,10 @@ for (const [name, script] of [["写作后台", "admin.mjs"], ["本地预览", "d
       }
       assert.equal(await get(port, "/notes/%E6%B2%A1%E6%9C%89/"), 404, "编码正确的中文地址照常处理");
       assert.equal(await get(port, "/%00"), 404, "解得开、但不是文件名的地址");
+      // dist 旁边名字也以 dist 开头的文件夹，不能顺着 .. 读到
+      fs.mkdirSync(path.join(copy.site, "dist-old"));
+      fs.writeFileSync(path.join(copy.site, "dist-old", "a.txt"), "x");
+      assert.match(String(await get(port, "/..%2fdist-old/a.txt")), /^40[034]$/);
       assert.equal(await get(port, "/notes/x/"), 200);
       assert.equal(child.exitCode, null);
     } finally {

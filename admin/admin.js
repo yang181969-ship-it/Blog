@@ -810,6 +810,7 @@ let posts = [];
 let doc = { path: null, kind: "blog", folder: "", data: {}, published: false, tracked: false, initial: "" };
 let saved = "";      // 上次保存时的快照，用来判断有没有未保存的修改
 let saving = false;
+let opened = 0;   // 打开过几篇：保存会换掉 doc 这个对象，要看是不是还是同一篇时比这个
 
 const options = (table, extra = "") => Object.entries(table).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("") + extra;
 const numberOf = path => (path || "").split("/").pop().replace(/\.md$/, "");   // 杂题的文件名（网址）：0004
@@ -1005,6 +1006,7 @@ const dirty = () => doc.path ? snapshot() !== saved : !!(body().trim() !== (doc.
 
 function setDoc(next, text) {
   doc = next;
+  opened++;
   fillForm();
   view.setState(EditorState.create({ doc: text, extensions }));
   syncFigTools();   // setState 不触发 updateListener
@@ -1146,18 +1148,18 @@ function render(delay = 150) {
 }
 
 async function renderNow() {
-  const seq = ++renderSeq;
+  const seq = ++renderSeq, at = opened, sent = body();   // 字数、提示都对应发出去的这一份，等回应的时候可能又写了几个字
   const { kind, folder, data, id } = readForm();
   let out;
   try {
     out = kind === "entry"
-      ? await api("kb-render", { path: doc.path, id: id || idFrom(data.en) || doc.id || "", discipline: folder, data, body: body() })
-      : await api("render", { path: doc.path, kind, folder, data, body: body() });
+      ? await api("kb-render", { path: doc.path, id: id || idFrom(data.en) || doc.id || "", discipline: folder, data, body: sent })
+      : await api("render", { path: doc.path, kind, folder, data, body: sent });
   } catch (err) {
     out = { ok: false, error: err.message };
   }
-  if (seq !== renderSeq) return;   // 已经有更新的一次渲染
-  showIssues(out);
+  if (seq !== renderSeq || at !== opened) return;   // 已经有更新的一次渲染，或者换到别的文章了
+  showIssues(out, sent);
   if (!out.ok) return;
   view.dispatch({ effects: [
     setErrors.of(out.errors.map(e => e.line).filter(l => l != null)),
@@ -1180,7 +1182,7 @@ function pushPreview() {
 }
 frame.addEventListener("load", () => { frameRequested = false; });
 
-function showIssues(out) {
+function showIssues(out, sent) {
   const box = $("#issues");
   if (!out.ok) {
     box.innerHTML = `<div class="sum"><span class="bad">预览失败，右边还是上一次的样子</span></div>
@@ -1202,7 +1204,7 @@ function showIssues(out) {
   const num = n => n.toLocaleString("en-US");
   box.innerHTML = `<div class="sum">` +
     `<span title="网页上看到的文字：中文按字，英文和数字按词；标点、公式和插图里的字不算">网页 ${num(out.words)} 字${out.formulas ? `，${num(out.formulas)} 个公式` : ""}</span>` +
-    `<span title="编辑器里的正文：公式代码、插图代码都算，空格和换行不算">源码 ${num(countSource(body()))} 字符</span>` +
+    `<span title="编辑器里的正文：公式代码、插图代码都算，空格和换行不算">源码 ${num(countSource(sent))} 字符</span>` +
     (mathErrors ? `<span class="bad">${mathErrors} 处公式错误</span>` : `<span class="ok">公式渲染正常</span>`) +
     (figErrors ? `<span class="bad">${figErrors} 处插图错误</span>` : "") +
     (out.warnings.length ? `<span>${out.warnings.length} 条提示</span>` : "") + `</div>` +
@@ -1360,8 +1362,14 @@ function savedAfterLeave(name, out) {
   if (out.conflict) updateState(`刚才的「${name}」没有保存：文件在别处改过`, "error");
   else updateState();
 }
+const idle = async () => { while (saving) await new Promise(r => setTimeout(r, 50)); };
 async function save({ auto = false, overwrite } = {}) {
-  if (saving) return;
+  if (saving) {
+    // 正存着的是刚才那一份，后来写的几个字不在里面：等它存完再存一次。发布、新建条目都靠这里保证存全了
+    const at = opened;
+    await idle();
+    if (at !== opened) return;   // 等的时候换到别的文章了：离开时已经问过要不要放弃
+  }
   clearTimeout(autosaveTimer);
   dirtySince = 0;
   if (doc.kind === "entry") return saveEntry({ auto, overwrite });
@@ -1947,7 +1955,7 @@ async function confirmDelete() {
   const btn = delDlg.querySelector("[data-confirm]");
   btn.disabled = true;
   try {
-    while (saving) await new Promise(r => setTimeout(r, 50));   // 等自动保存存完：版本变了，不等会当成别处改过
+    await idle();   // 等自动保存存完：版本变了，不等会当成别处改过
     clearTimeout(autosaveTimer);   // 免得刚删掉又被自动保存写回来
     if (doc.path) {
       const out = await api({ entry: "kb-delete", diary: "diary/delete" }[doc.kind] || "delete", { path: doc.path, rev: deleteRev ?? doc.rev });
@@ -2060,7 +2068,7 @@ async function openCleanup() {
     return;
   }
   if (!unused.length) {
-    cleanBody.innerHTML = `<p>没有无用的图片：src/assets/img/ 里的每张图都有文章或冲突备份在用。</p>`;
+    cleanBody.innerHTML = `<p>没有无用的图片：src/assets/img/ 里的每张图都有文章、知识库条目或冲突备份在用。</p>`;
     cleanFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
     return;
   }

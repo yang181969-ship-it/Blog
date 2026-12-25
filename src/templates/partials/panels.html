@@ -23,10 +23,12 @@
 <div class="panel panel--search" id="panel-search" role="dialog" aria-modal="true" aria-label="搜索" hidden>
   <div class="search-top">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-    <input class="search-input" id="search-input" type="search" placeholder="搜索文章、章节和正文" autocomplete="off" spellcheck="false" aria-controls="search-results" aria-label="搜索">
+    <input class="search-input" id="search-input" type="search" placeholder="搜索文章、章节和正文" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="search-results" aria-label="搜索">
     <div class="search-scope" id="search-scope" hidden><div class="seg" role="group" aria-label="搜索范围"><button type="button" data-scope="post">本文</button><button type="button" data-scope="site">全站</button></div></div>
   </div>
-  <div class="search-note" id="search-note" aria-live="polite"></div>
+  <div class="search-note" id="search-note"></div>
+  <span class="sr-only" id="search-status" role="status"></span>
   <ul class="search-results" id="search-results" role="listbox" aria-label="搜索结果"></ul>
+  <div class="search-more" id="search-more" hidden><span></span><button type="button"></button></div>
   <div class="search-foot">↑ ↓ 选择 · Enter 打开 · Esc 关闭 · Ctrl / ⌘ K 随时搜索</div>
 </div>

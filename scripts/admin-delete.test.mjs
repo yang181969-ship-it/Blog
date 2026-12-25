@@ -74,12 +74,15 @@ test("删日记：查不清图片还有谁在用时，日记也不删", () => {
   } finally { fs.rmdirSync(broken); }
 });
 
-test("清理无用图片：冲突备份还在用的不算无用，也不给删", async () => {
-  const kept = await store.saveImage({ bytes: png(5), type: "image/png" }), loose = await store.saveImage({ bytes: png(6), type: "image/png" });
+test("清理无用图片：冲突备份、知识库条目、快照还在用的不算无用，也不给删", async () => {
+  const [kept, loose, inEntry, inSnapshot] = await Promise.all([5, 6, 7, 8].map(n => store.saveImage({ bytes: png(n), type: "image/png" })));
+  fs.writeFileSync(path.join(KB_DIR, "entries/math/pic.md"), `---\ntitle: 有图\nkind: definition\n---\n![](${inEntry.url})\n`);
+  fs.writeFileSync(path.join(copy.site, "content/_kb.json"), JSON.stringify({ entries: [{ body: `![](${inSnapshot.url})` }] }));
   fs.mkdirSync(ADMIN_CONFLICTS, { recursive: true });
   fs.writeFileSync(path.join(ADMIN_CONFLICTS, "草稿.md"), `![](${kept.url})\n`);
   const list = (await store.unusedImages()).map(i => i.url);
-  assert.deepEqual([list.includes(kept.url), list.includes(loose.url)], [false, true]);
+  assert.deepEqual([kept, inEntry, inSnapshot, loose].map(i => list.includes(i.url)), [false, false, false, true]);
+  await assert.rejects(store.deleteImages({ paths: [`src${inEntry.url}`] }), /在用/);
   await assert.rejects(store.deleteImages({ paths: [`src${kept.url}`] }), /在用/);
   assert.ok(fs.existsSync(path.join(copy.site, "src", kept.url)));
 });

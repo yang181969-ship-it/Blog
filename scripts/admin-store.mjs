@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, parseTags, problemRef, slugReserved } from "./build.mjs";
 import { leadText, problemNo } from "./problem.mjs";
 import { blocksIn, newBlockId, blockIdInsert } from "./blocks.mjs";
+import { kbDir, snapshotFile } from "./kb.mjs";
 import { BACKUP, checkDelete, checkRev, revOf, fileRev } from "./file-guard.mjs";
 import { writingPreferences } from "../admin/writing.js";
 
@@ -430,7 +431,7 @@ export async function saveImage({ bytes, type, name = "" }) {
 
 // ------------------------------------------------------------
 // 无用图片：src/assets/img/ 下没有被任何地方引用的图片
-//   引用 = 文章（含草稿、_ 开头的模板）、冲突备份、网站模板 / 样式 / 脚本里出现的 assets/img/… 地址，
+//   引用 = 文章（含草稿、_ 开头的模板）、知识库条目、冲突备份、网站模板 / 样式 / 脚本里出现的 assets/img/… 地址，
 //   再加上后台传来的「还没保存的编辑内容」（刚粘贴、还没保存的图片不能算无用）
 // ------------------------------------------------------------
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -439,7 +440,8 @@ const walkFiles = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFi
 
 function referencedImages(texts) {
   const sources = [
-    ...[CONTENT, BACKUP].flatMap(walkFiles).filter(f => f.endsWith(".md")),
+    ...[CONTENT, BACKUP, path.join(kbDir(ROOT), "entries")].flatMap(walkFiles).filter(f => f.endsWith(".md")),
+    ...[snapshotFile(ROOT)].filter(f => fs.existsSync(f)),   // 这台电脑上没有知识库时，公开的条目在快照里
     ...["templates", "scss", "js"].flatMap(d => walkFiles(path.join(ROOT, "src", d))),
   ].map(f => fs.readFileSync(f, "utf8"));
   const refs = new Set();
@@ -468,7 +470,7 @@ export async function unusedImages({ texts = [] } = {}) {
 export async function deleteImages({ paths = [], texts = [] }) {
   const unused = new Set((await unusedImages({ texts })).map(i => i.path));
   const blocked = paths.filter(p => !unused.has(String(p).normalize("NFC")));
-  if (blocked.length) throw new Error(`这些图片现在有文章或冲突备份在用，或者已经不存在，没有删除：${blocked.join("、")}`);
+  if (blocked.length) throw new Error(`这些图片现在有文章、知识库条目或冲突备份在用，或者已经不存在，没有删除：${blocked.join("、")}`);
   const base = path.join(ROOT, IMAGES);
   for (const rel of paths) {
     const file = path.join(ROOT, rel);

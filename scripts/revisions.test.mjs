@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseRevisions } from "./revisions.mjs";
-import { parseFrontMatter, parsePost, postPage, loadTaxonomy } from "./build.mjs";
+import { parseFrontMatter, parsePost, finalizePost, postPage, loadTaxonomy } from "./build.mjs";
 import { serialize } from "./admin-store.mjs";
 
 const taxonomy = loadTaxonomy();
@@ -10,7 +10,7 @@ const HEAD = "---\ntitle: 测试\nslug: t\ndate: 2026-01-01\n";
 const make = (head, body = "## 第一节\n\n正文。\n") => {
   const warnings = [];
   const { data, body: text } = parseFrontMatter(`${HEAD}${head}type: topic\n---\n\n${body}`, "t.md");
-  const post = parsePost({ data, body: text, kind: "blog", rel: "math/t.md", taxonomy, warnings });
+  const post = finalizePost(parsePost({ data, body: text, kind: "blog", rel: "math/t.md", taxonomy, warnings }), new Map(), warnings);
   const html = postPage(post, { bySlug: new Map(), warnings, taxonomy, assets: {}, kb: null, publicKb: new Set(), ext: new Map() });
   return { data, post, html, warnings };
 };

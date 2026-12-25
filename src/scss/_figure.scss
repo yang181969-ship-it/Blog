@@ -96,7 +96,7 @@
 
 // 作图动画的控制条：重来、上一步、播放 / 暂停、下一步、每一步一格（可以直接点）
 .fig-ctl {
-  display: flex; align-items: center; gap: .3em;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .3em;
   margin-top: .55em;
   font: 13px/1 var(--f-ui); color: var(--muted);
   button {
@@ -110,10 +110,11 @@
   svg { width: 16px; height: 16px; fill: currentColor; }
   .fig-play { background: var(--press); }
 }
+// 每一步一格，最窄 24px：步骤多、屏幕窄时换行，格子不再变细；控制按钮旁边放不下就整条放到下一行
 .fig-dots {
-  display: flex; flex: 1; align-items: center; gap: 3px; margin-left: .5em; min-width: 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(24px, 1fr)); flex: 1 1 180px; column-gap: 3px; margin-left: .5em; min-width: 0;
   button {
-    flex: 1; width: auto; min-width: 4px; height: 18px; border-radius: 3px; position: relative;
+    width: auto; height: 24px; border-radius: 3px; position: relative;
     &::after {
       content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1.5px;
       border-radius: 2px; background: var(--line-strong); transition: background var(--t);
@@ -123,6 +124,11 @@
     &:hover { background: none; }
     &:hover::after { background: color-mix(in srgb, var(--ink) 75%, transparent); }
   }
+}
+// 手指点的屏幕：按钮再大一点；图很窄时四个按钮跟着缩，仍排在一行
+@media (pointer: coarse) {
+  .fig-ctl > button { width: min(40px, calc(25% - .3em)); height: auto; aspect-ratio: 1; }
+  .fig-dots button { height: 32px; }
 }
 .fig-cap {
   margin-top: .45em; min-height: 3.2em;

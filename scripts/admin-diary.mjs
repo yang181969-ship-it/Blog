@@ -12,13 +12,13 @@ import { fileURLToPath } from "node:url";
 import { parseFrontMatter } from "./build.mjs";
 import { checkImage, serialize } from "./admin-store.mjs";
 import { backup, checkDelete, checkRev, fileRev, revOf } from "./file-guard.mjs";
+import { isDay } from "./dates.mjs";
 
 const DIR = path.resolve(process.env.DIARY_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "日记"));
 const IMAGES = "图片";
 const KEEP = path.join(DIR, "冲突备份");
 const PREFIX = "日记/";
 
-const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 export const isDiary = rel => String(rel || "").startsWith(PREFIX);
 export function dayTitle(date) {
   const [y, m, d] = date.split("-").map(Number);

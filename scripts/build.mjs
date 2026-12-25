@@ -43,7 +43,10 @@ import { renderFigure } from "./figure.mjs";
 import { gluePunct, noBreakMath } from "./no-break.mjs";
 import { halfWidthTex } from "./tex-chars.mjs";
 import { countHtml } from "./word-count.mjs";
-import { listSource, leadOf, leadText, hideMath, problemNo, splitStatement } from "./problem.mjs";
+import { texToHtml, withoutMathml } from "./tex-html.mjs";
+import { lineText, searchBlocks, withoutLinks } from "./search-text.mjs";
+import { isDay } from "./dates.mjs";
+import { listSource, leadOf, leadText, problemNo, splitStatement } from "./problem.mjs";
 import { parseRevisions } from "./revisions.mjs";
 import { musicChanges, PLAYLIST } from "./music.mjs";
 
@@ -143,12 +146,12 @@ const TEX_COLOR = new RegExp(`(style="(?:[^"]*;)?)color:(${TEXT_COLORS.join("|")
 function renderTex(source, displayMode, env, line) {
   const tex = halfWidthTex(source);   // 漏改的全角括号、标点不影响渲染（后台照样提醒）
   try {
-    return katex.renderToString(tex, { displayMode, throwOnError: true, strict: false, output: "html" }).replace(TEX_COLOR, "$1color:var(--tx-$2)");
+    return texToHtml(katex, tex, { displayMode, throwOnError: true, strict: false }).replace(TEX_COLOR, "$1color:var(--tx-$2)");
   } catch (err) {
     const message = err.message.split("\n")[0];
     env.warnings?.push(`公式有误：${message}\n      ${tex.trim().slice(0, 80)}`);
     env.errors?.push({ line, message, tex: tex.trim() });
-    return katex.renderToString(tex, { displayMode, throwOnError: false, strict: false, output: "html" });
+    return texToHtml(katex, tex, { displayMode, throwOnError: false, strict: false });
   }
 }
 
@@ -242,6 +245,8 @@ export function createMarkdown({ lines = false } = {}) {
     return `<div class="formula${html.includes('class="katex-tag"') ? " numbered" : ""}"${lineAttr(tokens[idx])}>${html}</div>\n`;
   };
 
+  // 图的名字给读屏软件念：「图 1：单位圆」
+  const figureName = (figure, env) => figure && figure.label + (figure.name ? `：${lineText(md.renderInline(figure.name, { warnings: [], kb: env.kb }))}` : "");
   // ```figure 代码块：插图（scripts/figure.mjs 画成 SVG）；其他代码块照常
   //   插图代码的错误：正式构建记进警告；后台另外记进 env.errors（带正文行号，编辑器里标红）
   //   后台预览（lines）里自由点可以拖动
@@ -250,7 +255,7 @@ export function createMarkdown({ lines = false } = {}) {
     const token = tokens[idx];
     if (token.info.trim().split(/\s+/)[0] !== "figure") return fence(tokens, idx, options, env, self);
     const start = token.map ? token.map[0] + 1 : 0;
-    const { html, errors } = renderFigure(token.content, { katex, editable: lines, line: start, attrs: lineAttr(token) });
+    const { html, errors } = renderFigure(token.content, { katex, editable: lines, line: start, attrs: lineAttr(token), label: figureName(token.meta?.figure, env) });
     for (const e of errors) {
       const line = e.line ? start + e.line - 1 : start - 1;
       const code = e.line ? token.content.split("\n")[e.line - 1].trim() : "";
@@ -343,7 +348,7 @@ function crossRefs(md) {
     const plain = children => children.map(c => c.type === "math_inline" ? "" : c.type === "xref" ? (c.meta.text || "") : c.content).join("").trim();
 
     // h1–h3 加锚点并收集进目录；锚点 = 标题文字（重名时加 -2、-3），分享出去的链接能看懂
-    const targets = new Map();
+    const targets = new Map(), titles = [];
     if (env.headings) {
       for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
@@ -356,7 +361,9 @@ function crossRefs(md) {
         let id = base;
         for (let n = 2; env.headings.some(h => h.id === id); n++) id = `${base}-${n}`;
         token.attrSet("id", id);
-        env.headings.push({ level, id, html: md.renderer.renderInline(tokens[i + 1].children, md.options, env) });
+        const heading = { level, id, html: "" };
+        env.headings.push(heading);
+        titles.push([heading, tokens[i + 1].children]);
         targets.set(id, { kind: "heading", label: text });
       }
     }
@@ -454,6 +461,8 @@ function crossRefs(md) {
         meta.gapR = meta.hanR && /[A-Za-z0-9]$/.test(meta.display);
       });
     }
+    // 目录里的标题：要等标题里的引用解析完
+    for (const [heading, children] of titles) heading.html = md.renderer.renderInline(children, md.options, env);
   });
 
   md.renderer.rules.xref = (tokens, idx, _options, env) => {
@@ -559,6 +568,7 @@ function semanticBlocks(md) {
 
       let j = i + 1;
       while (tokens[j].type !== "semantic_close") j++;
+      if (meta.type === "figure") for (const t of tokens.slice(i, j)) if (t.type === "fence") t.meta = { ...t.meta, figure: meta };
 
       // 补充：标题就是入口（semantic_open 里输出），引用时显示名称或「补充」
       if (def?.aside) {
@@ -628,30 +638,6 @@ function semanticBlocks(md) {
 
 const md = createMarkdown();
 
-// 纯文字（给摘要、搜索用；字数在 word-count.mjs，数的是渲染后的网页）：去掉公式、代码、语义块的 ::: 行和 Markdown 符号
-//   simpleMath（搜索索引用）：只有数字、字母和简单符号的行内公式留下来，「在 $1796$ 年」才搜得到 1796；
-//   带命令、上下标的照样去掉。app.js 的 textOf 对网页里的公式用同样的判断
-const SIMPLE_MATH = /^[A-Za-z0-9 .,+=()/:!'%]+$/;
-export function plainText(markdown, { simpleMath = false } = {}) {
-  return markdown
-    .replace(/^:::.*$/gm, " ")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " ")
-    .replace(/\$([^$\n]*)\$|\\\(([\s\S]*?)\\\)/g, (_, a, b) => {
-      const tex = (a ?? b).trim();
-      return simpleMath && SIMPLE_MATH.test(tex) ? tex : " ";
-    })
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[\[[^\]|\n]*\|([^\]\n]*)\]\]/g, "$1")
-    .replace(/\[\[#?([^\]\n]*)\]\]/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^[\]]*)\]\{[A-Za-z]+(?: [A-Za-z]+)?\}/g, "$1")
-    .replace(/^#+\s*/gm, "")
-    .replace(/[*_`>|#-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 // 摘要：文件头写了 summary 就用它，否则取正文第一段（保留行内公式），到紧跟着的下一个 ## 标题为止
 function firstParagraph(markdown) {
   for (const block of markdown.replace(/^:::[ \t]*note\b[\s\S]*?^:::[ \t]*$/gm, "").split(/\n\s*\n/)) {
@@ -684,7 +670,6 @@ export const isDraft = data => /^(true|yes)$/i.test(data.draft || "");
 // 还有一种 diary 日记：只存在本机、不在这个仓库里，网站不读也不生成；只有后台预览会拿它来 parsePost / postPage（scripts/admin-diary.mjs）
 const KIND_DIR = { blog: "notes", problem: "problems" };
 const kindUrl = (kind, slug) => `/${KIND_DIR[kind]}/${slug}/`;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const choices = table => Object.entries(table).map(([k, v]) => `${k}（${v}）`).join("、");
 
 // 标签：逗号分隔，中英文逗号、顿号都行；去掉空白和重复
@@ -705,13 +690,15 @@ function revisionsHtml(list, { date, kb, targets, warn }) {
 
 // 一篇文章 / 一道杂题：文件头 + 正文 → 页面需要的全部字段。构建和后台预览共用这一个函数，预览才和线上一致
 //   rel：相对 content/notes/ 或 content/problems/ 的路径；markdown：后台预览传入带行号的实例
+//   这时别的文章的引用还是占位，字数、摘要、搜索文字都还没有：全部文章读完以后再调用 finalizePost
 export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown = md, kb = null }) {
   const where = kind === "diary" ? `日记/${rel}` : `content/${KIND_DIR[kind]}/${rel}`;
   const { disciplines, types } = taxonomy;
 
   if (!data.title && kind !== "problem") throw new Error(`${where}：文件头缺少 title`);
-  if (!DATE.test(data.date || "")) throw new Error(`${where}：date 要写成 2026-04-19 这样的格式`);
-  if (data.updated && !DATE.test(data.updated)) throw new Error(`${where}：updated 要写成 2026-04-19 这样的格式`);
+  for (const [key, need] of [["date", true], ["updated"], ["written"]]) {
+    if ((data[key] || need) && !isDay(data[key])) throw new Error(`${where}：${key} 要写成 2026-04-19 这样的格式，而且要是真有的一天${data[key] ? `（现在是「${data[key]}」）` : ""}`);
+  }
 
   let slug, discipline = "", type = "";
   if (kind === "problem") {
@@ -735,7 +722,8 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     if (kind === "blog" && problemRef(slug)) throw new Error(`${where}：${slugReserved(slug)}`);
   }
 
-  const env = { headings: [], warnings: [], errors: [], blocks: [], kb, xrefs: markdown === md ? null : [] };
+  const fresh = () => ({ headings: [], warnings: [], errors: [], blocks: [], kb });
+  const env = { ...fresh(), xrefs: markdown === md ? null : [] };
   const html = markdown.render(body, env);
   const isProblem = kind === "problem";
   const summarySource = data.summary || (isProblem ? listSource(body) : firstParagraph(body));
@@ -777,19 +765,30 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     mathErrors: env.errors,
     blocks: env.blocks,
     // 杂题列表直接显示题目，要按段落排；其余摘要是一行文字
-    summaryHtml: isProblem ? md.render(summarySource, { headings: [], warnings: [], errors: [], blocks: [] }) : md.renderInline(summarySource, { warnings: [] }),
-    summaryText: plainText(isProblem ? hideMath(summarySource) : summarySource),
-    searchText: plainText(body, { simpleMath: true }),
-    ...countHtml(html),   // words 字数、formulas 公式个数
+    // known：摘要单独渲染，里面引用的是正文里的块和标题
+    summaryHtml: md[isProblem ? "render" : "renderInline"](summarySource, { ...fresh(), known: env.targets }),
     where,
   };
+}
+
+// 最后一步：把别的文章的引用换成链接和编号，再照读者看到的样子数字数、取搜索文字、做摘要。构建、后台预览、导出共用
+//   words 字数、formulas 公式个数：修订记录、侧栏里的内容不算；杂题的「题目」两个字网页上不显示，也不算
+export function finalizePost(post, ext, warnings) {
+  post.html = linkExternal(post.html, ext, warnings, post.where);
+  post.revHtml = linkExternal(post.revHtml, ext, warnings, post.where);
+  post.summaryHtml = withoutLinks(linkExternal(post.summaryHtml, ext, [], ""));
+  post.summaryText = lineText(post.summaryHtml);
+  for (const h of post.headings) h.html = withoutLinks(linkExternal(h.html, ext, [], ""));   // 目录里一行也整条是链接
+  const read = post.kind === "problem" ? post.html.replace(/<h2\b[^>]*\bid="题目"[^>]*>[\s\S]*?<\/h2>/, "") : post.html;
+  post.search = searchBlocks(read);
+  return Object.assign(post, countHtml(read));
 }
 
 // ============================================================
 // 知识库与跨文章引用（条目的读取和快照在 scripts/kb.mjs）
 //   prepareKnowledge  读条目并渲染（::: proof 拿出来单独放，侧栏里默认折叠）
 //   buildExtIndex     全部文章读完后，收集每篇写了 {#id} 的块：「slug#id」→ 编号、所在文章、块的 HTML
-//   linkExternal      把 [[slug#id]] 的占位换成真正的链接
+//   linkExternal      把 [[slug#id]] 的占位换成真正的链接（文章在 finalizePost 里调用）
 //   panelData         每篇文章页面末尾的一段 JSON：侧栏要用的条目和别的文章的块（只放这一页点得到的）
 // ============================================================
 // 能整篇引用的文章和杂题（草稿不算）：slug → { kind, slug, url, title, label }。只读文件头，写坏的文件跳过（loadPosts 会报错）
@@ -1366,7 +1365,7 @@ export async function build({ quiet = false } = {}) {
 
   // 跨文章引用要等全部文章读完；知识库快照只在本机有 Knowledge 仓库时更新
   const ext = buildExtIndex(all);
-  for (const p of all) { p.html = linkExternal(p.html, ext, warnings, p.where); p.revHtml = linkExternal(p.revHtml, ext, warnings, p.where); }
+  for (const p of all) finalizePost(p, ext, warnings);
   for (const r of kb.rendered.values()) { r.html = linkExternal(r.html, ext, warnings, r.where); r.proof = linkExternal(r.proof, ext, warnings, r.where); }
   for (const x of ext.values()) x.html = linkExternal(x.html, ext, [], "");
   const publicKb = publicEntries(all, kb);
@@ -1407,21 +1406,25 @@ export async function build({ quiet = false } = {}) {
   const songs = JSON.parse(fs.readFileSync(path.join(ROOT, PLAYLIST), "utf8")).tracks.map(t => t.title).join("");
   const common = homeHtml + app.code + songs +
     fs.readFileSync(path.join(DIST, "css/blog.css"), "utf8");
-  const fonts = await buildFonts(common, pages.map(([, html]) => html).join(""), write, hash);
+  const fonts = await buildFonts(withoutMathml(common), pages.map(([, html]) => withoutMathml(html)).join(""), write, hash);
   for (const [rel, html] of pages) write(rel, html.replace("__FONTS_CSS__", fonts.href));
 
   const stale = musicChanges();
   if (stale.length) warnings.push(`音乐播放器和主站不一致（${stale.map(x => x.to).join("、")}）：运行 npm run music:sync`);
 
   // ----- 给机器读的文件 -----
-  write("search-index.json", JSON.stringify(all.map(p => ({
-    title: p.title, url: p.url, date: p.date, kind: p.kind,
-    category: placeLabel(p),
-    tags: p.tags,
-    summary: p.summaryText,
-    headings: p.headings.map(h => ({ id: h.id, text: h.html.replace(/<[^>]+>/g, "") })),
-    text: p.searchText,
-  }))));
+  // blocks：正文一段一条，[在第几个小标题下面（-1 = 第一个标题之前）, 文字]
+  write("search-index.json", JSON.stringify(all.map(p => {
+    const headings = p.headings.filter(h => p.kind !== "problem" || h.id !== "题目");
+    return {
+      title: p.title, url: p.url, date: p.date, kind: p.kind,
+      category: placeLabel(p),
+      tags: p.tags,
+      summary: p.summaryText,
+      headings: headings.map(h => ({ id: h.id, text: lineText(h.html) })),
+      blocks: p.search.map(b => [headings.findIndex(h => h.id === b.head), b.text]),
+    };
+  })));
 
   const words = list => list.reduce((s, p) => s + p.words, 0);
   write("meta.json", JSON.stringify({

@@ -10,6 +10,8 @@
 //   网页上的「修订于」取最新一条的日期。以前单独写的 updated 仍然认得，但有 revisions 时以它为准
 // ============================================================
 
+import { isDay } from "./dates.mjs";
+
 // 文件头里的多行文字 → { list: [{ date, text, fix }]（新的在前）, warnings }
 export function parseRevisions(value) {
   const list = [], warnings = [];
@@ -17,10 +19,11 @@ export function parseRevisions(value) {
     const line = raw.trim();
     if (!line) return;
     const m = /^(\d{4}-\d{2}-\d{2})(?:\s+(.*))?$/.exec(line);
-    if (!m || Number.isNaN(Date.parse(m[1]))) {
+    if (!m) {
       warnings.push(`修订记录第 ${i + 1} 条看不懂，要写成「2026-12-21 改了什么」：${line.slice(0, 40)}`);
       return;
     }
+    if (!isDay(m[1])) { warnings.push(`修订记录第 ${i + 1} 条的日期 ${m[1]} 不存在，网页上不显示这一条`); return; }
     const fix = /^更正\s*[：:]\s*/.exec(m[2] || "");
     const text = (m[2] || "").slice(fix ? fix[0].length : 0).trim();
     if (!text) { warnings.push(`修订记录 ${m[1]} 这一条还没写改了什么，网页上不显示`); return; }

@@ -116,6 +116,16 @@ test("引用跟着文章变：删掉、改 slug、转草稿、在别处改过", 
       restore();
     });
 
+    await t.test("字数和构建时一样：引用换成编号以后再数；条目的证明不算「网站上默认折叠」", async () => {
+      restore();
+      const out = await render({ body: "参见[[target#t1]]和 $a=b+c$，。\n" });
+      assert.deepEqual([out.words, out.formulas], [6, 1]);   // 参见定理 1 和
+      assert.match(out.html, /另有 1 个公式">6 字</);
+      const entry = await s.api("kb-render", { path: null, id: "kk", discipline: "math", data: { title: "条目", kind: "theorem" }, body: "正文四字。\n\n::: proof\n略。\n:::\n" });
+      assert.equal(entry.words, 7);   // 正文四字 + 证明 + 略
+      assert.match(entry.html, /网站上默认折叠/);
+    });
+
     await t.test("文章写坏了：先沿用上一次能用的", async () => {
       restore();
       await ref("target#t1");

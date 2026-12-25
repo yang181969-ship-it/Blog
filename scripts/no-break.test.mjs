@@ -10,6 +10,7 @@ const render = src => md.renderInline(src, { warnings: [] });
 const show = html => {
   const out = [], stack = [];
   let quiet = 0;
+  html = html.replace(/<span class="katex-mathml">[\s\S]*?<\/math><\/span>/g, "");   // 给读屏软件的那一份另外测
   for (const [tag, cls, text] of html.matchAll(/<span(?: class="([^"]*)")?[^>]*>|<\/span>|([^<]+|<[^>]+>)/g)) {
     if (text !== undefined) { if (!quiet) out.push(text); continue; }
     if (tag !== "</span>") {
@@ -53,6 +54,19 @@ test("标题的锚点不变，目录里的标题不丢标点", () => {
   md.render("## 关于 $x$，以及（$y$）的事", env);
   assert.equal(env.headings[0].id, "关于-以及的事");
   assert.equal(show(env.headings[0].html), "关于 M，以及（M）的事");
+});
+
+test("给读屏软件的 MathML：一个公式不管拆成几段都只有一份，在第一段里，不带 TeX 源码", () => {
+  for (const src of ["有 $a=b+c$ 则", "有 $a=b+c$，则", "（$a=b+c$）则", "（$a=b$）则", "（$x$）"]) {
+    const html = render(src), math = html.match(/<math>[\s\S]*?<\/math>/g);
+    assert.equal(math.length, 1, src);
+    assert.ok(html.indexOf("<math>") < html.indexOf("katex-base"), src);
+    assert.doesNotMatch(html, /<annotation|<semantics/);
+    // 看得见的部分全部对读屏软件隐藏
+    assert.equal((html.match(/katex-html" aria-hidden="true"/g) || []).length, (html.match(/class="katex[ "]/g) || []).length, src);
+  }
+  assert.match(render("$\\frac{1}{2}$"), /<mfrac><mn>1<\/mn><mn>2<\/mn><\/mfrac>/);
+  assert.match(md.render("$$\nx^2\n$$", { warnings: [] }), /<math display="block"><mrow><msup>/);
 });
 
 test("插图的步骤说明", () => {

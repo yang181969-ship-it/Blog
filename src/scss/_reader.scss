@@ -113,6 +113,9 @@
 
 // 公式：不再套彩色框；过宽时在公式自己的区域里横向滚动，不撑破纸张
 .katex { font-size: 1.08em; }
+// 给读屏软件的 MathML（scripts/tex-html.mjs）：看不见，也不让选中，不然复制正文时同一个公式出现两遍
+.katex .katex-mathml { user-select: none; -webkit-user-select: none; }
+@media print { .katex .katex-mathml { display: none; } }
 .katex svg { max-width: none; }   // _base.scss 的 max-width: 100% 会把 \vec 的箭头压成 0 宽
 .formula {
   margin: 1.1em 0;

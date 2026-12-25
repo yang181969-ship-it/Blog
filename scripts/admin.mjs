@@ -23,7 +23,7 @@ import * as esbuild from "esbuild";
 import * as sass from "sass";
 import {
   build, siteAssets, createMarkdown, parsePost, postPage, loadTaxonomy, STATUSES,
-  prepareKnowledge, linkExternal, problemRef, kbPanelHtml, kbPreviewPage,
+  prepareKnowledge, linkExternal, finalizePost, problemRef, kbPanelHtml, kbPreviewPage,
   parseFrontMatter, isDraft, fontFaces, SITE,
 } from "./build.mjs";
 import { KB_KINDS, kbKey, loadKnowledge } from "./kb.mjs";
@@ -211,8 +211,7 @@ function preparePost({ path: rel, kind, folder, data, body }, markdown) {
   }
   const { kb, ext } = freshKnowledge(warnings);
   const post = parsePost({ data: fields, body, kind, rel: postRel, taxonomy, warnings, markdown, kb });
-  post.html = linkExternal(post.html, ext, warnings, post.where);
-  post.revHtml = linkExternal(post.revHtml, ext, warnings, post.where);
+  finalizePost(post, ext, warnings);
   const ctx = { ...base, taxonomy, bySlug, problems, warnings, kb, ext, publicKb: base.publicKb || new Set(), assets: { ...base.assets, fonts: `${BASE}fonts.css` } };
   return { post, ctx, kb, ext, warnings };
 }
@@ -345,8 +344,8 @@ function renderEntryPreview({ id, data, body }) {
   const warnings = [];
   const { kb, ext } = freshKnowledge(warnings);
   const env = { warnings: [], errors: [], blocks: [], kb, xrefs: [] };
-  let html = linkExternal(previewMd.render(body, env), ext, warnings, "");
-  html = html.replace(/<section class="sb sb-proof[^"]*"[\s\S]*?<\/section>\n?/g,
+  const plain = linkExternal(previewMd.render(body, env), ext, warnings, "");
+  const html = plain.replace(/<section class="sb sb-proof[^"]*"[\s\S]*?<\/section>\n?/g,
     m => `<details class="rnote-proof" open><summary>证明（网站上默认折叠）</summary>${m}</details>\n`);
   const listOf = v => String(v || "").split(/[,，、]/).map(s => s.trim()).filter(Boolean);
   const publicKb = base.publicKb || new Set();
@@ -360,7 +359,7 @@ function renderEntryPreview({ id, data, body }) {
   const seen = new Set();
   return {
     html: kbPreviewPage({ title: data.title, kind: KB_KINDS[data.kind] || "条目", panel }, ctx),
-    ...countHtml(html),
+    ...countHtml(plain),   // 不算上面加的「证明（网站上默认折叠）」
     blocks: env.blocks,
     errors: env.errors.filter(e => { const key = `${e.line}:${e.message}`; return seen.has(key) ? false : seen.add(key); }),
     warnings: [...env.warnings, ...warnings].filter(w => !/(公式|插图)有误/.test(w)),
@@ -627,10 +626,10 @@ const server = http.createServer(async (req, res) => {
     // 网站自己的资源：图片优先用 src/assets/ 里的原件（新放进去的图片不用重新构建），其余用 dist/
     if (pathname.startsWith("/assets/")) {
       const file = path.join(ROOT, "src", pathname);
-      if (file.startsWith(path.join(ROOT, "src", "assets")) && sendFile(res, file)) return;
+      if (file.startsWith(path.join(ROOT, "src", "assets") + path.sep) && sendFile(res, file)) return;
     }
     let file = path.join(DIST, pathname);
-    if (!file.startsWith(DIST)) return send(res, 403, "text/plain", "forbidden");
+    if (!(file + path.sep).startsWith(DIST + path.sep)) return send(res, 403, "text/plain", "forbidden");
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
     if (sendFile(res, file)) return;
     send(res, 404, "text/plain; charset=utf-8", "not found");

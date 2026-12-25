@@ -29,7 +29,10 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* 只影响记忆，不影响显示 */ } }
   function changed() { apply(); save(); document.dispatchEvent(new CustomEvent("prefs:change", { detail: prefs })); }
 
-  root.classList.add("js");   // 样式用：没有 JS 时补充的内容直接显示（_rnote.scss）
+  // 样式用：没有 JS 时补充的内容直接显示（_rnote.scss）
+  //   app.js 没下载到、旧浏览器上中途出错时，补充点不开，也要当作没有 JS。app.js 是 defer 的，成不成功都在 DOMContentLoaded 之前
+  root.classList.add("js");
+  document.addEventListener("DOMContentLoaded", function () { if (!root.classList.contains("notes-ready")) root.classList.remove("js"); });
   apply();
   if (dark && dark.addEventListener) dark.addEventListener("change", function () { if (prefs.mode === "auto") changed(); });
 

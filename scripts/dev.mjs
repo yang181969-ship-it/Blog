@@ -61,7 +61,7 @@ http.createServer((req, res) => {
 
   // 和线上一样：/notes/xxx/ → /notes/xxx/index.html，找不到时给 404.html
   let file = path.join(DIST, pathname);
-  if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
+  if (!(file + path.sep).startsWith(DIST + path.sep)) { res.writeHead(403).end(); return; }
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
   let status = 200;
   if (!fs.existsSync(file)) { file = path.join(DIST, "404.html"); status = 404; }

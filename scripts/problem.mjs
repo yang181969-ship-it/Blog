@@ -5,8 +5,11 @@
 //   listSource   列表里显示的题目（Markdown）：去掉图、链接和引用的外壳，太长就只取前几段
 //   leadOf       题目的第一句（Markdown，公式保留），相关杂题里用
 //   splitStatement  详情页用：把渲染好的正文分成「5.解方程……」和后面的部分
-//   leadText     题目的第一句（纯文字，公式写成 …），搜索、浏览器标签、后台列表用
+//   leadText     题目的第一句（纯文字），搜索、浏览器标签、后台列表用。简单的公式写成看得懂的文字，复杂的写成 …；
+//                「解方程：」后面单独成行的公式，写得成文字就带上，不然几道题的标题都是「解方程」
 // ============================================================
+import { readableTex } from "./tex-text.mjs";
+
 const LIST_MAX = 500;   // 列表最多显示约四行（样式里截断），多出来的不用放进页面
 
 export const problemNo = slug => String(Number(slug));
@@ -34,8 +37,9 @@ export function splitStatement(html, number, name = "") {
   return { statement: html.slice(0, head ? head.index : 0) + statement, rest: html.slice(end).trim(), headingId: head ? head[1] : "" };
 }
 
-// 列表整条都是链接，里面不能再有链接和按钮
-function unwrap(src) {
+// keepRefs：[[#图一]]、[[0003#cs]] 显示的是编号，要等渲染时才知道，先留着（build.mjs 的 finalizePost 再去掉链接）；
+//   不留的话只能整个去掉
+function unwrap(src, keepRefs = false) {
   return src
     .replace(/^:::[ \t]*note\b[\s\S]*?^:::[ \t]*$/gm, "")
     .replace(/^:::[ \t]*figure\b[\s\S]*?^:::[ \t]*$/gm, "")
@@ -44,7 +48,7 @@ function unwrap(src) {
     .replace(/^#{1,6}[ \t]+/gm, "")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[\[[^\]|\n]*\|([^\]\n]*)\]\]/g, "$1")
-    .replace(/\[\[([^\]#\n]*)(?:#[^\]\n]*)?\]\]/g, "$1")
+    .replace(/\[\[([^\]#\n]*)(#[^\]\n]*)?\]\]/g, (all, name, id) => keepRefs && id ? all : name)
     .replace(/(?<!\\)\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -53,7 +57,7 @@ function unwrap(src) {
 export function listSource(body) {
   const out = [];
   let size = 0;
-  for (const block of unwrap(statementOf(body)).split(/\n\s*\n/)) {
+  for (const block of unwrap(statementOf(body), true).split(/\n\s*\n/)) {
     if (size >= LIST_MAX) break;
     out.push(block);
     size += block.length;
@@ -62,16 +66,37 @@ export function listSource(body) {
 }
 
 // 到第一个句号、分号、冒号、问号、换行或单独成行的公式为止；行内公式里的标点不算
-export function leadOf(body) {
+function firstSentence(body) {
   const text = unwrap(statementOf(body)).replace(/^(?:\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])\s*/, "");
-  return (/^(?:\$[^$\n]+\$|\\\([\s\S]*?\\\)|(?!\\\[)[^$。；：？\n])*/.exec(text)?.[0] || "").trim();
+  const lead = /^(?:\$[^$\n]+\$|\\\([\s\S]*?\\\)|(?!\\\[)[^$。；：？\n])*/.exec(text)?.[0] || "";
+  return { lead: lead.trim(), rest: text.slice(lead.length) };
 }
+export const leadOf = body => firstSentence(body).lead;
 
-const MATH = /\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$[^$\n]+\$|\\\([\s\S]*?\\\)/g;
-export const hideMath = src => src.replace(MATH, " … ");
-
+const LEAD_MATH = /\$([^$\n]+)\$|\\\(([\s\S]*?)\\\)/g;
 export function leadText(body, max = 24) {
-  const text = hideMath(leadOf(body)).replace(/\]\{[A-Za-z ]+\}/g, "]").replace(/[*_`[\]]/g, "").replace(/\s+/g, " ").replace(/([，、。（）]) | (?=[，、。（）])/g, "$1").trim();
-  const chars = [...text];
-  return chars.length > max ? chars.slice(0, max).join("").replace(/[\s…，、]+$/, "") + "…" : text;
+  const { lead, rest } = firstSentence(body);
+  const words = s => s.replace(/\]\{[A-Za-z ]+\}/g, "]").replace(/[*_`[\]]/g, "");
+  // 一段文字、一个公式、一段文字……放不下时文字可以从中间断开，公式不断开
+  const parts = [];
+  let last = 0;
+  for (const m of lead.matchAll(LEAD_MATH)) {
+    parts.push({ text: words(lead.slice(last, m.index)) }, { text: readableTex(m[1] ?? m[2]) || " … ", whole: true });
+    last = m.index + m[0].length;
+  }
+  parts.push({ text: words(lead.slice(last)) });
+  const tidy = s => s.replace(/\s+/g, " ").replace(/([，、。（）]) | (?=[，、。（）])/g, "$1").trim();
+  const full = tidy(parts.map(p => p.text).join(""));
+  if ([...full].length > max) {
+    let out = "";
+    for (const p of parts) {
+      const room = max - [...tidy(out)].length;
+      if ([...p.text].length > room) { if (!p.whole) out += [...p.text].slice(0, room).join(""); break; }
+      out += p.text;
+    }
+    return tidy(out).replace(/[\s…，、]+$/, "") + "…";
+  }
+  const block = /^[：:]?\s*(?:\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\])/.exec(rest);
+  const formula = full && block ? readableTex(block[1] ?? block[2]) : "";
+  return formula && [...full + formula].length <= max + 12 ? `${full} ${formula}` : full;
 }

@@ -98,6 +98,13 @@
 .search-results mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
 .search-note { padding: 14px 18px; font-size: 13px; color: var(--muted); }
 .search-note:empty { display: none; }
+// 结果太多：先显示一部分
+.search-more {
+  flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding: 9px 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted);
+  button { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  button:hover { text-decoration-color: currentColor; }
+}
 .search-foot { padding: 8px 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 
 // ============================================================
