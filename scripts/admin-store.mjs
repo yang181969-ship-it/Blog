@@ -15,7 +15,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseFrontMatter, isDraft, loadTaxonomy, parseTags } from "./build.mjs";
+import { parseFrontMatter, isDraft, loadTaxonomy, parseTags, problemRef, slugReserved } from "./build.mjs";
 import { leadText, problemNo } from "./problem.mjs";
 import { blocksIn, newBlockId, blockIdInsert } from "./blocks.mjs";
 import { BACKUP, checkDelete, checkRev, revOf, fileRev } from "./file-guard.mjs";
@@ -208,14 +208,20 @@ function describe(rel, source) {
 // 已发布：远端 main 上存在、而且不是草稿的文章。已发布的文章锁住 slug（网址会变）；换学科可以：只是挪文件夹，网址 /notes/<slug>/ 不变
 // ------------------------------------------------------------
 //   判断依据有两个：文件路径在远端存在，或者同一种文章里有同一个网址（slug / 杂题编号）已经发布。
-//   第二条是为了文件挪过位置（比如换了学科文件夹）还没推送时，仍然认得出它已经发布
+//   第二条是为了文件挪过位置（比如换了学科文件夹）还没推送时，仍然认得出它已经发布；
+//   已发布的那个文件还在原处、网址也没变，就只是撞名，不算（不然新稿的 slug 会被锁住，改不回来）
+const slugOf = (rel, data) => data.slug || path.posix.basename(rel, ".md");
 const urlKey = (rel, data) => {
   const kind = rel.startsWith("content/problems/") ? "problem" : "blog";
-  return `${kind}:${kind === "problem" ? path.posix.basename(rel, ".md") : data.slug || path.posix.basename(rel, ".md")}`;
+  return `${kind}:${kind === "problem" ? path.posix.basename(rel, ".md") : slugOf(rel, data)}`;
+};
+const urlKeyNow = rel => {
+  const file = path.join(ROOT, rel);
+  return fs.existsSync(file) ? urlKey(rel, looseParse(fs.readFileSync(file, "utf8"), rel).data) : "";
 };
 async function publishedIndex() {
   let list;
-  const paths = new Set(), urls = new Set();
+  const paths = new Set(), urls = new Map();
   try {
     list = (await git(["ls-tree", "-r", "-z", "--name-only", `${REMOTE}/${BRANCH}`, "--", "content"])).split("\0").filter(f => f.endsWith(".md"));
   } catch {
@@ -224,10 +230,15 @@ async function publishedIndex() {
   await Promise.all(list.map(async rel => {
     try {
       const { data } = looseParse(await git(["show", `${REMOTE}/${BRANCH}:${rel}`]), rel);
-      if (!isDraft(data) && !path.posix.basename(rel).startsWith("_")) { paths.add(rel); urls.add(urlKey(rel, data)); }
+      if (!isDraft(data) && !path.posix.basename(rel).startsWith("_")) { paths.add(rel); urls.set(urlKey(rel, data), rel); }
     } catch { /* 读不到就当没发布 */ }
   }));
-  return { has: (rel, data) => paths.has(rel) || urls.has(urlKey(rel, data)) };
+  return {
+    has(rel, data) {
+      const key = urlKey(rel, data);
+      return paths.has(rel) || (urls.has(key) && urlKeyNow(urls.get(key)) !== key);
+    },
+  };
 }
 
 // git status：改动过的文件（相对仓库根目录）
@@ -309,6 +320,18 @@ export async function deletePost({ path: rel, rev }) {
   return { path: rel };
 }
 
+// 新文章、改 slug 前：不能占用杂题编号的写法，也不能和别的博客（草稿也算）一样
+function assertFreeSlug(slug, except) {
+  if (problemRef(slug)) throw new Error(slugReserved(slug));
+  const notes = path.join(CONTENT, "notes");
+  for (const file of walkFiles(notes)) {
+    const rel = toPosix(path.relative(ROOT, file));
+    if (!rel.endsWith(".md") || path.basename(rel).startsWith("_") || rel === except) continue;
+    const { data } = looseParse(fs.readFileSync(file, "utf8"), rel);
+    if (slugOf(rel, data) === slug) throw new Error(`slug「${slug}」已经被《${data.title || path.basename(rel, ".md")}》用了，请换一个`);
+  }
+}
+
 //   rev、overwrite：检查文件有没有被别处改过（file-guard.mjs），改过就不写，返回 { conflict }
 // 保存：新博客放进学科文件夹，文件名用标题；新杂题取下一个编号；博客换了学科就移动文件
 export async function savePost({ path: rel, kind, folder, data, body, rev, overwrite }) {
@@ -332,6 +355,8 @@ export async function savePost({ path: rel, kind, folder, data, body, rev, overw
     const moved = kind === "blog" && current.folder !== folder;
     target = moved ? uniquePath(dir, path.posix.basename(rel, ".md")) : rel;
     resolvePost(target);
+    // slug 没动就不查：早就撞名的文章，正文也要能存
+    if (kind === "blog" && slugOf(target, data) !== slugOf(rel, current.data)) assertFreeSlug(slugOf(target, data), rel);
     const conflict = checkRev(file, rev, source, overwrite);   // 紧挨着写文件，中间不能有 await
     if (conflict) return conflict;
     fs.mkdirSync(path.dirname(path.join(ROOT, target)), { recursive: true });
@@ -341,6 +366,7 @@ export async function savePost({ path: rel, kind, folder, data, body, rev, overw
     target = kind === "problem" ? `${dir}/${nextProblemNumber()}.md`
       : uniquePath(dir, safeName(data.title || "") || safeName(data.slug || "") || "未命名");
     resolvePost(target);
+    if (kind === "blog") assertFreeSlug(slugOf(target, data));
     fs.mkdirSync(path.dirname(path.join(ROOT, target)), { recursive: true });
     fs.writeFileSync(path.join(ROOT, target), source);
   }

@@ -732,6 +732,7 @@ export function parsePost({ data, body, kind, rel, taxonomy, warnings, markdown 
     if (!data.slug) warnings.push(`${where}：没有写 slug，暂时用文件名作网址`);
     slug = data.slug || path.posix.basename(rel, ".md");
     if (!/^[\w一-龥-]+$/.test(slug)) throw new Error(`${where}：slug 只能用字母、数字、中文和 -`);
+    if (kind === "blog" && problemRef(slug)) throw new Error(`${where}：${slugReserved(slug)}`);
   }
 
   const env = { headings: [], warnings: [], errors: [], blocks: [], kb, xrefs: markdown === md ? null : [] };
@@ -804,6 +805,7 @@ export function postIndex() {
       try { ({ data, body } = parseFrontMatter(fs.readFileSync(file, "utf8"), name)); } catch { continue; }
       if (isDraft(data)) continue;
       const slug = kind === "problem" ? name : data.slug || name;
+      if (kind === "blog" && problemRef(slug)) continue;   // 占了杂题的编号：构建会报错，这里别让 [[杂题 3]] 指过去
       const title = data.title || (kind === "problem" ? "" : name);
       posts.set(slug, { kind, slug, url: kindUrl(kind, slug), title, label: kind === "problem" ? `杂题 ${problemNo(slug)}` : `《${title}》` });
       const text = body.replace(/\r\n?/g, "\n").replace(/^\n+/, "");   // 行号和后台编辑器里的一致
@@ -823,6 +825,8 @@ export function postIndex() {
 }
 // [[杂题 3]] 或 [[0003]] → "0003"，不是杂题的写法返回 ""
 export const problemRef = target => { const m = /^(?:杂题\s*(\d{1,4})|(\d{4}))$/.exec(target); return m ? (m[1] || m[2]).padStart(4, "0") : ""; };
+// 引用只靠 slug 找文章，不分博客和杂题，所以博客不能用上面这两种写法作 slug
+export const slugReserved = slug => `slug 不能写成「${slug}」：四位数字和「杂题3」这样的写法留给杂题，请换一个`;
 export const findPost = (posts, target) => posts?.get(problemRef(target) || target) || null;
 
 export function prepareKnowledge(warnings) {

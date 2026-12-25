@@ -36,6 +36,7 @@ yang181969.com 正在拆成一组「数字人生」网站，全部署名 **Ethan
 5. 不扫描、不修改 `node_modules/`；`dist/` 是生成的，不手改、不提交。
 6. 只有用户要求时才提交 / 推送。
 7. 笔记的 `slug` 发布后不能改（会让已有链接失效）。
+   四位数字、「杂题3」这类写法留给杂题，博客不能用（引用只靠 slug 找文章）；后台保存新稿、改 slug 时查重（`admin-store.mjs` 的 `assertFreeSlug`），测试 `scripts/slug.test.mjs`（test:kb）。
 
 ## 4. 目录与约定
 
