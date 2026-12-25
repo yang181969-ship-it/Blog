@@ -1215,7 +1215,7 @@ $("#issues").addEventListener("click", async e => {
   if (add) newEntryFrom(add.dataset.newEntry);
   const open = e.target.closest("[data-open]");
   if (open && confirmLeave()) {
-    await openAny(open.dataset.open).catch(err => updateState(`打开失败：${err.message}`, "error"));
+    await openAny(open.dataset.open).catch(openFailed);
     if (open.dataset.line) gotoLine(Number(open.dataset.line));
   }
 });
@@ -1353,7 +1353,13 @@ for (const [id, key] of [["#seg-paper", "paper"], ["#seg-mode", "mode"], ["#seg-
 
 // ============================================================
 // 保存
+//   等服务器回应时可能已经换到别的文章、条目、日记（doc 换成了另一个对象）：这时编辑器、doc、saved、地址栏
+//   都是后一篇的，一样都不能动，否则下次自动保存会把后一篇写进前一篇的文件。三种保存都要先判断
 // ============================================================
+function savedAfterLeave(name, out) {
+  if (out.conflict) updateState(`刚才的「${name}」没有保存：文件在别处改过`, "error");
+  else updateState();
+}
 async function save({ auto = false, overwrite } = {}) {
   if (saving) return;
   clearTimeout(autosaveTimer);
@@ -1363,17 +1369,18 @@ async function save({ auto = false, overwrite } = {}) {
   const { kind, folder, data } = readForm();
   if (!data.date) { data.date = today(); F("date").value = data.date; }
   const normalized = auto ? 0 : normalizeOnSave();
-  const sent = body();
+  const current = doc, sent = body();
   saving = true;
   updateState();
   try {
     const out = await api("save", { path: doc.path, kind, folder, data, body: sent, rev: doc.rev, overwrite });
+    saving = false;
+    if (doc !== current) { savedAfterLeave(data.title || out.path || current.path, out); await loadList(); return; }
     if (out.conflict) { showConflict(out, auto); throw new Error(CONFLICT); }
     doc = { ...doc, path: out.path, rev: out.rev, kind, folder, data };
     if (kind === "problem") { F("slug").value = numberOf(out.path); metaSummary(); }   // 新杂题：显示分到的编号
     saved = JSON.stringify({ ...readForm(), body: sent });
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
-    saving = false;
     updateCrumb();
     updateState(auto ? (dirty() ? "" : `已自动保存 ${clock()}`) : normalized ? `已保存，自动规范了 ${normalized} 处（Ctrl Z 可撤销）` : "");
     if (auto) scheduleAutosave();
@@ -1445,7 +1452,7 @@ async function saveDiary({ auto = false, overwrite } = {}) {
   try {
     const out = await api("diary/save", { path: doc.day, data: doc.data, body: sent, rev: doc.rev, overwrite });
     saving = false;
-    if (doc !== current) return;   // 保存途中换了别的文章
+    if (doc !== current) return savedAfterLeave(dayTitle(current.data.date), out);
     if (out.conflict) { showConflict(out, auto); throw new Error(CONFLICT); }
     doc = { ...doc, path: out.path, rev: out.rev };
     saved = then;
@@ -1474,20 +1481,23 @@ async function saveEntry({ auto = false, overwrite } = {}) {
   F("kbid").value = id;
   const normalized = auto ? 0 : normalizeOnSave();
   const { folder, data } = readForm();
-  const sent = body();
+  const current = doc, sent = body();
   saving = true;
   updateState();
   try {
     const out = await api("kb-save", { path: doc.path, id, discipline: folder, data, body: sent, rev: doc.rev, overwrite });
+    saving = false;
+    if (doc !== current) { savedAfterLeave(data.title, out); await Promise.all([loadKb(), loadXrefTargets()]); return; }
     if (out.conflict) { showConflict(out, auto); throw new Error(CONFLICT); }
     const back = doc.returnTo;
     doc = { ...doc, path: out.path, rev: out.rev, id: out.id, folder, data, returnTo: null };
+    const mine = doc;
     saved = JSON.stringify({ ...readForm(), body: sent });
     history.replaceState(null, "", "#" + encodeURIComponent(out.path));
-    saving = false;
     updateCrumb();
     localStorage.setItem("admin-last-kb-folder", folder);
     await Promise.all([loadKb(), loadXrefTargets()]);
+    if (doc !== mine) return;   // 刷新列表时换走了：不要拉回来
     if (back) {
       await openAny(back.path);
       view.dispatch({ selection: { anchor: Math.min(back.pos, view.state.doc.length) }, scrollIntoView: true });
@@ -1552,7 +1562,13 @@ function renderList() {
     `<p style="padding: 0 10px; color: var(--muted)">${q ? "没有匹配的文章" : "还没有文章"}</p>`;
 }
 
-const confirmLeave = () => !dirty() || confirm(`当前${thingName()}有未保存的修改，要放弃这些修改吗？`);
+function confirmLeave() {
+  if (!dirty()) return true;
+  if (!confirm(`当前${thingName()}有未保存的修改，要放弃这些修改吗？`)) return false;
+  clearTimeout(autosaveTimer);   // 说了放弃，就不要在打开下一篇的空当里又自动存下来
+  dirtySince = 0;
+  return true;
+}
 
 // ----- 知识库 -----
 let kbList = { available: true, entries: [], missing: [], blocks: [] };
@@ -1641,6 +1657,11 @@ function setTab(tab) {
   if (tab !== "diary") localStorage.setItem("admin-drawer-tab", tab);   // 日记不记：下次打开后台不直接亮出来
 }
 
+// 没打开：还留在原来那篇，放弃时停掉的自动保存接着来
+function openFailed(err) {
+  scheduleAutosave();
+  updateState(`打开失败：${err.message}`, "error");
+}
 const openAny = path => path.startsWith("entries/") ? openEntry(path) : path.startsWith("日记/") ? openDay(path) : openPost(path);
 async function openEntry(path) {
   const e = await api("kb-entry?path=" + encodeURIComponent(path));
@@ -1710,12 +1731,11 @@ drawer.addEventListener("click", async e => {
   if (day && !date) return $("#diary-date").focus();
   if (!confirmLeave()) return;
   drawer.close();
-  const fail = err => updateState(`打开失败：${err.message}`, "error");
-  if (day) await openDay(dayPath(date)).catch(fail);
-  else if (p) await openAny(p.dataset.path).catch(fail);
-  else if (en) await openEntry(en.dataset.entry).catch(fail);
+  if (day) await openDay(dayPath(date)).catch(openFailed);
+  else if (p) await openAny(p.dataset.path).catch(openFailed);
+  else if (en) await openEntry(en.dataset.entry).catch(openFailed);
   else if (ne) newEntry(ne.dataset.newEntry);
-  else if (op) { await openAny(op.dataset.open).catch(fail); if (op.dataset.line) gotoLine(Number(op.dataset.line)); }
+  else if (op) { await openAny(op.dataset.open).catch(openFailed); if (op.dataset.line) gotoLine(Number(op.dataset.line)); }
   else if (n.dataset.new === "entry") newEntry();
   else newPost(n.dataset.new);
 });

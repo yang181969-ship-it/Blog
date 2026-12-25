@@ -72,6 +72,8 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   日记是私人的（2026-12-24 起不公开）：只存在本机、Blog 旁边的 `日记/` 文件夹（`DIARY_DIR` 可以换），一天一个文件，读写只在
   `scripts/admin-diary.mjs`。不进任何仓库，网站不读；粘贴的图片存 `日记/图片/`，不能进 `src/assets/`。没有备份，删除找不回来。
   AI 不主动打开日记的内容；测试用临时文件夹。
+- 后台保存（`admin.js` 的 `save`、`saveDiary`、`saveEntry`）等服务器回应时，作者可能已经换到别的文章：回来先判断 `doc !== current`，换了就不动
+  编辑器、`doc`、`saved` 和地址栏，否则后一篇（包括日记）会存进前一篇的文件。改保存、切换跑 `npm run test:switch`（无头浏览器里跑真的 admin.js，服务器是假的，不碰文件）。
 - 文件头 `draft: true` = 草稿：正式构建跳过。
 - 写作偏好（首选符号、检查开关）存在 `content/_writing.json`，随发布提交；缩写在 `admin/snippets.json`。
   写作检查的规则在 `admin/writing.js`，改了以后跑 `npm run test:writing`（`admin/writing.test.mjs`：修复结果、只提示、不误报、幂等）。

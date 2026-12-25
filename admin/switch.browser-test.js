@@ -1,0 +1,176 @@
+// 保存还没完成就换到别的文章、条目、日记：不能把后一篇写进前一篇的文件（npm run test:switch）
+//   在无头浏览器里运行真正的 admin.js，服务器换成内存里的假的：不读写任何文件，也碰不到日记
+import { EditorView } from "@codemirror/view";
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const $ = s => document.querySelector(s);
+
+// ----- 假的服务器：files 是「磁盘」，saves 记下每次写了什么 -----
+let files, saves, wait, conflictOn, failOpen, revs = 0;
+const A = "content/notes/math/A.md", B = "content/notes/math/B.md", K = "entries/math/kk.md", D = "日记/2026-01-05.md";
+function reset() {
+  files = {
+    [A]: { title: "甲", body: "甲的正文\n", rev: "a0" }, [B]: { title: "乙", body: "乙的正文\n", rev: "b0" },
+    [K]: { title: "条目", body: "条目的正文\n", rev: "k0" }, [D]: { body: "日记的正文\n", rev: "d0" },
+  };
+  saves = [];
+  wait = {};           // 接口名 → 要等多久
+  conflictOn = "";     // 保存这个文件时报「在别处改过」
+  failOpen = "";
+}
+const put = (path, title, b) => {
+  if (path === conflictOn) return { conflict: true, theirs: "别处的\n", mine: b.body, rev: "x" };
+  if (files[path] && files[path].rev !== b.rev) return { conflict: true, theirs: files[path].body, mine: b.body, rev: files[path].rev };
+  files[path] = { title, body: b.body, rev: `r${++revs}` };
+  saves.push(path);
+  return { path, rev: files[path].rev };
+};
+const read = path => {
+  if (path === failOpen || !files[path]) throw new Error("打不开");
+  return { path, rev: files[path].rev, body: files[path].body };
+};
+const API = {
+  posts: () => ({ posts: [], taxonomy: { disciplines: { math: "数学" }, types: { topic: "专题" } }, statuses: { solved: "已解决", unsolved: "未解决" } }),
+  post: (_b, p) => ({ ...read(p), kind: "blog", folder: "math", data: { title: files[p].title, slug: "s", date: "2026-01-01", type: "topic" }, published: false, tracked: true }),
+  "kb-entry": (_b, p) => ({ ...read(p), id: "kk", discipline: "math", data: { title: files[p].title, kind: "definition" }, public: false }),
+  "diary/entry": (_b, p) => ({ ...read(p), date: "2026-01-05", exists: true, data: { date: "2026-01-05" } }),
+  save: b => put(b.path || "content/notes/math/新.md", b.data.title, b),
+  "kb-save": b => ({ ...put(b.path || `entries/math/${b.id}.md`, b.data.title, b), id: b.id, rewritten: 0 }),
+  "diary/save": b => put(b.path, undefined, b),
+  kb: () => ({ available: true, entries: [], missing: [], blocks: [] }),
+  diary: () => ({ entries: [] }),
+  "xref-targets": () => ({ entries: [], posts: [], blocks: [] }),
+  writing: () => ({ prefs: {}, stored: true }),
+  ping: () => ({ app: "blog-admin", boot: "1" }),
+};
+window.fetch = async (url, init) => {
+  const u = new URL(url, "http://x/"), name = u.pathname.replace(/^.*?\/api\//, "");
+  const b = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+  let status = 200, out = {};
+  await sleep(wait[name] || 5);
+  try { out = API[name] ? API[name](b, u.searchParams.get("path")) : { ok: false, error: "" }; }
+  catch (err) { status = 500; out = { error: err.message }; }
+  return new Response(JSON.stringify(out), { status, headers: { "Content-Type": "application/json" } });
+};
+
+// ----- 像人一样操作 -----
+let answer = true, asked = 0;
+window.confirm = () => { asked++; return answer; };
+const view = () => EditorView.findFromDOM($(".cm-editor"));
+const text = () => view().state.doc.toString();
+const type = s => { const v = view(); v.dispatch({ changes: { from: v.state.doc.length, insert: s }, userEvent: "input.type" }); };
+function open(path) {   // 点抽屉里的一项
+  const b = document.createElement("button");
+  b.dataset.path = path;
+  $("#drawer").append(b);
+  b.click();
+  b.remove();
+}
+const saveKey = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+const at = () => decodeURIComponent(location.hash.slice(1));
+const state = () => $("#save-state").textContent;
+
+const fails = [];
+let what = "";
+const same = (got, want, about) => { if (got !== want) fails.push(`${about}：期望 ${JSON.stringify(want)}，实际 ${JSON.stringify(got)}`); };
+
+// 从 from 改几个字、开始保存，没等存完就换到 to，再在 to 里写字，等自动保存
+async function leaveWhileSaving(from, to, api) {
+  open(from); await sleep(100);
+  const before = files[to].body;
+  type("改");
+  wait[api] = 1500;
+  saveKey(); await sleep(100);
+  open(to); await sleep(200);
+  same(text(), before, "切换后编辑器里是后一篇");
+  await sleep(2000);
+  same(at(), to, "存完以后地址还是后一篇");
+  same(state(), "已保存", "状态栏");
+  type("新写的"); await sleep(6000);
+  same(files[from].body.includes("新写的"), false, "后一篇的字进了前一篇的文件");
+  same(files[from].body.replace(/\s/g, ""), { [A]: "甲的正文改", [K]: "条目的正文改", [D]: "日记的正文改" }[from], "前一篇的文件");
+  same(files[to].body.includes("新写的"), true, "后一篇存进了自己的文件");
+  if (from === A) same(files[A].title, "甲", "前一篇的标题");
+}
+
+const CASES = {
+  "文章 → 日记": () => leaveWhileSaving(A, D, "save"),
+  "文章 → 文章": () => leaveWhileSaving(A, B, "save"),
+  "文章 → 条目": () => leaveWhileSaving(A, K, "save"),
+  "条目 → 日记": () => leaveWhileSaving(K, D, "kb-save"),
+  "条目 → 文章": () => leaveWhileSaving(K, B, "kb-save"),
+  "日记 → 文章": () => leaveWhileSaving(D, B, "diary/save"),
+  "保存途中新建文章：新文章不会挂到旧文件上": async () => {
+    open(A); await sleep(100);
+    type("改"); wait.save = 1500; saveKey(); await sleep(100);
+    const b = document.createElement("button"); b.dataset.new = "blog"; $("#drawer").append(b); b.click(); b.remove();
+    await sleep(2000);
+    type("新文章的字"); await sleep(6000);
+    same(files[A].body.includes("新文章的字"), false, "新文章写进了旧文件");
+    same(at(), "", "新文章还没有地址");
+  },
+  "选了放弃：不再自动保存": async () => {
+    open(A); await sleep(100);
+    type("不要的"); await sleep(2900);
+    wait["diary/entry"] = 400;
+    open(D); await sleep(3000);
+    same(files[A].body, "甲的正文\n", "放弃的修改");
+    same(text(), "日记的正文\n", "换到了日记");
+  },
+  "选了不放弃：留在原来的文章，照常自动保存": async () => {
+    open(A); await sleep(100);
+    type("要留的"); await sleep(1000);
+    answer = false; open(D); answer = true;
+    await sleep(4000);
+    same(files[A].body.includes("要留的"), true, "自动保存");
+    same(at(), A, "还在原来的文章");
+  },
+  "选了放弃但打不开：字还在，继续自动保存": async () => {
+    open(A); await sleep(100);
+    type("还在的"); failOpen = D;
+    open(D); await sleep(5000);
+    same(text().includes("还在的"), true, "编辑器里的字");
+    same(files[A].body.includes("还在的"), true, "自动保存");
+  },
+  "换走以后才发现冲突：不对着后一篇弹窗，说明是哪一篇没存": async () => {
+    open(A); await sleep(100);
+    type("改"); wait.save = 1500; conflictOn = A; saveKey(); await sleep(100);
+    open(B); await sleep(2000);
+    same($("#conflict").open, false, "冲突弹窗");
+    same(/甲.*没有保存/.test(state()), true, `状态栏「${state()}」`);
+    same(text(), "乙的正文\n", "编辑器里还是乙");
+  },
+  "条目存完、列表还在刷新时换走：不被拉回去": async () => {
+    open(A); await sleep(100);
+    const n = document.createElement("button"); n.dataset.newEntry = "新词"; $("#issues").append(n); n.click(); n.remove(); await sleep(100);
+    const f = $("#meta").elements; f.en.value = "new word"; type("解释");
+    wait.kb = 1500; saveKey(); await sleep(300);
+    open(D); await sleep(2500);
+    same(at(), D, "留在日记");
+  },
+  "没有切换：照常保存，后面接着写也存得下": async () => {
+    open(A); await sleep(100);
+    type("一"); saveKey(); await sleep(200);
+    same(state(), "已保存", "手动保存后的状态");
+    type("二"); await sleep(4000);
+    same(files[A].body.replace(/\s/g, ""), "甲的正文一二", "两次都存进去了");
+    same(at(), A, "地址");
+  },
+};
+
+reset();
+const results = [];
+const out = document.createElement("pre");
+out.id = "result";
+try {
+  await import("./admin.js");
+  for (const [name, run] of Object.entries(CASES)) {
+    reset(); fails.length = 0; answer = true;
+    try { await run(); } catch (err) { fails.push(String(err.stack || err)); }
+    await sleep(2000);   // 等这一项的请求都结束，再换下一项
+    if ($("#conflict").open) $("#conflict").close();
+    results.push({ name, ok: !fails.length, fails: [...fails] });
+  }
+} catch (err) { results.push({ name: "后台没能启动", ok: false, fails: [String(err.stack || err)] }); }
+out.textContent = JSON.stringify(results);
+document.body.append(out);
