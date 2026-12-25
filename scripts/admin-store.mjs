@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, parseTags } from "./build.mjs";
 import { leadText, problemNo } from "./problem.mjs";
 import { blocksIn, newBlockId, blockIdInsert } from "./blocks.mjs";
-import { checkRev, revOf, fileRev } from "./file-guard.mjs";
+import { BACKUP, checkDelete, checkRev, revOf, fileRev } from "./file-guard.mjs";
 import { writingPreferences } from "../admin/writing.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -300,8 +300,11 @@ function removeFile(rel) {
 }
 
 // 删除：只删本地文件。已发布的文章要再点「发布」才会从网站上消失；发布前都可以用 git 恢复
-export async function deletePost({ path: rel }) {
+//   文件在页面打开以后被别处改过就不删，返回 { conflict }
+export async function deletePost({ path: rel, rev }) {
   if (!rel || !fs.existsSync(resolvePost(rel))) throw new Error("文件不存在");
+  const conflict = checkDelete(resolvePost(rel), rev);
+  if (conflict) return conflict;
   removeFile(rel);
   return { path: rel };
 }
@@ -401,7 +404,7 @@ export async function saveImage({ bytes, type, name = "" }) {
 
 // ------------------------------------------------------------
 // 无用图片：src/assets/img/ 下没有被任何地方引用的图片
-//   引用 = 文章（含草稿、_ 开头的模板）、网站模板 / 样式 / 脚本里出现的 assets/img/… 地址，
+//   引用 = 文章（含草稿、_ 开头的模板）、冲突备份、网站模板 / 样式 / 脚本里出现的 assets/img/… 地址，
 //   再加上后台传来的「还没保存的编辑内容」（刚粘贴、还没保存的图片不能算无用）
 // ------------------------------------------------------------
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -410,7 +413,7 @@ const walkFiles = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFi
 
 function referencedImages(texts) {
   const sources = [
-    ...walkFiles(CONTENT).filter(f => f.endsWith(".md")),
+    ...[CONTENT, BACKUP].flatMap(walkFiles).filter(f => f.endsWith(".md")),
     ...["templates", "scss", "js"].flatMap(d => walkFiles(path.join(ROOT, "src", d))),
   ].map(f => fs.readFileSync(f, "utf8"));
   const refs = new Set();
@@ -439,7 +442,7 @@ export async function unusedImages({ texts = [] } = {}) {
 export async function deleteImages({ paths = [], texts = [] }) {
   const unused = new Set((await unusedImages({ texts })).map(i => i.path));
   const blocked = paths.filter(p => !unused.has(String(p).normalize("NFC")));
-  if (blocked.length) throw new Error(`这些图片现在有文章在用，或者已经不存在，没有删除：${blocked.join("、")}`);
+  if (blocked.length) throw new Error(`这些图片现在有文章或冲突备份在用，或者已经不存在，没有删除：${blocked.join("、")}`);
   const base = path.join(ROOT, IMAGES);
   for (const rel of paths) {
     const file = path.join(ROOT, rel);

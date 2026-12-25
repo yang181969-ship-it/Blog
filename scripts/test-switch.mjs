@@ -1,4 +1,4 @@
-// 保存途中切换文章的测试（npm run test:switch）：
+// 保存途中切换文章、删除前检查版本的测试（npm run test:switch）：
 //   把 admin/switch.browser-test.js 连同真正的 admin.js 打包，放进后台的页面，用本机的 Chrome / Edge 无头运行，读回结果
 //   服务器是测试里假的，不启动后台，不读写 content/、知识库和日记
 import fs from "node:fs";
@@ -39,7 +39,7 @@ try {
   const results = JSON.parse(decode(m[1]));
   const failed = results.filter(r => !r.ok);
   for (const r of failed) console.log(`✗ ${r.name}\n    ${r.fails.join("\n    ")}`);
-  console.log(`${failed.length ? "✗" : "✓"} 保存途中切换：${results.length - failed.length} / ${results.length} 通过`);
+  console.log(`${failed.length ? "✗" : "✓"} 切换和删除：${results.length - failed.length} / ${results.length} 通过`);
   process.exitCode = failed.length ? 1 : 0;
 } finally {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter } from "./build.mjs";
 import { checkImage, serialize } from "./admin-store.mjs";
-import { backup, checkRev, fileRev, revOf } from "./file-guard.mjs";
+import { backup, checkDelete, checkRev, fileRev, revOf } from "./file-guard.mjs";
 
 const DIR = path.resolve(process.env.DIARY_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "日记"));
 const IMAGES = "图片";
@@ -79,13 +79,20 @@ export function saveDay({ path: rel, data, body, rev, overwrite }) {
 
 const imagesIn = text => [...text.matchAll(/图片\/[^\s)"'<>\]]+/g)].map(m => path.basename(m[0]));
 
-// 删除：文件和只有这一天用到的图片一起删掉，找不回来
-export function deleteDay({ path: rel }) {
+const notesIn = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir).filter(f => f.endsWith(".md")).map(f => path.join(dir, f));
+
+// 删除：文件和只有这一天用到的图片一起删掉，找不回来。在页面打开以后被别处改过就不删，返回 { conflict }
+//   别的日子、冲突备份、文件夹里别的笔记还在用的图片留着；先全部查清再动手，中途读不了就什么都不删
+export function deleteDay({ path: rel, rev }) {
   const { date, file } = resolveDay(rel);
   if (!fs.existsSync(file)) throw new Error("文件不存在");
+  const conflict = checkDelete(file, rev);
+  if (conflict) return conflict;
   const mine = new Set(imagesIn(bodyOf(date)));
+  for (const f of [...notesIn(DIR), ...notesIn(KEEP)]) {
+    if (f !== file) for (const name of imagesIn(fs.readFileSync(f, "utf8"))) mine.delete(name);
+  }
   fs.rmSync(file);
-  for (const d of days()) for (const name of imagesIn(bodyOf(d))) mine.delete(name);
   for (const name of mine) fs.rmSync(path.join(DIR, IMAGES, name), { force: true });
   return { path: rel, images: mine.size };
 }

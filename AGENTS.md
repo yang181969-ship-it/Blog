@@ -74,6 +74,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   AI 不主动打开日记的内容；测试用临时文件夹。
 - 后台保存（`admin.js` 的 `save`、`saveDiary`、`saveEntry`）等服务器回应时，作者可能已经换到别的文章：回来先判断 `doc !== current`，换了就不动
   编辑器、`doc`、`saved` 和地址栏，否则后一篇（包括日记）会存进前一篇的文件。改保存、切换跑 `npm run test:switch`（无头浏览器里跑真的 admin.js，服务器是假的，不碰文件）。
+- 删除文章、条目、日记前用 `file-guard.mjs` 的 `checkDelete` 比对版本：打开以后被别处改过就不删，页面列出差别，再点「仍然删除」才删。
+  删图片前先查清谁还在用，冲突备份（`.admin/conflicts/`、`日记/冲突备份/`）也算。测试 `scripts/admin-delete.test.mjs`（test:kb）和 `test:switch`；
+  要读写文件的测试用 `scripts/test-site.mjs` 在临时目录里放一份网站。
 - 后台和本地预览的请求地址都用 `scripts/request-url.mjs` 解析，写坏的（`/%`、`//`）回 400：在请求处理里抛错会让整个服务器退出，别的网页一张图片就能触发。
   改了服务器入口跑 `npm run test:server`（在临时目录里真的启动两个服务器）。
 - 文件头 `draft: true` = 草稿：正式构建跳过。

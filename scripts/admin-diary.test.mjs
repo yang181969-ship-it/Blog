@@ -64,6 +64,6 @@ test("图片存在日记文件夹里；删日记时只删没有别的日子用�
   const write = (day, body) => diary.saveDay({ path: day, data: {}, body, rev: diary.readDay(day).rev });
   write(DAY, `![](${a})\n\n![](${b})\n`);
   write("日记/2026-12-25.md", `![](${b})\n`);
-  assert.equal(diary.deleteDay({ path: DAY }).images, 1);
+  assert.equal(diary.deleteDay({ path: DAY, rev: diary.readDay(DAY).rev }).images, 1);
   assert.deepEqual([fs.existsSync(file(a)), fs.existsSync(file(b)), diary.readDay(DAY).exists], [false, true, false]);
 });

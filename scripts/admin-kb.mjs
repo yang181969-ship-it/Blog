@@ -10,7 +10,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, postIndex, findPost, problemRef } from "./build.mjs";
 import { loadKnowledge, kbDir, snapshotFile, KB_KINDS, kbKey } from "./kb.mjs";
-import { checkRev, revOf, fileRev } from "./file-guard.mjs";
+import { checkDelete, checkRev, revOf, fileRev } from "./file-guard.mjs";
 import { problemNo } from "./problem.mjs";
 import { namedBlocks } from "./blocks.mjs";
 
@@ -234,12 +234,14 @@ export async function saveEntry({ path: rel, id, discipline, data, body, rev, ov
 }
 const readEntryId = rel => path.posix.basename(toPosix(rel), ".md");
 
-// 删除：被引用的条目不能删，先列出引用它的地方
-export async function deleteEntry({ path: rel }) {
+// 删除：被引用的条目不能删，先列出引用它的地方；在页面打开以后被别处改过也不删，返回 { conflict }
+export async function deleteEntry({ path: rel, rev }) {
   const file = resolveEntry(rel);
   if (!fs.existsSync(file)) throw new Error("条目不存在");
   const uses = backlinks(readEntryId(rel));
   if (uses.length) throw new Error(`还有 ${uses.length} 处引用了这个条目，先改掉这些引用：${uses.map(u => u.title).join("、")}`);
+  const conflict = checkDelete(file, rev);
+  if (conflict) return conflict;
   fs.rmSync(file);
   return { path: rel };
 }

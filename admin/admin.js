@@ -1402,23 +1402,24 @@ $("#btn-save").addEventListener("click", () => save().catch(() => {}));
 const CONFLICT = "文件在别处改过，没有覆盖";
 const conflictBox = $("#conflict");
 let conflict = null;
+// 两份内容的差别，只列有改动的行和前后各一行：− 只在 theirs 里，+ 只在 mine 里
+function diffHtml(theirs, mine) {
+  const rows = lineDiff(theirs, mine), near = i => rows.slice(Math.max(0, i - 1), i + 2).some(r => r.type !== "same");
+  let html = "", skipped = false;
+  rows.forEach((r, i) => {
+    if (!near(i)) { if (!skipped) html += '<div class="gap">⋯</div>'; skipped = true; return; }
+    skipped = false;
+    html += `<div class="${r.type}">${{ same: " ", del: "−", add: "+" }[r.type]} ${esc(r.text)}</div>`;
+  });
+  return `<div class="diff">${html}</div>`;
+}
 function showConflict(out, auto) {
   if (auto && doc.held === out.rev) return;   // 选过「先不处理」：自动保存只在状态栏提示，不再弹出来
   conflict = out;
   const gone = out.theirs === null;
-  let html = "";
-  if (!gone) {
-    const rows = lineDiff(out.theirs, out.mine), near = i => rows.slice(Math.max(0, i - 1), i + 2).some(r => r.type !== "same");
-    let skipped = false;
-    rows.forEach((r, i) => {
-      if (!near(i)) { if (!skipped) html += '<div class="gap">⋯</div>'; skipped = true; return; }
-      skipped = false;
-      html += `<div class="${r.type}">${{ same: " ", del: "−", add: "+" }[r.type]} ${esc(r.text)}</div>`;
-    });
-  }
   $("#conflict-body").innerHTML = gone
     ? "<p>文件已经被删除或挪走了。「用我的版本」会在原来的位置重新建一个。</p>"
-    : `<p>为免盖掉别处的修改，这次没有保存。<span class="bad">− 只在别处的版本里</span>，<span class="good">+ 只在你这边</span>。没选中的那份会备份到 <code>${doc.kind === "diary" ? "日记/冲突备份/" : ".admin/conflicts/"}</code>。</p><div class="diff">${html}</div>`;
+    : `<p>为免盖掉别处的修改，这次没有保存。<span class="bad">− 只在别处的版本里</span>，<span class="good">+ 只在你这边</span>。没选中的那份会备份到 <code>${doc.kind === "diary" ? "日记/冲突备份/" : ".admin/conflicts/"}</code>。</p>${diffHtml(out.theirs, out.mine)}`;
   conflictBox.querySelector("[data-pick=theirs]").hidden = gone;
   if (!conflictBox.open) conflictBox.showModal();
   conflictBox.focus();   // 正在打字时弹出来：焦点不能落在按钮上，免得空格、回车误选
@@ -1881,8 +1882,11 @@ $("#btn-publish").addEventListener("click", () => openPublish());
 // 删除：只删本地文件；已发布的文章要再「发布」一次才会从网站上消失
 // ============================================================
 const delDlg = $("#delete");
+let deleteRev = null;   // 发现别处改过、作者看过差别以后，再点删除时用的版本（只对看到的那一版有效）
 
 function openDelete() {
+  deleteRev = null;
+  delDlg.querySelector("[data-confirm]").textContent = "删除";
   if (doc.kind === "entry") return openDeleteEntry();
   if (doc.kind === "diary") return openDeleteDiary();
   $("#delete-title").textContent = "删除文章";
@@ -1921,18 +1925,34 @@ function openDeleteEntry() {
 function openDeleteDiary() {
   $("#delete-title").textContent = "删除日记";
   $("#delete-body").innerHTML = !doc.path ? "<p>这一天还没有保存过，删除就是放弃现在写的内容。</p>"
-    : `<p>删除 ${esc(dayTitle(doc.data.date))}的日记，只有这一天用到的图片也一起删。</p>
+    : `<p>删除 ${esc(dayTitle(doc.data.date))}的日记，只有这一天用到的图片也一起删；冲突备份里还在用的会留着。</p>
       <p>日记只有这一份，<b>删除后无法恢复</b>。</p><p class="muted">文件：${esc(doc.path)}</p>`;
   delDlg.showModal();
+  delDlg.querySelector("[data-close]").focus();
+}
+
+// 打开以后文件在别处改过：没有删，列出差别，看过了还可以删
+function showDeleteConflict(out) {
+  deleteRev = out.rev;
+  const theirs = out.theirs.replace(/^---\n[\s\S]*?\n---\n+/, "").trimEnd(), mine = body().trimEnd();
+  $("#delete-body").innerHTML = `<p>没有删除：这个文件在你打开以后被别处改过。</p>` + (theirs === mine
+    ? "<p>正文和你这边一样，改的是标题、标签这些信息。</p>"
+    : `<p><span class="bad">− 只在别处的版本里</span>，<span class="good">+ 只在你这边</span>。</p>${diffHtml(theirs, mine)}`) +
+    `<p class="muted">仍然删除，别处改的内容也会一起删掉。</p>`;
+  delDlg.querySelector("[data-confirm]").textContent = "仍然删除";
   delDlg.querySelector("[data-close]").focus();
 }
 
 async function confirmDelete() {
   const btn = delDlg.querySelector("[data-confirm]");
   btn.disabled = true;
-  clearTimeout(autosaveTimer);   // 免得刚删掉又被自动保存写回来
   try {
-    if (doc.path) await api({ entry: "kb-delete", diary: "diary/delete" }[doc.kind] || "delete", { path: doc.path });
+    while (saving) await new Promise(r => setTimeout(r, 50));   // 等自动保存存完：版本变了，不等会当成别处改过
+    clearTimeout(autosaveTimer);   // 免得刚删掉又被自动保存写回来
+    if (doc.path) {
+      const out = await api({ entry: "kb-delete", diary: "diary/delete" }[doc.kind] || "delete", { path: doc.path, rev: deleteRev ?? doc.rev });
+      if (out.conflict) return showDeleteConflict(out);
+    }
     delDlg.close();
     saved = snapshot();          // 已经删了，不再提示「有未保存的修改」
     if (doc.kind === "entry") {
@@ -2040,7 +2060,7 @@ async function openCleanup() {
     return;
   }
   if (!unused.length) {
-    cleanBody.innerHTML = `<p>没有无用的图片：src/assets/img/ 里的每张图都有文章在用。</p>`;
+    cleanBody.innerHTML = `<p>没有无用的图片：src/assets/img/ 里的每张图都有文章或冲突备份在用。</p>`;
     cleanFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
     return;
   }

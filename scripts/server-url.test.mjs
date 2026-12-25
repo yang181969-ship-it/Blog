@@ -2,41 +2,16 @@
 //   在临时目录里放一份网站，真的启动，再发坏地址。用空闲端口、一篇假文章；日记、知识库、冲突备份都指到临时目录
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
 import net from "node:net";
 import path from "node:path";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { copySite } from "./test-site.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const freePort = () => new Promise(resolve => {
   const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
-
-function copySite() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "blog-server-")), site = path.join(dir, "Blog");
-  for (const name of ["scripts", "admin", "src", "package.json", "version.json", "activity.json"]) {
-    fs.cpSync(path.join(ROOT, name), path.join(site, name), { recursive: true });
-  }
-  fs.mkdirSync(path.join(site, "content/notes/math"), { recursive: true });
-  fs.mkdirSync(path.join(site, "content/problems"));
-  for (const f of fs.readdirSync(path.join(ROOT, "content")).filter(f => f.endsWith(".json"))) fs.copyFileSync(path.join(ROOT, "content", f), path.join(site, "content", f));
-  fs.copyFileSync(path.join(ROOT, "content/notes/_legacy.json"), path.join(site, "content/notes/_legacy.json"));
-  fs.writeFileSync(path.join(site, "content/notes/math/x.md"), "---\ntitle: 假文章\nslug: x\ndate: 2026-01-01\ntype: topic\n---\n正文。\n");
-  const link = path.join(site, "node_modules");
-  fs.symlinkSync(path.join(ROOT, "node_modules"), link, "junction");
-  return {
-    site,
-    env: { DIARY_DIR: path.join(dir, "日记"), KB_DIR: path.join(dir, "没有知识库"), ADMIN_CONFLICTS: path.join(dir, "conflicts") },
-    remove() {
-      fs.unlinkSync(link);   // 先拆掉指向真 node_modules 的链接（拆不掉就报错停下），再删临时目录
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    },
-  };
-}
 
 // 用 http 模块发：fetch 会先把坏地址挡在客户端。连接断了返回 0
 const get = (port, url) => new Promise(resolve => {

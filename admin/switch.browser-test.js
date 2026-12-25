@@ -1,4 +1,5 @@
-// 保存还没完成就换到别的文章、条目、日记：不能把后一篇写进前一篇的文件（npm run test:switch）
+// 保存还没完成就换到别的文章、条目、日记：不能把后一篇写进前一篇的文件；
+// 删除时文件在别处改过：不能不问就删（npm run test:switch）
 //   在无头浏览器里运行真正的 admin.js，服务器换成内存里的假的：不读写任何文件，也碰不到日记
 import { EditorView } from "@codemirror/view";
 
@@ -25,6 +26,11 @@ const put = (path, title, b) => {
   saves.push(path);
   return { path, rev: files[path].rev };
 };
+const drop = b => {
+  if (files[b.path].rev !== b.rev) return { conflict: true, theirs: `---\ntitle: x\n---\n\n${files[b.path].body}`, rev: files[b.path].rev };
+  delete files[b.path];
+  return { path: b.path };
+};
 const read = path => {
   if (path === failOpen || !files[path]) throw new Error("打不开");
   return { path, rev: files[path].rev, body: files[path].body };
@@ -37,6 +43,7 @@ const API = {
   save: b => put(b.path || "content/notes/math/新.md", b.data.title, b),
   "kb-save": b => ({ ...put(b.path || `entries/math/${b.id}.md`, b.data.title, b), id: b.id, rewritten: 0 }),
   "diary/save": b => put(b.path, undefined, b),
+  delete: b => drop(b), "kb-delete": b => drop(b), "diary/delete": b => drop(b),
   kb: () => ({ available: true, entries: [], missing: [], blocks: [] }),
   diary: () => ({ entries: [] }),
   "xref-targets": () => ({ entries: [], posts: [], blocks: [] }),
@@ -91,6 +98,28 @@ async function leaveWhileSaving(from, to, api) {
   same(files[from].body.replace(/\s/g, ""), { [A]: "甲的正文改", [K]: "条目的正文改", [D]: "日记的正文改" }[from], "前一篇的文件");
   same(files[to].body.includes("新写的"), true, "后一篇存进了自己的文件");
   if (from === A) same(files[A].title, "甲", "前一篇的标题");
+}
+
+// 打开以后别处改了：先不删、列出差别；取消以后再来还是要问；看过的那一版才删得掉
+const confirmBtn = () => $("#delete [data-confirm]");
+async function deleteChanged(path) {
+  open(path); await sleep(100);
+  files[path] = { ...files[path], body: files[path].body + "别处写的\n", rev: "别处1" };
+  $("#btn-delete").click(); confirmBtn().click(); await sleep(100);
+  same(!!files[path], true, "没问就删了");
+  if (!files[path]) return;
+  same($("#delete-body .diff .del")?.textContent, "− 别处写的", "列出的差别");
+  same(confirmBtn().textContent, "仍然删除", "按钮");
+  $("#delete [data-close]").click();
+  $("#btn-delete").click();
+  same(confirmBtn().textContent, "删除", "重新打开以后的按钮");
+  confirmBtn().click(); await sleep(100);
+  same(!!files[path], true, "取消过，再来没问就删了");
+  files[path] = { ...files[path], rev: "别处2" };
+  confirmBtn().click(); await sleep(100);
+  same(!!files[path], true, "看过以后又被改过，没问就删了");
+  confirmBtn().click(); await sleep(300);
+  same(!!files[path], false, "看过的这一版没删掉");
 }
 
 const CASES = {
@@ -148,6 +177,22 @@ const CASES = {
     open(D); await sleep(2500);
     same(at(), D, "留在日记");
   },
+  "删除文章：别处改过": () => deleteChanged(A),
+  "删除条目：别处改过": () => deleteChanged(K),
+  "删除日记：别处改过": () => deleteChanged(D),
+  "删除：没被改过，点一次就删": async () => {
+    open(A); await sleep(100);
+    $("#btn-delete").click(); confirmBtn().click(); await sleep(300);
+    same(!!files[A], false, "文件还在");
+    same($("#delete").open, false, "删除窗口还开着");
+  },
+  "删除：自动保存还没存完就点，不当成别处改过": async () => {
+    open(A); await sleep(100);
+    type("改"); wait.save = 1500; await sleep(3200);
+    $("#btn-delete").click(); confirmBtn().click(); await sleep(3000);
+    same(!!files[A], false, "文件还在");
+    same($("#delete").open, false, "删除窗口还开着");
+  },
   "没有切换：照常保存，后面接着写也存得下": async () => {
     open(A); await sleep(100);
     type("一"); saveKey(); await sleep(200);
@@ -168,7 +213,7 @@ try {
     reset(); fails.length = 0; answer = true;
     try { await run(); } catch (err) { fails.push(String(err.stack || err)); }
     await sleep(2000);   // 等这一项的请求都结束，再换下一项
-    if ($("#conflict").open) $("#conflict").close();
+    for (const id of ["#conflict", "#delete", "#drawer"]) if ($(id).open) $(id).close();
     results.push({ name, ok: !fails.length, fails: [...fails] });
   }
 } catch (err) { results.push({ name: "后台没能启动", ok: false, fails: [String(err.stack || err)] }); }
