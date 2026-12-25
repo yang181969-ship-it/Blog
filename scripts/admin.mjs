@@ -31,6 +31,7 @@ import * as store from "./admin-store.mjs";
 import * as kbStore from "./admin-kb.mjs";
 import * as diary from "./admin-diary.mjs";
 import { backup } from "./file-guard.mjs";
+import { parseRequest } from "./request-url.mjs";
 import katex from "katex";
 import { cheatsheetPage } from "./admin-cheatsheet.mjs";
 import { leadOf, leadText, problemNo } from "./problem.mjs";
@@ -567,8 +568,9 @@ const server = http.createServer(async (req, res) => {
   // 只接受本机地址：防止别的网页借浏览器访问这个服务（DNS 重绑定）
   if (!HOSTS.has(req.headers.host)) return send(res, 403, "text/plain; charset=utf-8", "forbidden");
   lastSeen = Date.now();
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const pathname = decodeURIComponent(url.pathname);
+  const parsed = parseRequest(req.url);
+  if (!parsed) return send(res, 400, TYPES[".txt"], "地址不对");
+  const { url, pathname } = parsed;
 
   try {
     if (pathname.startsWith(`${BASE}api/`)) {

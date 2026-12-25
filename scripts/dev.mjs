@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "./build.mjs";
 import { kbDir } from "./kb.mjs";
+import { parseRequest } from "./request-url.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -47,8 +48,10 @@ async function rebuild(reason) {
 await build();
 
 http.createServer((req, res) => {
-  const url = new URL(req.url, "http://localhost");
-  if (url.pathname === "/__reload") {
+  const parsed = parseRequest(req.url);
+  if (!parsed) { res.writeHead(400).end(); return; }
+  const { pathname } = parsed;
+  if (pathname === "/__reload") {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
     res.write("\n");
     clients.add(res);
@@ -57,7 +60,7 @@ http.createServer((req, res) => {
   }
 
   // 和线上一样：/notes/xxx/ → /notes/xxx/index.html，找不到时给 404.html
-  let file = path.join(DIST, decodeURIComponent(url.pathname));
+  let file = path.join(DIST, pathname);
   if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
   let status = 200;
