@@ -1375,7 +1375,7 @@ async function save({ auto = false, overwrite } = {}) {
   try {
     const out = await api("save", { path: doc.path, kind, folder, data, body: sent, rev: doc.rev, overwrite });
     saving = false;
-    if (doc !== current) { savedAfterLeave(data.title || out.path || current.path, out); await loadList(); return; }
+    if (doc !== current) { savedAfterLeave(data.title || out.path || current.path, out); await Promise.all([loadList(), loadXrefTargets()]); return; }
     if (out.conflict) { showConflict(out, auto); throw new Error(CONFLICT); }
     doc = { ...doc, path: out.path, rev: out.rev, kind, folder, data };
     if (kind === "problem") { F("slug").value = numberOf(out.path); metaSummary(); }   // 新杂题：显示分到的编号
@@ -1387,7 +1387,7 @@ async function save({ auto = false, overwrite } = {}) {
     else render(0);   // 保存时可能自动补了日期 / slug，提示要跟着更新
     localStorage.setItem("admin-last-folder", folder);
     if (kind === "blog") localStorage.setItem("admin-last-type", data.type);
-    await loadList();
+    await Promise.all([loadList(), loadXrefTargets()]);
   } catch (err) {
     saving = false;
     updateState(`${auto ? "自动" : ""}保存失败：${err.message}`, "error");
@@ -1966,7 +1966,7 @@ async function confirmDelete() {
       openDrawer("diary");
       return;
     }
-    await loadList();
+    await Promise.all([loadList(), loadXrefTargets()]);
     newPost(doc.kind);
     openDrawer();
   } catch (err) {

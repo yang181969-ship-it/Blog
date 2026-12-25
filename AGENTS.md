@@ -81,6 +81,8 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
 - 条目新建、改 id、换学科前看硬盘上有没有同 id 的文件（`admin-kb.mjs` 的 `assertFreeId`）：写坏的条目不在列表里，但文件还在，不能盖掉。测试 `scripts/admin-kb-save.test.mjs`（test:kb）。
 - 后台和本地预览的请求地址都用 `scripts/request-url.mjs` 解析，写坏的（`/%`、`//`）回 400：在请求处理里抛错会让整个服务器退出，别的网页一张图片就能触发。
   改了服务器入口跑 `npm run test:server`（在临时目录里真的启动两个服务器）。
+- 后台预览里别的文章的块（`[[slug#id]]`）由 `scripts/admin-ext.mjs` 每次预览前照硬盘核对，只重新解析变了的文章；保存、删除、改 slug、转草稿、在别处改过都不用另外通知它。
+  测试 `scripts/admin-ext.test.mjs`（test:server，真的启动后台走接口）。
 - 文件头 `draft: true` = 草稿：正式构建跳过。
 - 写作偏好（首选符号、检查开关）存在 `content/_writing.json`，随发布提交；缩写在 `admin/snippets.json`。
   写作检查的规则在 `admin/writing.js`，改了以后跑 `npm run test:writing`（`admin/writing.test.mjs`：修复结果、只提示、不误报、幂等）。

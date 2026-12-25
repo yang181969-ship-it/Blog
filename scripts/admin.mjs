@@ -23,12 +23,13 @@ import * as esbuild from "esbuild";
 import * as sass from "sass";
 import {
   build, siteAssets, createMarkdown, parsePost, postPage, loadTaxonomy, STATUSES,
-  prepareKnowledge, linkExternal, buildExtIndex, problemRef, kbPanelHtml, kbPreviewPage,
+  prepareKnowledge, linkExternal, problemRef, kbPanelHtml, kbPreviewPage,
   parseFrontMatter, isDraft, fontFaces, SITE,
 } from "./build.mjs";
 import { KB_KINDS, kbKey, loadKnowledge } from "./kb.mjs";
 import * as store from "./admin-store.mjs";
 import * as kbStore from "./admin-kb.mjs";
+import { freshExt } from "./admin-ext.mjs";
 import * as diary from "./admin-diary.mjs";
 import { backup } from "./file-guard.mjs";
 import { parseRequest } from "./request-url.mjs";
@@ -183,9 +184,7 @@ function problemIndex() {
       ? { number: problemNo(slug), name: post.data.title || "", leadHtml: previewMd.renderInline(leadOf(post.body), { warnings: [] }), article: post.data.article, url: `/problems/${slug}/` } : null;
   }).filter(Boolean).sort((a, b) => a.number - b.number);
 }
-let bySlug = slugIndex();
-let problems = problemIndex();
-const refreshIndexes = () => { bySlug = slugIndex(); problems = problemIndex(); };
+let bySlug, problems;   // freshKnowledge 每次重新读
 
 const today = () => {
   const d = new Date();
@@ -292,13 +291,15 @@ async function exportPost({ format = "pdf", options = {}, ...input }) {
   return { url: `${BASE}export/${id}/file`, name: job.name, size: job.file.length, notes: [...(bad ? [`有 ${bad} 处公式或插图写错了，导出的文件里也是错的`] : []), ...job.notes] };
 }
 
-// 知识库每次重新读（条目改了马上看得到）；别的文章的块、公开的条目用最近一次完整构建的结果
+// 每次预览、导出前重新读：知识库、别的文章的标题和块（admin-ext.mjs）。只有公开的条目用最近一次完整构建的结果
 //   条目自己的问题不放进文章的问题栏
 function freshKnowledge(warnings) {
+  bySlug = slugIndex();
+  problems = problemIndex();
   const kbWarnings = [];
   let kb = null;
   try { kb = prepareKnowledge(kbWarnings); } catch (err) { warnings.push(`知识库读取失败：${err.message}`); }
-  const ext = base.ext || new Map();
+  const ext = freshExt(kb);
   if (kb) for (const r of kb.rendered.values()) { r.html = linkExternal(r.html, ext, kbWarnings, r.where); r.proof = linkExternal(r.proof, ext, kbWarnings, r.where); }
   return { kb, ext, kbWarnings };
 }
@@ -318,24 +319,6 @@ function postTargets() {
   }).filter(Boolean));
 }
 const leadOfProblem = slug => { const post = readMd(path.join(ROOT, "content", "problems", `${slug}.md`)); return post ? leadText(post.body) : ""; };
-
-// 一篇文章存过以后，重新读它的块：别的文章里的 [[slug#id]] 马上认得（不用等下一次完整构建）
-function refreshExt(rel) {
-  const m = /^content\/(notes|problems)\/(.+)$/.exec(rel);
-  const post = m && base.ext && readMd(path.join(ROOT, rel));
-  if (!post) return;
-  try {
-    const { kb } = freshKnowledge([]);
-    const kind = { notes: "blog", problems: "problem" }[m[1]];
-    const p = parsePost({ ...post, kind, rel: m[2], taxonomy: loadTaxonomy(), warnings: [], kb });
-    for (const key of [...base.ext.keys()]) if (key.startsWith(p.slug + "#")) base.ext.delete(key);
-    if (isDraft(post.data)) return;
-    const fresh = buildExtIndex([p]);
-    for (const [key, x] of fresh) base.ext.set(key, x);
-    for (const x of fresh.values()) x.html = linkExternal(x.html, base.ext, [], "");
-    base.ext.slugs?.set(p.slug, p.title);
-  } catch { /* 文章写了一半、解析不了：沿用上一次的 */ }
-}
 
 // 编辑器里 [[…]] 后面的灰色提示（「→ 定理 1」「→ 条目整理中」），和问题栏里「新建条目」要用的缺失名称
 function refHints(xrefs, kb, ext) {
@@ -393,11 +376,9 @@ async function publish({ message, kbMessage, force }) {
   let result;
   try {
     result = await build({ quiet: true });
-    base = result.ctx;   // 预览里别的文章的块、公开的条目跟着更新
+    base = result.ctx;   // 预览里公开的条目跟着更新
   } catch (err) {
     return { ok: false, stage: "build", error: err.message };
-  } finally {
-    refreshIndexes();
   }
   if (result.warnings.length && !force) return { ok: false, stage: "warnings", warnings: result.warnings };
   const log = [];
@@ -438,11 +419,7 @@ const API = {
       return { ok: false, error: err.message.replace(/^(?:content|日记)\/[^：]*：/, "") };
     }
   },
-  "POST save": async body => {
-    const out = await store.savePost(body);
-    if (!out.conflict) { refreshIndexes(); refreshExt(out.path); }
-    return out;
-  },
+  "POST save": body => store.savePost(body),
   // 保存冲突时作者选了用别处的版本：他自己的这一份先留个底
   "POST backup": body => diary.isDiary(body.path) ? diary.keep(body.path, String(body.text || ""))
     : { path: backup(String(body.path || "未命名"), String(body.text || "")) },
@@ -452,11 +429,7 @@ const API = {
   "POST diary/save": body => diary.saveDay(body),
   "POST diary/delete": body => diary.deleteDay(body),
   "POST diary/upload": async (_body, url, req) => diary.saveImage({ bytes: await readRaw(req, 21 * 1024 * 1024), type: url.searchParams.get("type") || "" }),
-  "POST delete": async body => {
-    const out = await store.deletePost(body);
-    refreshIndexes();
-    return out;
-  },
+  "POST delete": body => store.deletePost(body),
   // 无用图片：texts 是后台里还没保存的编辑内容，里面引用的图片不算无用
   "POST images/unused": async body => ({ images: await store.unusedImages({ texts: body.texts || [] }) }),
   "POST images/delete": body => store.deleteImages({ paths: body.paths || [], texts: body.texts || [] }),
@@ -498,11 +471,7 @@ const API = {
     };
   },
   // 引用了别的文章里没写 {#id} 的块：给它补上
-  "POST block-id": body => {
-    const out = store.addBlockId(body);
-    refreshExt(body.path);
-    return out;
-  },
+  "POST block-id": body => store.addBlockId(body),
   "POST publish": body => publish(body),
   "POST export": body => exportPost(body),
   // 工具栏菜单里的示例

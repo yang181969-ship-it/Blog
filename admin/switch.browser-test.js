@@ -7,7 +7,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => document.querySelector(s);
 
 // ----- 假的服务器：files 是「磁盘」，saves 记下每次写了什么 -----
-let files, saves, wait, conflictOn, failOpen, revs = 0;
+let files, saves, wait, conflictOn, failOpen, revs = 0, refLoads = 0;
 const A = "content/notes/math/A.md", B = "content/notes/math/B.md", K = "entries/math/kk.md", D = "日记/2026-01-05.md";
 function reset() {
   files = {
@@ -46,7 +46,7 @@ const API = {
   delete: b => drop(b), "kb-delete": b => drop(b), "diary/delete": b => drop(b),
   kb: () => ({ available: true, entries: [], missing: [], blocks: [] }),
   diary: () => ({ entries: [] }),
-  "xref-targets": () => ({ entries: [], posts: [], blocks: [] }),
+  "xref-targets": () => { refLoads++; return { entries: [], posts: [], blocks: [] }; },
   writing: () => ({ prefs: {}, stored: true }),
   ping: () => ({ app: "blog-admin", boot: "1" }),
 };
@@ -123,6 +123,16 @@ async function deleteChanged(path) {
 }
 
 const CASES = {
+  "保存、删除文章以后，「[[」的候选重新读": async () => {
+    open(A); await sleep(100);
+    type("改"); let before = refLoads;
+    saveKey(); await sleep(300);
+    same(refLoads > before, true, "保存以后");
+    before = refLoads;
+    $("#btn-delete").click(); confirmBtn().click(); await sleep(300);
+    same(!!files[A], false, "删掉了");
+    same(refLoads > before, true, "删除以后");
+  },
   "文章 → 日记": () => leaveWhileSaving(A, D, "save"),
   "文章 → 文章": () => leaveWhileSaving(A, B, "save"),
   "文章 → 条目": () => leaveWhileSaving(A, K, "save"),
