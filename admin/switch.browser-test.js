@@ -50,7 +50,7 @@ const API = {
   diary: () => ({ entries: [] }),
   "xref-targets": () => { refLoads++; return { entries: [], posts: [], blocks: [] }; },
   writing: () => ({ prefs: {}, stored: true }),
-  status: () => { atPublish ??= files[A].body; return { branch: "main", expectedBranch: "main", publish: [], ahead: [], other: [], kb: { available: true, changed: [], ahead: [] } }; },
+  status: () => { atPublish ??= files[A].body; return { branch: "main", expectedBranch: "main", selectable: true, publish: [], ahead: [], other: [], kb: { available: true, changed: [], ahead: [] } }; },
   render: () => preview ? { ok: true, html: "", words: 1, formulas: 0, errors: [], warnings: [], blocks: [], xrefs: [], targets: [] } : { ok: false, error: "" },
   ping: () => ({ app: "blog-admin", boot: "1" }),
 };

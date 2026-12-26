@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execFile } from "node:child_process";
+import { execFile, fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, isDraft, loadTaxonomy, parseTags, problemRef, slugReserved } from "./build.mjs";
 import { leadText, problemNo } from "./problem.mjs";
@@ -111,9 +111,9 @@ const FIELD_ORDER = [
 // ------------------------------------------------------------
 // git
 // ------------------------------------------------------------
-function git(args, { input } = {}) {
+function git(args, { input, env } = {}) {
   return new Promise((resolve, reject) => {
-    const child = execFile("git", ["-c", "core.quotepath=false", ...args], { cwd: ROOT, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+    const child = execFile("git", ["-c", "core.quotepath=false", ...args], { cwd: ROOT, maxBuffer: 16 * 1024 * 1024, windowsHide: true, env: { ...process.env, ...env } },
       (err, stdout, stderr) => {
         if (err) reject(Object.assign(new Error((stderr || err.message).trim()), { stdout, stderr }));
         else resolve(stdout);
@@ -444,8 +444,12 @@ function referencedImages(texts) {
     ...[snapshotFile(ROOT)].filter(f => fs.existsSync(f)),   // 这台电脑上没有知识库时，公开的条目在快照里
     ...["templates", "scss", "js"].flatMap(d => walkFiles(path.join(ROOT, "src", d))),
   ].map(f => fs.readFileSync(f, "utf8"));
+  return imageRefs([...sources, ...texts]);
+}
+// 这些文字里写到的图片：assets/img/…
+function imageRefs(texts) {
   const refs = new Set();
-  for (const text of [...sources, ...texts]) {
+  for (const text of texts) {
     for (const [ref] of String(text).matchAll(/assets\/img\/[^\s)"'<>\]]+/g)) {
       const clean = ref.replace(/[?#].*$/, "");
       refs.add(clean.normalize("NFC"));
@@ -482,10 +486,45 @@ export async function deleteImages({ paths = [], texts = [] }) {
   return { deleted: paths.length };
 }
 
-// 发布前的状态：哪些改动会被提交、哪些不会、本地有没有还没推送的提交
+// ------------------------------------------------------------
+// 发布：选中的文章 → 在「发布以后的样子」里构建检查（tryPublish）→ 提交、推送（publish）
+//   没选中的改动留在本地：不会被带上，写坏了也不挡别的文章，只有它引用的知识库条目不会跟着公开
+// ------------------------------------------------------------
+const SNAPSHOT = "content/_kb.json";
+const kindOf = rel => rel === SNAPSHOT ? "snapshot" : rel.startsWith("src/assets/") ? "image" : rel.endsWith(".md") ? "article" : "setting";
+const headFile = rel => git(["show", `HEAD:${rel}`]).catch(() => null);
+const unix = text => text?.replace(/\r\n/g, "\n");
+
+// 改动过的文章：加上标题、是不是草稿；换了学科文件夹的（一删一增、网址没变）合成一条
+//   只有换行符不一样的不算改过（Git 按文件大小判断，会报成改过，提交时又没有东西可提交）
+async function describeChanges(changed) {
+  const list = (await Promise.all(changed.map(async c => {
+    const kind = kindOf(c.path);
+    if (kind === "image") return { ...c, kind };
+    const file = path.join(ROOT, c.path), gone = !fs.existsSync(file);
+    const old = await headFile(c.path), source = gone ? old : fs.readFileSync(file, "utf8");
+    if (source === null || (!gone && unix(source) === unix(old))) return null;   // 没提交过就删了，或者内容没变
+    if (kind !== "article") return { ...c, kind };
+    const { data, body } = looseParse(source, c.path);
+    const problem = c.path.startsWith("content/problems/") ? `杂题 ${problemNo(path.posix.basename(c.path, ".md"))}` : "";
+    return {
+      ...c, kind, gone, draft: isDraft(data), key: urlKey(c.path, data), name: problem,
+      title: data.title || (problem && leadText(body)) || path.posix.basename(c.path, ".md"),
+    };
+  }))).filter(Boolean);
+  for (const c of list.filter(c => c.kind === "article" && !c.gone && !c.from)) {
+    const old = list.find(o => o.gone && o.key === c.key);
+    if (old) { c.from = old.path; c.code = "R"; list.splice(list.indexOf(old), 1); }
+  }
+  return list.map(({ key, ...c }) => c);
+}
+
+// 发布前的状态：publish 是可以发布的改动（kind：article 由作者挑，setting、image、snapshot 跟着走），other 是留在本地的，
+// ahead 是本地还没推送的提交。selectable：告诉页面这个服务器会按 paths 发布
 export async function status() {
   const branch = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).trim();
   const changed = await changedFiles();
+  const mine = c => isPublishable(c.path) || (c.from && isPublishable(c.from));
   let ahead = [];
   try {
     ahead = (await git(["log", "--format=%s", `${REMOTE}/${BRANCH}..HEAD`])).split("\n").filter(Boolean);
@@ -493,28 +532,89 @@ export async function status() {
   return {
     branch,
     expectedBranch: BRANCH,
-    publish: changed.filter(c => isPublishable(c.path) || (c.from && isPublishable(c.from))),
-    other: changed.filter(c => !isPublishable(c.path) && !(c.from && isPublishable(c.from))),
+    selectable: true,
+    publish: await describeChanges(changed.filter(mine)),
+    other: changed.filter(c => !mine(c)),
     ahead,
   };
 }
 
-// 发布：只提交 content/ 和 src/assets/ 下的改动，然后推送。构建检查由 admin.mjs 在调用前完成
-export async function publish({ message }) {
+const TRIAL = path.join(ROOT, ".admin", "publish");   // 不进仓库，用完就删
+function clearTrial() {
+  const link = path.join(TRIAL, "node_modules");
+  if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.unlinkSync(link);   // 先拆掉指向真 node_modules 的链接，再删文件夹
+  fs.rmSync(TRIAL, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+const runBuild = () => new Promise(resolve => {
+  const child = fork(path.join(ROOT, "scripts", "publish-build.mjs"), [TRIAL], {
+    cwd: TRIAL, env: { ...process.env, KB_DIR: kbDir(ROOT) }, silent: true, windowsHide: true,
+  });
+  let out = null, log = "";
+  child.stdout.resume();
+  child.stderr.on("data", d => { log += d; });
+  child.on("message", m => { out = m; });
+  child.on("error", err => resolve({ error: err.message }));
+  child.on("close", () => resolve(out || { error: log.trim() || "构建检查中途退出了" }));
+});
+
+// 把 HEAD 加上选中的文章放进临时文件夹，完整构建一遍。paths：选中的文章（status 里的 path）
+//   返回 { error } 或 { warnings, publicKb, files, counts, snapshot }：files 是要提交的文件，snapshot 是要换上的知识库快照
+export async function tryPublish(paths) {
   const s = await status();
   if (s.branch !== BRANCH) throw new Error(`当前在分支「${s.branch}」，发布只能在 ${BRANCH} 上进行`);
-  const files = [...new Set(s.publish.flatMap(c => c.from ? [c.path, c.from] : [c.path]))];
+  const of = kind => s.publish.filter(c => c.kind === kind);
+  const picked = paths.map(p => of("article").find(c => c.path === p) || p);
+  const lost = picked.filter(c => typeof c === "string");
+  if (lost.length) throw new Error(`这些文章现在没有改动了，请重新打开「发布」：${lost.join("、")}`);
+  const pathsOf = list => list.flatMap(c => c.from ? [c.path, c.from] : [c.path]);
+  const settings = of("setting");
+  try {
+    clearTrial();
+    fs.mkdirSync(TRIAL, { recursive: true });
+    const env = { GIT_INDEX_FILE: path.join(TRIAL, ".index") };   // 另用一份暂存区，不动真的
+    await git(["read-tree", "HEAD"], { env });
+    await git(["checkout-index", "-a", "-f", `--prefix=${toPosix(path.relative(ROOT, TRIAL))}/`], { env });
+    for (const rel of pathsOf([...picked, ...settings])) {
+      const from = path.join(ROOT, rel), to = path.join(TRIAL, rel);
+      if (!fs.existsSync(from)) { fs.rmSync(to, { force: true }); continue; }
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(from, to);
+    }
+    fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(TRIAL, "node_modules"), "junction");
+    const out = await runBuild();
+    if (out.error) return out;
+
+    // 图片：发布以后有文章、公开的条目在用的才带上；删掉的图片，等没有地方用了再从网站上删
+    const texts = [...walkFiles(path.join(TRIAL, "content")), ...["templates", "scss", "js"].flatMap(d => walkFiles(path.join(TRIAL, "src", d)))];
+    const used = imageRefs(texts.map(f => fs.readFileSync(f, "utf8")));
+    const images = of("image").filter(c => fs.existsSync(path.join(ROOT, c.path)) === used.has(c.path.slice("src/".length).normalize("NFC")));
+    // 快照：和已提交的一样就不用动（本地那份可能多出没选中的文章引用的条目）
+    const file = path.join(TRIAL, SNAPSHOT), now = fs.existsSync(file) ? unix(fs.readFileSync(file, "utf8")) : null;
+    const snapshot = now !== null && now !== unix(await headFile(SNAPSHOT)) ? now : null;
+    return {
+      ...out, snapshot,
+      files: [...new Set([...pathsOf([...picked, ...settings, ...images]), ...(snapshot ? [SNAPSHOT] : [])])],
+      counts: [[picked.length, "篇文章"], [images.length, "张图片"], [settings.length, "项设置"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`)
+        .concat(snapshot ? ["知识库快照"] : []),
+    };
+  } finally {
+    try { clearTrial(); } catch (err) { console.warn(`发布用的临时文件夹没删掉，下次发布时再删：${err.message}`); }
+  }
+}
+
+// 提交 tryPublish 查过的那些文件，然后推送；没有要提交的、也没有要推送的，log 是空的
+export async function publish({ message, files, counts, snapshot }) {
+  const s = await status();
   const log = [];
   if (files.length) {
+    if (snapshot) fs.writeFileSync(path.join(ROOT, SNAPSHOT), snapshot);
     await git(["add", "-A", "--", ...files]);
     // --only：只提交这些文件，即使暂存区里还有别的改动也不会带上
     await git(["commit", "--only", "-F", "-", "--", ...files], { input: message.trim() + "\n" });
     // 钩子写的 activity.json 已进了提交，但 --only 不更新暂存区里的那份，这里对齐，免得留下一条多余的改动
     await git(["reset", "-q", "--", "activity.json"]);
-    log.push(`已提交 ${files.length} 个文件`);
-  } else if (!s.ahead.length) {
-    throw new Error("没有需要发布的改动");
-  }
+    log.push(`已提交：${counts.join("、")}`);
+  } else if (!s.ahead.length) return { log, files };
   const out = await git(["push", REMOTE, BRANCH]).catch(err => {
     throw new Error(`提交已完成，但推送失败（下次发布会重新推送）：\n${err.message}`);
   });

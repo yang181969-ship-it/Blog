@@ -44,6 +44,7 @@ export async function openBrowser() {
   const waiting = new Map(), errors = [];
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (m.method === "Page.javascriptDialogOpening") call("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});   // 「还没保存，要离开吗」这类没人点会一直卡着
     if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     const w = waiting.get(m.id);
     if (!w) return;
@@ -79,9 +80,9 @@ export async function openBrowser() {
       await call("Page.navigate", { url });
       await poll("网页打开", () => run("location.href !== 'about:blank' && document.readyState === 'complete' && document.fonts.ready.then(() => true)"));
     },
-    async key(key, { shift = false, times = 1 } = {}) {
+    async key(key, { shift = false, ctrl = false, times = 1 } = {}) {
       const text = key === "Enter" ? "\r" : key === " " ? " " : undefined;
-      const e = { key, code: key === " " ? "Space" : key, windowsVirtualKeyCode: KEYS[key], modifiers: shift ? 8 : 0 };
+      const e = { key, code: key === " " ? "Space" : key, windowsVirtualKeyCode: KEYS[key] || key.toUpperCase().charCodeAt(0), modifiers: (shift ? 8 : 0) + (ctrl ? 2 : 0) };
       for (let i = 0; i < times; i++) {
         await call("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...e, text });
         await call("Input.dispatchKeyEvent", { type: "keyUp", ...e });

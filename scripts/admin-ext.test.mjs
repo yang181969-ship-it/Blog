@@ -3,39 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import net from "node:net";
-import path from "node:path";
-import { spawn } from "node:child_process";
-import { setTimeout as sleep } from "node:timers/promises";
-import { copySite } from "./test-site.mjs";
-
-const freePort = () => new Promise(resolve => {
-  const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); });
-});
-
-async function start(files = {}) {
-  const copy = copySite(), port = await freePort();
-  const at = rel => path.join(copy.site, rel);
-  for (const [rel, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(at(rel)), { recursive: true }); fs.writeFileSync(at(rel), text); }
-  const child = spawn(process.execPath, [at("scripts/admin.mjs")], {
-    cwd: copy.site, env: { ...process.env, ...copy.env, PORT: port, ADMIN_CHILD: "first" }, stdio: ["ignore", "ignore", "pipe"],
-  });
-  let log = "";
-  child.stderr.on("data", d => { log += d; });
-  const closed = new Promise(r => child.on("close", r));
-  const api = async (name, body) => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/${name}`, body
-      ? { method: "POST", headers: { "x-admin": "1" }, body: JSON.stringify(body) } : {});
-    const out = await res.json();
-    if (!res.ok) throw new Error(out.error);
-    return out;
-  };
-  for (let i = 0; i < 300 && child.exitCode === null; i++) {
-    if (await api("ping").catch(() => null)) break;
-    await sleep(100);
-  }
-  return { at, api, log: () => log, stop: async () => { child.kill(); await closed; copy.remove(); } };
-}
+import { startAdmin as start } from "./test-site.mjs";
 
 const TARGET = "content/notes/math/target.md", NEST = "content/notes/math/nest.md";
 const head = (slug, more = "") => `---\ntitle: ${slug} 的标题\nslug: ${slug}\ndate: 2026-01-01\ntype: topic\n${more}---\n\n`;

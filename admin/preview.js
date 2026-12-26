@@ -4,10 +4,12 @@
    2. 同步滚动：编辑器滚到第几行，预览跟到对应的段落；反过来也一样
    3. 预览里点站内链接不跳走（站外链接在新标签页打开）；双击段落，编辑器跳到那一行
    4. 插图：拖动自由点，编辑器里的坐标跟着改（见文末）
+   5. 浏览模式（编辑板收起来）：和网站上一样，补充收起来，双击、拖动插图都不改编辑器
    和后台页面之间用 postMessage 通信（同源） */
 (function () {
   "use strict";
-  document.documentElement.classList.add("is-preview");   // 补充（::: note）在预览里展开，网站上点开才看得到
+  var browsing = !!sessionStorage.getItem("admin-browse");   // 后台正在浏览模式（admin.js 的 setBrowse）
+  document.documentElement.classList.toggle("is-preview", !browsing);   // 补充（::: note）在预览里展开，网站上点开才看得到
   var KEY = "admin-preview-scroll";
   var parentWin = window.parent;
   var origin = location.origin;
@@ -175,8 +177,38 @@
     requestAnimationFrame(function () { ticking = false; post({ type: "preview:scroll", line: lineAtTop() }); });
   }, { passive: true });
 
+  // 进出浏览模式（后台直接调用）：relayout 是后台改版面，前后读到的地方不变
+  window.previewBrowse = function (on, relayout) {
+    // 屏幕最上面的那一小段（长的证明往里找）；它在补充里、被收起来了，就用外面那一层
+    var at = document.querySelector("article") || document.body, kid;
+    var shown = function (el) { var r = el.getBoundingClientRect(); return r.height && r.bottom > MARGIN; };
+    while (at.offsetHeight > 200 && (kid = Array.prototype.find.call(at.children, shown))) at = kid;
+    var from = at.getBoundingClientRect().top, atTop = window.scrollY < 8;
+    var back = function () {
+      while (!at.getClientRects().length && at.parentElement) { at = at.parentElement; from = MARGIN; }
+      driven = Date.now() + 250;
+      if (atTop) window.scrollTo(0, 0); else window.scrollBy(0, at.getBoundingClientRect().top - from);
+    };
+    browsing = on;
+    document.documentElement.classList.toggle("is-preview", !on);
+    var close = document.querySelector("#rnote.is-open .rnote-close");
+    if (close && !on) close.click();   // 编辑时地方小，侧栏会盖住正文
+    relayout();
+    back();
+    requestAnimationFrame(function () { requestAnimationFrame(back); });   // 公式、插图按新的宽度排好以后再对一次
+  };
+
+  // 焦点在预览里时，后台的快捷键照样能用
+  document.addEventListener("keydown", function (e) {
+    var ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+    if (e.key !== "F5" && !(ctrl && /^[sore]$/i.test(e.key))) return;
+    e.preventDefault();
+    post({ type: "preview:key", key: e.key, ctrl: ctrl });
+  });
+
   // 双击段落 → 编辑器跳到那一行
   document.addEventListener("dblclick", function (e) {
+    if (browsing) return;
     var el = e.target.closest && e.target.closest("#prose > *");
     if (!el) return;
     var src = el.hasAttribute("data-line") ? el : el.querySelector("[data-line]");
@@ -201,6 +233,7 @@
   var drag = null;
   var r2 = function (v) { return Math.round(v * 100) / 100; };
   function nearestFree(stage, e) {
+    if (browsing) return null;
     var fig = stage.closest(".fig"), rect = stage.getBoundingClientRect();
     if (!fig || !rect.width) return null;
     var k = rect.width / Number(fig.dataset.w), best = null, bd = 14;

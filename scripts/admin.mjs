@@ -43,6 +43,7 @@ import { figureSheetPage } from "./admin-figsheet.mjs";
 import { appendix, exportName, exportPage, figureBlocks, findBrowser, printPdf, shootPage } from "./admin-pdf.mjs";
 import { collector, portableDoc, shotPath, zip } from "./admin-md.mjs";
 import { renderFigure } from "./figure.mjs";
+import { musicChanges } from "./music.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -369,16 +370,21 @@ function renderEntryPreview({ id, data, body }) {
   };
 }
 
-// 发布：先完整构建（和 Cloudflare 上跑的是同一条命令），有错误就停；有警告时要求确认
-//   一次做完两件事：知识库（私有仓库）提交并推送，作为备份；网站（构建时已更新知识库快照）提交并推送
-async function publish({ message, kbMessage, force }) {
+// 发布：paths 是选中的文章。先照发布以后的样子完整构建（store.tryPublish），有错误就停；有警告时要求确认
+//   一次做完两件事：知识库（私有仓库）提交并推送，作为备份；网站（选中的文章和知识库快照）提交并推送
+let publishing = false;
+async function publish(input) {
+  if (!Array.isArray(input.paths)) throw new Error("这个页面是旧的，请点「刷新」再发布");
+  if (publishing) throw new Error("正在发布，等它做完");
+  publishing = true;
+  try { return await publishPicked(input); } finally { publishing = false; }
+}
+async function publishPicked({ message, kbMessage, force, paths }) {
   let result;
-  try {
-    result = await build({ quiet: true });
-    base = result.ctx;   // 预览里公开的条目跟着更新
-  } catch (err) {
-    return { ok: false, stage: "build", error: err.message };
-  }
+  try { result = await store.tryPublish(paths); } catch (err) { return { ok: false, stage: "git", error: err.message }; }
+  if (result.error) return { ok: false, stage: "build", error: result.error };
+  const stale = musicChanges();
+  if (stale.length) result.warnings.push(`音乐播放器和主站不一致（${stale.map(x => x.to).join("、")}）：运行 npm run music:sync`);
   if (result.warnings.length && !force) return { ok: false, stage: "warnings", warnings: result.warnings };
   const log = [];
   try {
@@ -388,9 +394,9 @@ async function publish({ message, kbMessage, force }) {
     return { ok: false, stage: "git", error: err.message };
   }
   try {
-    const s = await store.status();
-    if (s.publish.length || s.ahead.length || !log.length) log.push(...(await store.publish({ message })).log);
-    else log.push("网站没有改动，不用重新上线");
+    const site = (await store.publish({ message, ...result })).log;
+    log.push(...(site.length ? site : ["网站没有改动，不用重新上线"]));
+    base.publicKb = new Set(result.publicKb);   // 预览里公开的条目跟着更新
     return { ok: true, log, site: SITE.url };
   } catch (err) {
     return { ok: false, stage: "git", error: (log.length ? log.join("\n") + "\n" : "") + err.message };

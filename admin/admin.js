@@ -1005,6 +1005,7 @@ const snapshot = () => JSON.stringify({ ...readForm(), body: body() });
 const dirty = () => doc.path ? snapshot() !== saved : !!(body().trim() !== (doc.initial || "").trim() || F("title").value.trim());
 
 function setDoc(next, text) {
+  if (!next.path) setBrowse(false);   // 新文章还没有东西可看，直接写
   doc = next;
   opened++;
   fillForm();
@@ -1290,6 +1291,7 @@ window.addEventListener("message", e => {
     if (Date.now() - lastEdit > 1500) scrollEditorTo(m.line);
   }
   else if (m.type === "preview:goto") gotoLine(m.line);
+  else if (m.type === "preview:key") window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, ctrlKey: m.ctrl, cancelable: true }));
   else if (m.type === "preview:figmove") figMove(m);
 });
 
@@ -1326,7 +1328,6 @@ const prefs = Object.assign({ paper: "cotton", mode: matchMedia("(prefers-color-
 function applyPrefs() {
   document.documentElement.dataset.paper = prefs.paper;
   document.documentElement.dataset.mode = prefs.mode;
-  viewBox.dataset.width = prefs.width;
   for (const [id, key] of [["#seg-paper", "paper"], ["#seg-mode", "mode"], ["#seg-width", "width"]]) {
     for (const b of document.querySelectorAll(`${id} button`)) b.setAttribute("aria-pressed", String(b.dataset.v === prefs[key]));
   }
@@ -1337,9 +1338,11 @@ function applyPrefs() {
 function sendPrefs() {
   if (frameReady) frame.contentWindow.postMessage({ type: "prefs", prefs: { paper: prefs.paper, mode: prefs.mode } }, ORIGIN);
 }
-// 「桌面」：按 1440 宽排版，再整体缩小放进右边
+// 「桌面」：按 1440 宽排版，再整体缩小放进左边。浏览模式总是原大
 function fitFrame() {
-  if (prefs.width !== "desktop") { frame.style.width = frame.style.height = frame.style.transform = ""; return; }
+  const width = browsing() ? "fit" : prefs.width;
+  viewBox.dataset.width = width;
+  if (width !== "desktop") { frame.style.width = frame.style.height = frame.style.transform = ""; return; }
   const W = 1440, s = viewBox.clientWidth / W;
   frame.style.width = W + "px";
   frame.style.height = viewBox.clientHeight / s + "px";
@@ -1352,6 +1355,27 @@ for (const [id, key] of [["#seg-paper", "paper"], ["#seg-mode", "mode"], ["#seg-
     if (b) { prefs[key] = b.dataset.v; applyPrefs(); }
   });
 }
+
+// ----- 浏览模式：收起编辑板，整个窗口看网页的效果（样式在 admin.css，预览页里的变化在 preview.js 的 previewBrowse）-----
+//   记在 sessionStorage：刷新后还在浏览，下次打开后台照常是编辑。预览页载入时也读它
+const BROWSE_KEY = "admin-browse";
+const browsing = () => document.body.classList.contains("is-browsing");
+function setBrowse(on) {
+  if (on === browsing()) return;
+  const relayout = () => {
+    document.body.classList.toggle("is-browsing", on);
+    fitFrame();
+  };
+  sessionStorage.setItem(BROWSE_KEY, on ? "1" : "");
+  const page = frame.contentWindow;
+  if (frameReady && page.previewBrowse) page.previewBrowse(on, relayout);   // 版面变了，读到的地方不变
+  else relayout();
+  const btn = $("#btn-browse");
+  btn.textContent = on ? "编辑" : "浏览";
+  btn.title = on ? "打开编辑板（Ctrl E）" : "收起编辑板，整个窗口看网页的效果（Ctrl E）";
+  if (on) page.focus(); else view.focus();   // 空格、PageDown 直接翻网页；回来接着写
+}
+$("#btn-browse").addEventListener("click", () => setBrowse(!browsing()));
 
 // ============================================================
 // 保存
@@ -1762,47 +1786,83 @@ form.addEventListener("input", e => {
 });
 
 // ============================================================
-// 发布：检查改动 → 构建检查 → 提交 → 推送
+// 发布：挑文章 → 构建检查 → 提交 → 推送
+//   只提交勾选的文章；没勾的留在本地，写坏了也不影响（检查和提交在 admin-store.mjs 的 tryPublish、publish）
 // ============================================================
 const dlg = $("#publish");
 const dlgBody = $("#publish-body");
 const dlgFoot = $("#publish-foot");
 const CODE = { "??": "新", A: "新", M: "改", D: "删", R: "移", AM: "新", MM: "改" };
+let picks = null;   // 这次发布挑的：{ paths, message, kbMessage, edited }；看过提示、出错以后退回来还在
 
 async function openPublish() {
   // 总是先保存一次：自动保存不做「保存时自动规范」，发布前补上
   try { await save(); } catch { return; }
   dlgBody.innerHTML = `<p class="muted">正在检查改动…</p>`;
   dlgFoot.innerHTML = "";
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
   let s;
   try { s = await api("status"); } catch (err) { return showPublishError(err.message); }
 
+  if (!s.selectable) return showPublishError("后台刚更新过，请先关掉这个窗口，点顶栏的「刷新」，再发布。");
   if (s.branch !== s.expectedBranch) return showPublishError(`当前在分支「${s.branch}」，发布只能在 ${s.expectedBranch} 上进行。`);
   const k = s.kb || { changed: [], ahead: [] };
   const kbDirty = k.changed.length || k.ahead.length;
-  if (!s.publish.length && !s.ahead.length && !kbDirty) {
+  const of = kind => s.publish.filter(c => c.kind === kind);
+  const articles = of("article"), settings = of("setting");
+  const more = settings.length || s.ahead.length || kbDirty || (!articles.length && of("snapshot").length);   // 一篇不勾也有东西要发布
+  if (!articles.length && !more) {
     dlgBody.innerHTML = `<p>没有需要发布的改动：网站上已经是最新的。</p>`;
     dlgFoot.innerHTML = `<button type="button" class="btn" data-close>关闭</button>`;
     return;
   }
-  const titleOf = path => posts.find(p => p.path === path)?.title;
-  const mdFiles = s.publish.filter(c => c.path.endsWith(".md"));
-  const one = mdFiles[0]?.path || "";
-  const message = mdFiles.length === 1
-    ? `${one.startsWith("content/problems/") ? `杂题 ${problemNo(one)}` : "文章"}：${titleOf(one) || numberOf(one)}`
-    : mdFiles.length > 1 ? `文章：更新 ${mdFiles.length} 篇` : "更新图片";
-  const fileList = list => `<ul class="files">${list.map(c => `<li><span class="code">${CODE[c.code] || esc(c.code)}</span>${esc(c.path)}</li>`).join("")}</ul>`;
+
+  const chosen = new Set(picks ? picks.paths : [doc.path]);   // 默认只勾正在写的这一篇
+  const noteOf = c => {
+    const live = c.gone || posts.find(p => p.path === c.path)?.published;
+    return c.gone ? "从网站上删除" : !c.draft ? "" : live ? "改成了草稿，会从网站上撤下" : "草稿：网站上不显示，但源文件会公开";
+  };
+  const row = c => `<label class="pick"><input type="checkbox" value="${esc(c.path)}"${chosen.has(c.path) ? " checked" : ""}>` +
+    `<span class="code">${c.gone ? "删" : CODE[c.code] || esc(c.code)}</span><span class="t" title="${esc(c.path)}">${c.name ? `${esc(c.name)}　` : ""}${esc(c.title)}` +
+    `${noteOf(c) ? `<small>${noteOf(c)}</small>` : ""}</span></label>`;
+  const names = { "content/_taxonomy.json": "学科和类型", "content/_writing.json": "写作偏好" };
 
   dlgBody.innerHTML =
-    (s.publish.length ? `<p>${kbDirty ? "<b>网站</b>（公开）：" : ""}这些改动会提交并上线：</p>${fileList(s.publish)}
-      <label class="msg">提交说明<input id="publish-msg" value="${esc(message)}"></label>` : "") +
+    (articles.length ? `<div class="pick-head"><span>${kbDirty ? "<b>网站</b>（公开）：" : ""}勾选要上线的文章</span>` +
+      (articles.length > 1 ? `<button type="button" class="btn ghost small" data-pick-all></button>` : "") + `</div>
+      <div class="picks">${articles.map(row).join("")}</div>
+      <p class="muted">没勾的留在本地。用到的图片会自动带上。</p>` : "") +
+    (settings.length ? `<p class="muted">一起提交的设置：${settings.map(c => esc(names[c.path] || c.path)).join("、")}</p>` : "") +
+    `<label class="msg">提交说明<input id="publish-msg"></label>` +
     (kbDirty ? kbGroup(k) : "") +
     (s.ahead.length ? `<p class="muted">另外有 ${s.ahead.length} 个本地提交还没推送，会一起推送：${s.ahead.map(esc).join("；")}</p>` : "") +
-    (s.other.length ? `<p class="muted">下面这些不是文章或图片的改动不会一起发布，留在本地：</p>${fileList(s.other)}` : "") +
+    (s.other.length ? `<details class="muted"><summary>还有 ${s.other.length} 个别的文件改过，不会发布</summary>${fileList(s.other)}</details>` : "") +
     `<p class="muted">发布前会先完整构建一遍，有错误就停下。</p>`;
   dlgFoot.innerHTML = `<button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary" data-run>发布</button>`;
-  $("#publish-msg")?.select();
+
+  // 提交说明跟着勾选变，自己改过就不动了
+  const msg = $("#publish-msg"), boxes = [...dlgBody.querySelectorAll(".pick input")], all = dlgBody.querySelector("[data-pick-all]");
+  const sync = () => {
+    const on = articles.filter((_, i) => boxes[i].checked);
+    const next = on.length > 1 ? `文章：更新 ${on.length} 篇` : !on.length ? (settings.length ? "更新设置" : "更新知识库快照")
+      : on[0].name ? `${on[0].name}${on[0].gone ? "：删除" : on[0].title === on[0].name ? "" : `：${on[0].title}`}` : `${on[0].gone ? "删除文章" : "文章"}：${on[0].title}`;
+    if (msg.value === (msg.dataset.auto || "")) msg.value = next;
+    msg.dataset.auto = next;
+    if (all) all.textContent = on.length === articles.length ? "全不选" : "全选";
+    dlgFoot.querySelector("[data-run]").disabled = !on.length && !more;
+  };
+  dlgBody.querySelector(".picks")?.addEventListener("change", sync);
+  all?.addEventListener("click", () => {
+    const on = boxes.some(b => !b.checked);
+    for (const b of boxes) b.checked = on;
+    sync();
+  });
+  sync();
+  if (picks) {
+    if (picks.edited) msg.value = picks.message;
+    if ($("#publish-kb-msg")) $("#publish-kb-msg").value = picks.kbMessage;
+  }
+  (boxes[0] || msg).focus();
 }
 
 // 知识库那一组：私有仓库，提交并推送只是备份；已公开的条目改了，网站上的快照在构建时一起更新
@@ -1816,8 +1876,7 @@ function kbGroup(k) {
     (k.ahead.length ? `<p class="muted">知识库另有 ${k.ahead.length} 个本地提交还没推送，会一起推送。</p>` : "") +
     (k.publicChanged ? `<p class="muted">其中 ${k.publicChanged} 个条目已经公开：网站上的快照会在构建时一起更新。</p>` : "");
 }
-const CODE_ = { "??": "新", A: "新", M: "改", D: "删", R: "移", AM: "新", MM: "改" };
-const fileList = list => `<ul class="files">${list.map(c => `<li><span class="code">${CODE_[c.code] || esc(c.code)}</span>${esc(c.path)}</li>`).join("")}</ul>`;
+const fileList = list => `<ul class="files">${list.map(c => `<li><span class="code">${CODE[c.code] || esc(c.code)}</span>${esc(c.path)}</li>`).join("")}</ul>`;
 
 // 同步：只提交、推送知识库（备份），不构建、不动网站
 async function openSync() {
@@ -1850,41 +1909,45 @@ async function runSync() {
   } catch (err) { showPublishError(err.message); }
 }
 
-function showPublishError(text) {
+// back：退回去重新挑
+function showPublishError(text, back) {
   dlgBody.innerHTML = `<p class="bad">发布没有完成</p><pre>${esc(text)}</pre>`;
-  dlgFoot.innerHTML = `<button type="button" class="btn" data-close>关闭</button>`;
+  dlgFoot.innerHTML = (back ? `<button type="button" class="btn" data-back>返回</button>` : "") + `<button type="button" class="btn" data-close>关闭</button>`;
 }
 
 async function runPublish(force) {
-  const message = $("#publish-msg")?.value.trim() || dlg.dataset.message || "更新文章";
-  const kbMessage = $("#publish-kb-msg")?.value.trim() || dlg.dataset.kbMessage || "知识库：更新";
-  dlg.dataset.message = message;
-  dlg.dataset.kbMessage = kbMessage;
+  const msg = $("#publish-msg");
+  if (!force) picks = {
+    paths: [...dlgBody.querySelectorAll(".pick input:checked")].map(b => b.value),
+    message: msg.value.trim() || msg.dataset.auto, edited: msg.value !== msg.dataset.auto,
+    kbMessage: $("#publish-kb-msg")?.value.trim() || "知识库：更新",
+  };
+  const sent = picks;   // 等的时候窗口可能被关掉
   dlgBody.innerHTML = `<p class="muted">正在构建检查、提交并推送…</p>`;
   dlgFoot.innerHTML = "";
   let r;
-  try { r = await api("publish", { message, kbMessage, force }); } catch (err) { return showPublishError(err.message); }
+  try { r = await api("publish", { ...sent, force }); } catch (err) { return showPublishError(err.message, true); }
   if (r.ok) {
-    const live = posts.find(p => p.path === doc.path);
+    const live = sent.paths.includes(doc.path);
     const slug = F("slug").value.trim();   // 杂题这里是编号
     const url = `${$("#slug-prefix").textContent}${slug}/`;
     dlgBody.innerHTML = `<p class="good">已发布</p><pre>${esc(r.log.join("\n"))}</pre>` +
       (live && doc.kind !== "entry" && !readForm().data.draft && slug ? `<p class="muted">上线后可以在这里看到：<a href="${esc(r.site + url)}" target="_blank" rel="noopener">${esc(r.site + url)}</a></p>` : "");
     dlgFoot.innerHTML = `<button type="button" class="btn primary" data-close>好的</button>`;
-    delete dlg.dataset.message;
-    delete dlg.dataset.kbMessage;
+    picks = null;
     await Promise.all([loadList(), loadKb(), loadXrefTargets()]);
     const now = posts.find(p => p.path === doc.path);
     if (now && now.published !== doc.published) { doc.published = now.published; fillForm(); }
   } else if (r.stage === "warnings") {
     dlgBody.innerHTML = `<p>构建通过了，但有 ${r.warnings.length} 条提示：</p><pre>${esc(r.warnings.join("\n"))}</pre><p class="muted">要不管这些提示继续发布吗？</p>`;
-    dlgFoot.innerHTML = `<button type="button" class="btn" data-close>先去修改</button><button type="button" class="btn primary" data-force>仍然发布</button>`;
+    dlgFoot.innerHTML = `<button type="button" class="btn" data-close>先去修改</button><button type="button" class="btn" data-back>返回</button><button type="button" class="btn primary" data-force>仍然发布</button>`;
   } else {
-    showPublishError((r.stage === "build" ? "构建失败（网站上不会有任何变化）：\n" : "") + r.error);
+    showPublishError((r.stage === "build" ? "构建失败（网站上不会有任何变化）：\n" : "") + r.error, true);
   }
 }
 
 $("#btn-publish").addEventListener("click", () => openPublish());
+dlg.addEventListener("close", () => { picks = null; });
 
 // ============================================================
 // 删除：只删本地文件；已发布的文章要再「发布」一次才会从网站上消失
@@ -1990,7 +2053,8 @@ delDlg.addEventListener("click", e => {
   else if (e.target.closest("[data-confirm]")) confirmDelete();
 });
 dlg.addEventListener("click", e => {
-  if (e.target.closest("[data-close]")) { dlg.close(); delete dlg.dataset.message; }
+  if (e.target.closest("[data-close]")) dlg.close();
+  else if (e.target.closest("[data-back]")) openPublish();
   else if (e.target.closest("[data-run]")) runPublish(false);
   else if (e.target.closest("[data-force]")) runPublish(true);
   else if (e.target.closest("[data-sync]")) runSync();
@@ -2140,6 +2204,7 @@ window.addEventListener("keydown", e => {
   }
   if (k === "s") { e.preventDefault(); save().catch(() => {}); }
   else if (k === "o") { e.preventDefault(); openDrawer(); }
+  else if (k === "e") { e.preventDefault(); if (!document.querySelector("dialog[open]")) setBrowse(!browsing()); }
 });
 window.addEventListener("beforeunload", e => {
   if (dirty() && !refreshing) { e.preventDefault(); e.returnValue = ""; }
@@ -2199,6 +2264,7 @@ setInterval(async () => {
 }, 45 * 1000);
 
 applyPrefs();
+if (sessionStorage.getItem(BROWSE_KEY)) setBrowse(true);
 await Promise.all([loadList(), loadSnippets(), loadWriting(), loadXrefTargets()]);
 await loadKb();
 refreshSnippets();

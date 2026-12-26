@@ -73,6 +73,10 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   字数、摘要、搜索文字都在 `finalizePost` 里算（引用解析完以后才知道显示出来是什么字），`parsePost` 不给这些。
 - 后台所有地址从 `ADMIN_BASE`（默认 `/`）出发，以后可能挂到 `admin.yang181969.com/blog/`；
   读写文件和 git 只放在 `admin-store.mjs` 里。发布只提交 `content/` 和 `src/assets/`。
+  发布时由作者勾选文章，默认只勾正在写的那篇（`admin.js` 的 `openPublish`）。`tryPublish` 把 HEAD 加上勾选的文章放进 `.admin/publish/`，
+  用那里面的 `build.mjs` 完整构建一遍（`publish-build.mjs`），通过了 `publish` 才提交、推送。所以没勾的文章写坏了不挡别的，
+  只有它引用的知识库条目也不会进快照（不能改回直接拿工作区构建，会提前公开）。用到的图片、学科表、写作偏好自动带上；换学科（一删一增）算一条。
+  本地的 `content/_kb.json` 可能比已提交的多出没勾的文章引用的条目，是正常的。改了跑 `npm run test:publish`（临时的 Git 仓库，真的提交、推送）。
   日记是私人的（2026-12-24 起不公开）：只存在本机、Blog 旁边的 `日记/` 文件夹（`DIARY_DIR` 可以换），一天一个文件，读写只在
   `scripts/admin-diary.mjs`。不进任何仓库，网站不读；粘贴的图片存 `日记/图片/`，不能进 `src/assets/`。没有备份，删除找不回来。
   AI 不主动打开日记的内容；测试用临时文件夹。
@@ -114,6 +118,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   改了 build.mjs、figure.mjs、样式、代码表后点刷新就行，不用手动重启（只改 admin/ 里的页面文件时，浏览器刷新也够）。
   同步滚动：编辑器自己滚（滚轮、滚动条）时预览对齐顶端那一行，滚到底时预览也到底；打字、移动光标时预览跟着光标
   （`revealCursor` → preview.js 的 `reveal`：光标那段在视野里就不动，不在就滚到和编辑器里差不多的高度；预览整页重载后也接着跟）。
+  浏览模式（顶栏「浏览」、Ctrl E；`admin.js` 的 `setBrowse`、`preview.js` 的 `previewBrowse`）：收起编辑板，预览铺满窗口、按原大显示，和网站上一样
+  （补充收起来，双击、拖插图不改编辑器）。编辑板只是 `visibility: hidden`，滚动照常同步；进出时按屏幕最上面那一小段对齐。记在 sessionStorage，刷新后还在。
+  焦点在预览里时，Ctrl S / O / E / R、F5 由 preview.js 转给后台。改了跑 `npm run test:server`（`scripts/admin-browse.test.mjs`，真的启动后台、在无头浏览器里操作）。
   Tab 跳出括号（`admin/jump-out.js`）：光标右边这一行有没配对的 `}` `)` `]` `\right…` `]]` 或行内公式收尾的 `$` 时跳到它后面（跳出 `}` 紧跟 `{` 就进下一个参数）；
   片段空位优先，行首和找不到时照常缩进。
   补全列表里看得见的前 9 项标 1–9，按数字直接补全（只在 `\` 命令里；`[[` 里数字照常输入）。
