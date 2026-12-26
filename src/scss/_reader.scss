@@ -235,4 +235,8 @@
 .lost { text-align: center; padding: 3em 0 2em; }
 .lost .post-title { margin-bottom: .6em; }
 .lost p { font-family: var(--f-body); color: var(--muted); }
+.lost .lost-code {   // 和主站的 404 一样：系统字体的细体大字
+  font: 200 clamp(84px, 13vw, 136px)/1 var(--f-ui); font-variant-numeric: tabular-nums; letter-spacing: .01em;
+  margin: 0 0 .22em; color: var(--ink);
+}
 .lost a { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-strong); }
