@@ -59,7 +59,7 @@ const reading = () => inPage(`[...d.querySelectorAll("#prose p")].filter(p => p.
 const editorTop = () => page.run(`document.querySelector(".cm-scroller").scrollTop`);
 const wheel = async y => { await page.call("Input.dispatchMouseEvent", { type: "mouseWheel", x: 300, y: 500, deltaX: 0, deltaY: y }); await frames(); };
 const open = async (width = "fit") => {
-  await page.open(admin.url, { width: 1400 });
+  await page.open(`${admin.url}admin.css`, { width: 1400 });   // 不运行后台的一页：在后台里清，它刚启动，会把上一个测试的状态又写回来
   await page.run(`sessionStorage.clear(); localStorage.setItem("admin-prefs", '{"width":"${width}"}')`);
   await page.open(`${admin.url}#${encodeURIComponent(A)}`, { width: 1400 });
   await ready();

@@ -121,6 +121,9 @@ scripts/admin.mjs  scripts/admin-store.mjs  admin/   写作后台（npm run admi
   浏览模式（顶栏「浏览」、Ctrl E；`admin.js` 的 `setBrowse`、`preview.js` 的 `previewBrowse`）：收起编辑板，预览铺满窗口、按原大显示，和网站上一样
   （补充收起来，双击、拖插图不改编辑器）。编辑板只是 `visibility: hidden`，滚动照常同步；进出时按屏幕最上面那一小段对齐。记在 sessionStorage，刷新后还在。
   焦点在预览里时，Ctrl S / O / E / R、F5 由 preview.js 转给后台。改了跑 `npm run test:server`（`scripts/admin-browse.test.mjs`，真的启动后台、在无头浏览器里操作）。
+  双文章（顶栏「对比」；`admin/compare.js`，admin.js 的 `setCompare`）：左右各选一篇，都看效果或都看源码，只能看、不能改。读的是硬盘上的文件，所以进去前先自动保存；
+  效果走 `compare/?path=…`（`renderPreview`，不动 `latestPreview`），源码是只读的 CodeMirror；换着看时停在同一行。编辑器和预览只是 `visibility: hidden`，退出后原样。
+  选了哪两篇记在 sessionStorage。Ctrl E 退出，Ctrl S / O 这时不起作用。测试 `scripts/admin-compare.test.mjs`（test:server）。
   Tab 跳出括号（`admin/jump-out.js`）：光标右边这一行有没配对的 `}` `)` `]` `\right…` `]]` 或行内公式收尾的 `$` 时跳到它后面（跳出 `}` 紧跟 `{` 就进下一个参数）；
   片段空位优先，行首和找不到时照常缩进。
   补全列表里看得见的前 9 项标 1–9，按数字直接补全（只在 `\` 命令里；`[[` 里数字照常输入）。

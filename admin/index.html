@@ -19,7 +19,11 @@
       <button type="button" class="btn ghost" id="btn-list" aria-haspopup="dialog" title="文章列表（Ctrl O）">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>文章 · 知识库 · 日记
       </button>
+      <select class="pick-post" id="pick-left" aria-label="左边的文章"></select>
       <div class="spacer"></div>
+      <div class="seg" id="seg-compare" role="group" aria-label="对比什么">
+        <button type="button" data-v="page">效果</button><button type="button" data-v="source">源码</button>
+      </div>
       <div class="seg" id="seg-width" role="group" aria-label="预览宽度">
         <button type="button" data-v="fit">适应</button><button type="button" data-v="phone">手机</button><button type="button" data-v="desktop">桌面</button>
       </div>
@@ -30,8 +34,10 @@
         <button type="button" data-v="light">明亮</button><button type="button" data-v="dark">黑暗</button>
       </div>
       <button type="button" class="btn" id="btn-browse" title="收起编辑板，整个窗口看网页的效果（Ctrl E）">浏览</button>
+      <button type="button" class="btn" id="btn-compare" title="左右同时看两篇文章的效果或源码">对比</button>
     </div>
     <div class="bar-half">
+      <select class="pick-post" id="pick-right" aria-label="右边的文章"></select>
       <div class="crumb" id="crumb"></div>
       <span class="state" id="save-state" aria-live="polite"></span>
       <div class="spacer"></div>
@@ -116,6 +122,10 @@
         <div id="writing-check"></div>
       </footer>
     </section>
+
+    <!-- 双文章（compare.js）：左右两张纸，平时不显示；每张里有效果和源码两层，只显示一层 -->
+    <section class="cmp" id="cmp-left" aria-label="左边的文章"><iframe title="左边文章的效果"></iframe><div class="cmp-source editor"></div><p class="cmp-empty">在上面选一篇文章</p></section>
+    <section class="cmp" id="cmp-right" aria-label="右边的文章"><iframe title="右边文章的效果"></iframe><div class="cmp-source editor"></div><p class="cmp-empty">在上面选一篇文章</p></section>
   </main>
 
   <dialog class="modal" id="writing-dialog" aria-labelledby="writing-title">

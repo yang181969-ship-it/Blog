@@ -21,6 +21,7 @@ import { lineDiff } from "./line-diff.js";
 import { linkLabel } from "../scripts/link-label.mjs";
 import { countSource } from "../scripts/word-count.mjs";
 import { initToolbar } from "./toolbar.js";
+import { initCompare } from "./compare.js";
 import { attachPicker, splitList as listOf } from "./picker.js";
 import { placeFigure } from "./board-core.js";
 import { FIGURE_TOOLS, figureTool, findFigure, insertAt } from "./figure-tools.js";
@@ -1005,6 +1006,7 @@ const snapshot = () => JSON.stringify({ ...readForm(), body: body() });
 const dirty = () => doc.path ? snapshot() !== saved : !!(body().trim() !== (doc.initial || "").trim() || F("title").value.trim());
 
 function setDoc(next, text) {
+  compare.toggle(false);
   if (!next.path) setBrowse(false);   // 新文章还没有东西可看，直接写
   doc = next;
   opened++;
@@ -1278,8 +1280,10 @@ function scrollEditorTo(line) {
 }
 
 window.addEventListener("message", e => {
-  if (e.origin !== ORIGIN || e.source !== frame.contentWindow || !e.data) return;
+  if (e.origin !== ORIGIN || !e.data || compare.message(e)) return;
   const m = e.data;
+  if (m.type === "preview:key") { window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, ctrlKey: m.ctrl, cancelable: true })); return; }
+  if (e.source !== frame.contentWindow) return;
   if (m.type === "preview:ready") {
     frameReady = true;
     sendPrefs();
@@ -1291,7 +1295,6 @@ window.addEventListener("message", e => {
     if (Date.now() - lastEdit > 1500) scrollEditorTo(m.line);
   }
   else if (m.type === "preview:goto") gotoLine(m.line);
-  else if (m.type === "preview:key") window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, ctrlKey: m.ctrl, cancelable: true }));
   else if (m.type === "preview:figmove") figMove(m);
 });
 
@@ -1337,6 +1340,7 @@ function applyPrefs() {
 }
 function sendPrefs() {
   if (frameReady) frame.contentWindow.postMessage({ type: "prefs", prefs: { paper: prefs.paper, mode: prefs.mode } }, ORIGIN);
+  compare.sendPrefs();
 }
 // 「桌面」：按 1440 宽排版，再整体缩小放进左边。浏览模式总是原大
 function fitFrame() {
@@ -1376,6 +1380,23 @@ function setBrowse(on) {
   if (on) page.focus(); else view.focus();   // 空格、PageDown 直接翻网页；回来接着写
 }
 $("#btn-browse").addEventListener("click", () => setBrowse(!browsing()));
+
+// ----- 双文章：左右同时看两篇，只读（compare.js）。读的是硬盘上的文件，所以先把正在写的存好 -----
+const compare = initCompare({
+  base: BASE, api, esc, posts: () => posts, disciplines: () => taxonomy.disciplines, current: () => doc.path,
+  prefs: () => ({ paper: prefs.paper, mode: prefs.mode }),
+  extensions: [basicSetup, EditorView.lineWrapping, mathLanguage, syntaxHighlighting(highlight), texCommands, blockFences],
+});
+async function setCompare(on) {
+  if (on && canAutosave()) {
+    await save({ auto: true }).catch(() => {});
+    if (canAutosave()) return;   // 没存上：状态栏、弹窗里写着原因
+  }
+  if (on) setBrowse(false);
+  compare.toggle(on);
+  if (!on) view.focus();
+}
+$("#btn-compare").addEventListener("click", () => setCompare(!compare.on()));
 
 // ============================================================
 // 保存
@@ -2202,6 +2223,11 @@ window.addEventListener("keydown", e => {
     if (k === "s" && writingDialog.open) writingForm.requestSubmit();
     return;
   }
+  if (compare.on()) {   // 编辑器看不见，不保存、不换文章
+    if (/^[soe]$/.test(k)) e.preventDefault();
+    if (k === "e") setCompare(false);
+    return;
+  }
   if (k === "s") { e.preventDefault(); save().catch(() => {}); }
   else if (k === "o") { e.preventDefault(); openDrawer(); }
   else if (k === "e") { e.preventDefault(); if (!document.querySelector("dialog[open]")) setBrowse(!browsing()); }
@@ -2272,7 +2298,8 @@ const start = decodeURIComponent(location.hash.slice(1));
 if (start) {
   await openAny(start).catch(() => newPost("blog"));
   restoreAfterRefresh();
+  compare.restore();
 } else {
   newPost("blog");
-  openDrawer();
+  if (!compare.restore()) openDrawer();
 }

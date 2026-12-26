@@ -8,7 +8,8 @@
    和后台页面之间用 postMessage 通信（同源） */
 (function () {
   "use strict";
-  var browsing = !!sessionStorage.getItem("admin-browse");   // 后台正在浏览模式（admin.js 的 setBrowse）
+  // 后台正在浏览模式（admin.js 的 setBrowse），或者是双文章里的一篇（compare.js）
+  var browsing = !!sessionStorage.getItem("admin-browse") || /\/compare\/$/.test(location.pathname);
   document.documentElement.classList.toggle("is-preview", !browsing);   // 补充（::: note）在预览里展开，网站上点开才看得到
   var KEY = "admin-preview-scroll";
   var parentWin = window.parent;
@@ -156,6 +157,8 @@
     var l1 = nxt ? nxt.line : cur.line + 1;
     return cur.line + (l1 - cur.line) * Math.min(1, (y - y0) / Math.max(1, y1 - y0));
   }
+
+  window.previewLine = lineAtTop;   // 双文章换成源码时，停在同一行
 
   // 只有用户自己滚（滚轮、触摸、键盘、拖滚动条）才回传。内容变高变矮、出错重排、
   // 重新加载时浏览器自己调的滚动位置不算，否则编辑器会被带着跳（比如跳回顶部）。

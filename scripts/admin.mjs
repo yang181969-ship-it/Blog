@@ -611,6 +611,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname === `${BASE}admin.css` || pathname === `${BASE}board.css` || pathname === `${BASE}preview.js` || pathname === `${BASE}icon.ico`) {
       return sendFile(res, path.join(ADMIN, pathname.slice(BASE.length)));
     }
+    if (pathname === `${BASE}compare/`) {   // 双文章：硬盘上的某一篇，不动正在写的预览
+      const { html } = renderPreview(await store.readPost(url.searchParams.get("path") || ""));
+      return send(res, 200, TYPES[".html"], html.replace("</body>", `<script src="${BASE}preview.js"></script>\n</body>`));
+    }
     if (pathname === `${BASE}preview/`) {
       const html = latestPreview
         ? latestPreview.replace("</body>", `<script src="${BASE}preview.js"></script>\n</body>`)
